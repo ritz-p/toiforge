@@ -8,12 +8,12 @@ func TestAnswerHistory(t *testing.T) {
 	b.ID = "b"
 	bank := []Problem{a, b}
 	rs := map[string]Record{"a": {Version: 1, Attempts: 7, Correct: 5, Last: Day, Streak: 1}}
-	one := Answer(bank, a, rs, []string{"ok"}, Attempt{At: 4 * Day})
+	one := DefaultSchedule().Answer(bank, a, rs, []string{"ok"}, Attempt{At: 4 * Day})
 	if one.Event.First || one.Event.Related || *one.Event.Elapsed != 3*Day || one.Record.Attempts != 8 || one.Record.Due != 11*Day {
 		t.Fatal(one)
 	}
 	bank[0].Version++ // A new version does not erase earlier exposure to the same concept.
-	two := Answer(bank, b, rs, nil, Attempt{At: 5 * Day})
+	two := DefaultSchedule().Answer(bank, b, rs, nil, Attempt{At: 5 * Day})
 	if !two.Event.First || !two.Event.Related || two.Event.Elapsed != nil || two.Record.Due != 6*Day {
 		t.Fatal(two)
 	}
@@ -23,7 +23,7 @@ func TestAnswerHistory(t *testing.T) {
 	}
 	a.Version++
 	a.ConceptID = ""
-	next := Answer(bank, a, rs, nil, Attempt{At: 6 * Day})
+	next := DefaultSchedule().Answer(bank, a, rs, nil, Attempt{At: 6 * Day})
 	if !next.Event.First || next.Event.Related || next.Record.Attempts != 1 {
 		t.Fatal(next)
 	}

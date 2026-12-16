@@ -96,6 +96,8 @@ function parseBackup(raw) {
       ![a.correct, a.first, a.related, a.retrieval].every(
         (v) => typeof v === "boolean",
       ) ||
+      (a.variant_id !== undefined && typeof a.variant_id !== "string") ||
+      (a.shuffled !== undefined && typeof a.shuffled !== "boolean") ||
       !a.version ||
       ![a.version, a.at, a.duration_ms, a.elapsed_ms ?? 0].every(
         (v) => Number.isSafeInteger(v) && v >= 0,
@@ -173,6 +175,72 @@ function home() {
   );
   preview();
 }
+function analysisPanel(stats) {
+  const panel = el("section", undefined, "breakdown");
+  panel.append(
+    el("h3", "回答の内訳"),
+    el(
+      "p",
+      "新しい記録のみ・全バージョン。初見の類題は初見にも含まれます。",
+      "muted",
+    ),
+  );
+  if (!events.length) {
+    panel.append(el("p", "判定保留　個別の回答記録がありません。"));
+    return panel;
+  }
+  const groups = [
+    ["初見と復習", stats.groups, ["初見", "復習", "初見の類題"]],
+    [
+      "出題形式",
+      stats.formats,
+      ["通常", "言い換え", "誤答の入れ替え", "類題優先", "応用", "逆方向"],
+    ],
+    ["表示の比較", stats.design, ["標準表示", "配置・装飾の変化あり"]],
+    ["想起練習", stats.retrieval, ["すぐに表示", "想起あり"]],
+    ["選択肢の配置", stats.layouts, ["縦並び", "2 列", "横並び"]],
+    ["同一設問の選択肢順", stats.order, ["前回と同じ順", "前回と異なる順"]],
+    [
+      "前回の回答からの間隔",
+      stats.intervals,
+      ["1 日未満", "1–2 日", "3–6 日", "7–13 日", "14–29 日", "30 日以上"],
+    ],
+    ["概念別", stats.concepts, Object.keys(stats.concepts).sort()],
+  ];
+  panel.append(
+    el(
+      "p",
+      "正答数 / 回答数を表示。1 件以下は判定保留です。正答率だけでは定着や表示の効果を判断できません。",
+      "muted",
+    ),
+  );
+  const cards = el("div", undefined, "metrics");
+  for (const [name, values, labels] of groups) {
+    const card = el("section", undefined, "metric");
+    card.append(el("h4", name));
+    const available = labels.filter((k) => Object.hasOwn(values, k));
+    if (!available.length) card.append(el("p", "判定保留　記録なし", "muted"));
+    for (const label of available) {
+      const score = values[label];
+      const row = el("div", undefined, "metric-row");
+      const rate = Math.round((100 * score.correct) / score.total);
+      row.append(
+        el("span", label),
+        el("span", score.correct + " / " + score.total + "　" + rate + "%"),
+      );
+      const bar = el("meter");
+      bar.max = 100;
+      bar.value = rate;
+      bar.setAttribute("aria-hidden", "true");
+      row.append(bar);
+      if (score.total < 2) row.append(el("small", "判定保留", "muted"));
+      card.append(row);
+    }
+    cards.append(card);
+  }
+  panel.append(cards);
+  return panel;
+}
 function showHistory() {
   if (!leave()) return;
   const rows = bank.filter(record);
@@ -200,24 +268,7 @@ function showHistory() {
     actions,
   );
   const stats = call("stats", { events });
-  const breakdown = el("section", undefined, "breakdown");
-  breakdown.append(
-    el("h3", "回答ごとの記録"),
-    el(
-      "p",
-      "旧形式の累計は上部のみ。内訳は記録開始以降の全バージョンが対象です。",
-      "muted",
-    ),
-  );
-  for (const [name, s] of [
-    ...Object.entries(stats.groups),
-    ...Object.entries(stats.concepts).map(([id, s]) => ["概念 " + id, s]),
-  ]) {
-    breakdown.append(
-      el("p", name + "　" + s.correct + " / " + s.total + " 正解"),
-    );
-  }
-  panel.append(breakdown, el("h3", "問題別の履歴"));
+  panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
   const file = el("input");
   file.type = "file";
   file.accept = ".json";
@@ -307,6 +358,7 @@ function current() {
             : r && r.due <= Date.now();
       })
       .map((q) => q.id);
+  $("stageNote").hidden = $("mode").value !== "adaptive";
   const size = $("filters").elements.size.value;
   const custom = size === "custom";
   $("n").hidden = !custom;
@@ -378,6 +430,7 @@ function start(params) {
   round = call("start", {
     ...params,
     mode: $("mode").value,
+    now: Date.now(),
     settings,
     records: historyData,
   });
@@ -535,7 +588,7 @@ function finish() {
     panel.append(
       button(
         "間違えた " + missed.length + " 問を解き直す",
-        () => start({ filter: { ids: missed }, shuffle: true }),
+        () => start({ filter: { ids: missed }, shuffle: $("shuffle").checked }),
         "primary",
       ),
     );
@@ -582,6 +635,8 @@ async function init() {
   })) {
     $(id).defaultChecked = value;
   }
+  if (defaults.adaptive_review)
+    $("mode").querySelector('[value="adaptive"]').defaultSelected = true;
   if (!defaults.concept_review)
     $("mode").querySelector('[value="related"]').remove();
   $("filters").oninput = preview;
@@ -594,6 +649,8 @@ async function init() {
     e.preventDefault();
     if (!$("start").disabled) start(current());
   };
+  $("home").disabled = false;
+  $("records").disabled = false;
   $("home").onclick = home;
   $("records").onclick = showHistory;
   $("loading").hidden = true;

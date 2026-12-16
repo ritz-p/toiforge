@@ -1,0 +1,24 @@
+title = "ToiForge | 学習の実験"
+blog_url = "https://example.com"
+content = "practice"
+
+[learning]
+shuffle_questions = true
+shuffle_choices = true
+shuffle_layout = true
+shuffle_decoration = true
+retrieval_practice = true
+concept_review = true
+adaptive_review = true
+
+[learning.layout]
+enabled = ["vertical", "grid", "horizontal"]
+
+[learning.review]
+retry_days = 1
+stages = [
+  { days = 3, choices = true },
+  { days = 7, choices = true, design = true },
+  { days = 14, choices = true, format = "paraphrase", related = true },
+  { days = 30, choices = true, format = "application", retrieval = true }
+]

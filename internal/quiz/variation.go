@@ -99,6 +99,7 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 }
 
 type Session struct {
+	Now      int64
 	Mode     string
 	Shuffle  bool
 	Settings Settings
@@ -106,8 +107,10 @@ type Session struct {
 }
 
 func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error) {
-	if !s.Settings.ConceptReview && s.Mode == "related" {
-		s.Mode = "standard"
+	if s.Mode == "adaptive" {
+		if err := s.Settings.Review.Validate(); err != nil {
+			return nil, err
+		}
 	}
 	if n < 0 || n > len(pool) {
 		return nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
@@ -117,23 +120,10 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 	if err != nil {
 		return nil, err
 	}
-	eligible := map[string]bool{}
-	for _, p := range ps {
-		if s.Mode == "related" {
-			eligible[p.ID] = Current(s.Records, p).Attempts == 0 && HasPeer(bank, p, s.Records)
-		} else {
-			eligible[p.ID] = p.HasFormat(s.Mode)
-		}
-	}
+	plans := s.plans(bank, ps)
 	if n > 0 {
 		slices.SortStableFunc(ps, func(a, b Problem) int {
-			if eligible[a.ID] == eligible[b.ID] {
-				return 0
-			}
-			if eligible[a.ID] {
-				return -1
-			}
-			return 1
+			return plans[b.ID].priority - plans[a.ID].priority
 		})
 		ps = ps[:n]
 		if !s.Shuffle {
@@ -142,15 +132,16 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 	}
 	out := make([]Item, 0, len(ps))
 	for _, p := range ps {
-		item, err := present(p, s.Mode, s.Settings.ShuffleChoices, r)
+		plan := plans[p.ID]
+		item, err := present(p, plan.mode, plan.settings.ShuffleChoices, r)
 		if err != nil {
 			return nil, err
 		}
-		if s.Mode == "related" && eligible[p.ID] {
+		if plan.mode == "related" {
 			item.Format = "related"
 		}
-		item.Layout, item.Decoration = s.Settings.presentation(item.Choices, r)
-		item.Retrieval = s.Settings.Retrieval
+		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
+		item.Retrieval = plan.settings.Retrieval
 		out = append(out, item)
 	}
 	return out, nil
