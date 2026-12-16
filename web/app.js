@@ -606,8 +606,9 @@ function question() {
     box.setAttribute("role", "status");
     box.append(
       el("h2", correct ? "正解！" : "不正解", correct ? "right" : "wrong"),
-      markdown(q.explanation),
+      markdown(q.explanation, "answer-summary"),
     );
+    const incorrect = [];
     choices.forEach((b, i) => {
       const c = q.choices[i],
         good = q.answers.includes(c.id);
@@ -617,11 +618,18 @@ function question() {
         String.fromCharCode(65 + i) +
         (good ? "　正解" : "　不正解") +
         (selected.has(c.id) ? " ・ 選択済み" : "");
-      box.append(
-        el("b", label, good ? "right" : "muted"),
-        markdown(c.explanation),
+      const detail = el(
+        "div",
+        undefined,
+        good ? "correct-detail" : "other-detail",
       );
+      detail.append(el("b", label, good ? "right" : "muted"));
+      if (good) detail.append(markdown(c.text, "answer-text"));
+      detail.append(markdown(c.explanation));
+      if (good) box.append(detail);
+      else incorrect.push(detail);
     });
+    box.append(...incorrect);
     function link(text, url) {
       const a = el("a", text + " ↗");
       a.href = url;
@@ -651,7 +659,7 @@ function question() {
     );
     box.tabIndex = -1;
     box.focus({ preventScroll: true });
-    box.scrollIntoView({ block: "nearest" });
+    box.scrollIntoView({ block: "start" });
   }
 }
 function finish() {
