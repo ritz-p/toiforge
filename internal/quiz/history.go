@@ -1,5 +1,7 @@
 package quiz
 
+import "slices"
+
 // Record retains the schema 1 counters, including answers for which no event exists.
 type Record struct {
 	Version  int   `json:"version"`
@@ -56,7 +58,7 @@ type Result struct {
 	Event  Attempt `json:"event"`
 }
 
-func Answer(bank []Problem, p Problem, records map[string]Record, selected []string, a Attempt) Result {
+func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Record, selected []string, a Attempt) Result {
 	r := Current(records, p)
 	a.ID, a.Version, a.Concept = p.ID, p.Version, p.ConceptID
 	a.First = r.Attempts == 0
@@ -74,9 +76,8 @@ func Answer(bank []Problem, p Problem, records map[string]Record, selected []str
 	} else {
 		r.Streak = 0
 	}
-	intervals := []int64{1, 3, 7, 14, 30}
 	r.Last = a.At
-	r.Due = r.Last + intervals[min(r.Streak, len(intervals)-1)]*Day
+	r.Due = r.Last + int64(schedule.next(r.Streak).Days)*Day
 	return Result{r, a}
 }
 
@@ -96,13 +97,50 @@ func (s Scores) add(key string, correct bool) {
 }
 
 type Stats struct {
-	Groups   Scores `json:"groups"`
-	Concepts Scores `json:"concepts"`
+	Formats   Scores `json:"formats"`
+	Intervals Scores `json:"intervals"`
+	Design    Scores `json:"design"`
+	Layouts   Scores `json:"layouts"`
+	Retrieval Scores `json:"retrieval"`
+	Order     Scores `json:"order"`
+	Groups    Scores `json:"groups"`
+	Concepts  Scores `json:"concepts"`
 }
 
 func Summarize(events []Attempt) Stats {
-	s := Stats{Groups: Scores{}, Concepts: Scores{}}
+	s := Stats{Groups: Scores{}, Concepts: Scores{}, Formats: Scores{}, Intervals: Scores{}, Design: Scores{}, Layouts: Scores{}, Retrieval: Scores{}, Order: Scores{}}
+	formats := map[string]string{"standard": "通常", "paraphrase": "言い換え", "distractors": "誤答の入れ替え", "related": "類題優先", "application": "応用", "reverse": "逆方向"}
+	layouts := map[string]string{"vertical": "縦並び", "grid": "2 列", "horizontal": "横並び"}
+	type key struct {
+		id, variant string
+		version     int
+	}
+	previous := map[key][]string{}
 	for _, a := range events {
+		s.Formats.add(formats[a.Format], a.Correct)
+		s.Layouts.add(layouts[a.Layout], a.Correct)
+		if a.Retrieval {
+			s.Retrieval.add("想起あり", a.Correct)
+		} else {
+			s.Retrieval.add("すぐに表示", a.Correct)
+		}
+		if a.Layout == "vertical" && a.Decoration == "plain" {
+			s.Design.add("標準表示", a.Correct)
+		} else {
+			s.Design.add("配置・装飾の変化あり", a.Correct)
+		}
+		k := key{a.ID, a.VariantID, a.Version}
+		if last := previous[k]; len(last) > 0 {
+			if slices.Equal(last, a.Order) {
+				s.Order.add("前回と同じ順", a.Correct)
+			} else {
+				s.Order.add("前回と異なる順", a.Correct)
+			}
+		}
+		previous[k] = a.Order
+		if !a.First && a.Elapsed != nil {
+			s.Intervals.add(bucket(*a.Elapsed/Day), a.Correct)
+		}
 		if a.First {
 			s.Groups.add("初見", a.Correct)
 		} else {
@@ -116,4 +154,21 @@ func Summarize(events []Attempt) Stats {
 		}
 	}
 	return s
+}
+
+func bucket(days int64) string {
+	switch {
+	case days < 1:
+		return "1 日未満"
+	case days < 3:
+		return "1–2 日"
+	case days < 7:
+		return "3–6 日"
+	case days < 14:
+		return "7–13 日"
+	case days < 30:
+		return "14–29 日"
+	default:
+		return "30 日以上"
+	}
 }

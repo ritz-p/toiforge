@@ -11,6 +11,7 @@ import (
 )
 
 var bank []quiz.Problem
+var schedule = quiz.DefaultSchedule()
 var active = map[string]quiz.Item{}
 
 type request struct {
@@ -21,6 +22,7 @@ type request struct {
 	Shuffle  bool
 	Mode     string
 	Settings quiz.Settings
+	Now      int64
 	ID       string
 	Answers  []string
 	Records  map[string]quiz.Record
@@ -39,7 +41,11 @@ func handle(req request) (any, error) {
 			return nil, err
 		}
 		if req.Action == "start" {
-			session := quiz.Session{Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
+			if err := req.Settings.Validate(); err != nil {
+				return nil, err
+			}
+			schedule = req.Settings.Review
+			session := quiz.Session{Now: req.Now, Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
 			items, e := session.Deal(bank, pool, req.N, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 			if e != nil {
 				return nil, e
@@ -63,7 +69,7 @@ func handle(req request) (any, error) {
 			return nil, fmt.Errorf("未知の問題です")
 		}
 		req.Attempt.Format, req.Attempt.VariantID, req.Attempt.Shuffled = p.Format, p.VariantID, p.Shuffled
-		return quiz.Answer(bank, p.Problem, req.Records, req.Answers, req.Attempt), nil
+		return schedule.Answer(bank, p.Problem, req.Records, req.Answers, req.Attempt), nil
 	}
 	return nil, fmt.Errorf("unknown action")
 }

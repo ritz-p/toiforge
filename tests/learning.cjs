@@ -130,12 +130,136 @@ async function layouts(browser) {
     }
   }
 }
+async function schedule(browser) {
+  const p = await browser.newPage({ viewport: { width: 390, height: 820 } });
+  p.setDefaultTimeout(5000);
+  await p.goto(url);
+  await p.evaluate(
+    (k) =>
+      localStorage.setItem(
+        k,
+        JSON.stringify({
+          schema: 1,
+          records: {
+            "demo-add": {
+              version: 1,
+              attempts: 4,
+              correct: 4,
+              streak: 4,
+              last: Date.now() - 31 * 86400000,
+              due: Date.now() - 86400000,
+            },
+          },
+        }),
+      ),
+    key,
+  );
+  await p.reload();
+  await p.fill("#to", "1");
+  await p.click("#learning summary");
+  await p.selectOption("#mode", "adaptive");
+  await p.check("#retrieval");
+  await p.click("#start");
+  assert.match(await p.locator(".prompt").innerText(), /バス/);
+  await p.getByText("選択肢を表示する").click();
+  await p.locator(".option").filter({ hasText: "5 人" }).click();
+  await p.click("#quiz .primary");
+  await p.getByText("結果を見る").click();
+  await p.click("#records");
+  const content = await p.locator("#history").innerText();
+  for (const token of [
+    "30 日以上",
+    "応用",
+    "判定保留",
+    "addition",
+    "表示の比較",
+    "100%",
+  ])
+    assert(content.includes(token), token);
+  const [file] = await Promise.all([
+    p.waitForEvent("download"),
+    p.getByText("JSON を保存").click(),
+  ]);
+  const data = await require("node:fs/promises").readFile(await file.path());
+  p.on("dialog", (d) => d.accept());
+  await p.getByText("履歴を全削除").click();
+  await p
+    .locator("#history input")
+    .setInputFiles({
+      name: "history.json",
+      mimeType: "application/json",
+      buffer: data,
+    });
+  await p.getByText("30 日以上").waitFor();
+  const restored = await p.evaluate(
+    (k) => JSON.parse(localStorage.getItem(k)),
+    key,
+  );
+  assert.deepEqual(restored, JSON.parse(data));
+  assert.equal(restored.events[0].format, "application");
+  assert.equal(
+    restored.records["demo-add"].due - restored.events[0].at,
+    30 * 86400000,
+  );
+  assert(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  );
+  if (process.env.SHOTS)
+    await p.screenshot({
+      path: process.env.SHOTS + "/metrics.png",
+      fullPage: true,
+    });
+  await p.close();
+}
+async function relatedSample(browser) {
+  const p = await browser.newPage();
+  p.setDefaultTimeout(4500);
+  await p.goto(url);
+  await p.locator("#setup").waitFor();
+  assert.equal(await p.locator("#mode").inputValue(), "adaptive");
+  const record = {
+    version: 1,
+    attempts: 3,
+    correct: 3,
+    streak: 3,
+    last: Date.now() - 16 * 86400000,
+    due: Date.now() - 86400000,
+  };
+  await p.evaluate(
+    ([key, r]) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({ schema: 1, records: { "prime-number-001": r } }),
+      ),
+    [key, record],
+  );
+  await p.reload();
+  await p.check("input[value='custom']");
+  await p.click("#start");
+  assert.match(await p.locator(".prompt").innerText(), /タイル/);
+  await p.locator(".option").filter({ hasText: "29" }).click();
+  await p.click("#quiz .primary");
+  const event = await p.evaluate(
+    (k) => JSON.parse(localStorage.getItem(k)).events.at(-1),
+    key,
+  );
+  assert(
+    event.first && event.related && event.correct && event.format === "related",
+  );
+  await p.close();
+}
 (async () => {
   const browser = await chromium.launch();
   try {
+    if (process.env.LEARNING_SAMPLE) {
+      await relatedSample(browser);
+      console.log("Related sample OK");
+      return;
+    }
     await migration(browser);
     await retrieval(browser);
     await layouts(browser);
+    await schedule(browser);
     console.log("Learning checks OK");
   } finally {
     await browser.close();

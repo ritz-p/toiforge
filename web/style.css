@@ -593,3 +593,51 @@ code {
     gap: 14px;
   }
 }
+.breakdown {
+  margin: 26px 0;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.metric {
+  padding: 18px;
+  background: #f6f9f8;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.metric h4 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+.metric-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0;
+}
+.metric-row meter {
+  width: 100%;
+  height: 12px;
+  min-width: 0;
+}
+.metric-row meter::-webkit-meter-optimum-value {
+  background: var(--teal);
+}
+.metric-row small {
+  text-align: right;
+  font-size: 12px;
+}
+@media (max-width: 540px) {
+  #history .item {
+    flex-wrap: wrap;
+  }
+  #history .item b {
+    flex: 1 0 100%;
+  }
+}

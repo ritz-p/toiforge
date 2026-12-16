@@ -9,6 +9,8 @@ import (
 )
 
 type Settings struct {
+	Review            Schedule       `toml:"review" json:"review"`
+	Adaptive          bool           `toml:"adaptive_review" json:"adaptive_review"`
 	ShuffleQuestions  bool           `toml:"shuffle_questions" json:"shuffle_questions"`
 	ShuffleChoices    bool           `toml:"shuffle_choices" json:"shuffle_choices"`
 	ShuffleLayout     bool           `toml:"shuffle_layout" json:"shuffle_layout"`
@@ -22,11 +24,14 @@ type LayoutSettings struct {
 }
 
 func Defaults() Settings {
-	return Settings{ShuffleQuestions: true, ShuffleChoices: true, ConceptReview: true,
+	return Settings{Review: DefaultSchedule(), ShuffleQuestions: true, ShuffleChoices: true, ConceptReview: true,
 		Layout: LayoutSettings{Enabled: []string{"vertical", "grid", "horizontal"}}}
 }
 
 func (s Settings) Validate() error {
+	if err := s.Review.Validate(); err != nil {
+		return err
+	}
 	if len(s.Layout.Enabled) == 0 {
 		return fmt.Errorf("learning.layout.enabled must contain a template")
 	}

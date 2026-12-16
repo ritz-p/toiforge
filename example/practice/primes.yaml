@@ -1,0 +1,43 @@
+id: prime-number-001
+concept_id: prime-number
+number: 1
+version: 1
+title: 素数の判別
+type: single
+difficulty: beginner
+categories: [整数]
+tags: [素数]
+question: "どちらが素数ですか？"
+choices:
+  - {id: a, text: "11", explanation: "正の約数は 1 と 11 だけです。"}
+  - {id: b, text: "21", explanation: "3 × 7 に分解できます。"}
+answers: [a]
+explanation: "正の約数がちょうど 2 個ある自然数を素数と呼びます。"
+variants:
+  - id: definition
+    kind: paraphrase
+    question: "1 とその数自身だけを正の約数に持つ数を選んでください。"
+  - id: factors
+    kind: application
+    question: "同じ人数の班を複数作り、各班に少なくとも 2 人ずつ入れます。全員を余りなく分けられないのは？"
+    choices:
+      - {id: c, text: "15 人", explanation: "3 班に 5 人ずつ分けられます。"}
+      - {id: d, text: "13 人", explanation: "13 は素数です。"}
+    answers: [d]
+    explanation: "人数を 2 以上の整数 2 つの積で表せるかを考えます。"
+---
+id: prime-number-002
+concept_id: prime-number
+number: 2
+version: 1
+title: 配列と約数
+type: single
+difficulty: intermediate
+categories: [整数]
+tags: [素数]
+question: "同じ大きさのタイルを、縦と横がともに 2 枚以上の長方形に並べます。余りが必ず出る枚数は？"
+choices:
+  - {id: first, text: "25 枚", explanation: "5 × 5 に並べられます。"}
+  - {id: second, text: "29 枚", explanation: "29 は 1 と 29 以外の正の約数を持ちません。"}
+answers: [second]
+explanation: "タイルの枚数が素数なら、縦と横の両方を 2 以上にはできません。"
