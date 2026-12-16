@@ -234,10 +234,10 @@ function home() {
     card.querySelector(".set-progress").textContent =
       "回答済み " + done + " / " + ids.length + " 問";
   }
-  $("library").append($("learning"));
+  $("set-note").after($("learning"));
 }
 function showFilters() {
-  $("message").before($("learning"));
+  $("sampleNote").after($("learning"));
   display(
     "setup",
     sets.length ? "条件で絞り込む" : "今日の演習",
