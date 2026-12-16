@@ -128,6 +128,31 @@ enabled = ["vertical", "grid", "horizontal"]
 - dist/ は HTML、CSS、JS、JSON、Wasm、ToiForge と Go のライセンスで構成される。.wasm を application/wasm で返す HTTP サーバーを使う。file:// 直開きには対応しない。
 - 生成したサイトを公開すると、収録した問題と正解も閲覧可能になる。非公開データを含む dist/ を公開しないこと。
 
+## GitHub Actions とリリース
+
+`main`・`release` への PR と push、手動実行でテストし、Linux amd64 用の `toiforge-linux-amd64.tar.gz` を Actions に 7 日間保存する。
+`release` への push のみ、先頭コミットの成果物を GitHub Releases の Latest に公開する。タグは `v<コミット SHA>`。
+初回はワークフローを main にマージした後、同じコミットから release を作成して push する。以降は main から release に反映する。
+
+配布物には実行ファイル、テンプレート、CSS、JavaScript、Wasm、Go の補助ファイルとライセンスを収録する。問題とサイト設定は利用側で用意する。
+Linux amd64 での実行例は以下のとおり。展開先で実行し、生成後に `toiforge/dist/` のみを配信する。
+
+```bash
+config="$PWD/toiforge.toml"
+tmp=$(mktemp -d)
+gh release download --repo ritz-p/toiforge -p toiforge-linux-amd64.tar.gz -D "$tmp"
+tar -xzf "$tmp/toiforge-linux-amd64.tar.gz" -C "$tmp"
+cd "$tmp/toiforge"
+./toiforge validate -config "$config"
+./toiforge build -config "$config"
+```
+
+ローカルで CI と同じテストとパッケージ作成を行う場合は、ソースのルートで以下を実行する。
+
+```sh
+docker compose run --rm -T --user "$(id -u):$(id -g)" go bash .github/scripts/package.sh
+```
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p
