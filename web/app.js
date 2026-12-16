@@ -169,6 +169,40 @@ function leave() {
   playing = false;
   return true;
 }
+// Zero is the Wasm API's "all" sentinel. Only presets shrink to fit a pool.
+function readCount(container) {
+  const size = container.querySelector(".counts input:checked").value;
+  const input = container.querySelector(".custom-size");
+  input.hidden = input.disabled = size !== "custom";
+  const custom = size === "custom";
+  const n = custom ? input.valueAsNumber : size === "all" ? 0 : Number(size);
+  return { n, custom };
+}
+function countFor({ n, custom }, available) {
+  if (custom && (!Number.isSafeInteger(n) || n < 1 || n > available))
+    return null;
+  return n >= available ? 0 : n;
+}
+function updateSets() {
+  const choice = readCount($("library"));
+  const { n, custom } = choice;
+  let note = "収録数が少ないときは全問を出題します。";
+  if (custom)
+    note =
+      Number.isSafeInteger(n) && n > 0
+        ? "指定数以上の問題を収録した問題集を選べます。"
+        : "1以上の整数を入力してください。";
+  else if (n === 0) note = "全問を番号順に出題します。";
+  $("set-note").textContent = note;
+  for (const { card, ids } of sets) {
+    const count = countFor(choice, ids.length);
+    card.disabled = count === null;
+    card.querySelector(".set-action b").textContent =
+      count === null
+        ? "最大" + ids.length + "問"
+        : (count || ids.length) + "問を解く";
+  }
+}
 function initSets() {
   for (const card of $("sets").querySelectorAll(".set")) {
     const { category, article, tag } = card.dataset;
@@ -183,15 +217,18 @@ function initSets() {
     label.classList.add("c" + (Math.max(0, index) % 4));
     card.querySelector(".set-count").textContent = ids.length + " 問";
     const title = card.querySelector("strong").textContent;
-    card.onclick = () =>
-      start({ filter: { ids }, n: 0, shuffle: false }, title);
+    card.onclick = () => {
+      const n = countFor(readCount($("library")), ids.length);
+      if (n !== null) start({ filter: { ids }, n, shuffle: false }, title);
+    };
     sets.push({ card, ids });
   }
 }
 function home() {
   if (!leave()) return;
   if (!sets.length) return showFilters();
-  display("library", "問題集を選ぶ", "選んだ問題集を番号順に解きます。");
+  display("library", "問題集を選ぶ", "出題数と問題集を選んでください。");
+  updateSets();
   for (const { card, ids } of sets) {
     const done = ids.filter((id) => record(byId.get(id))).length;
     card.querySelector(".set-progress").textContent =
@@ -203,12 +240,15 @@ function showFilters() {
   $("message").before($("learning"));
   display(
     "setup",
-    sets.length ? "条件を指定して解く" : "今日の演習",
+    sets.length ? "条件で絞り込む" : "今日の演習",
     sets.length
       ? "「演習」で問題集の一覧に戻れます。"
       : "条件を選んで、自分だけの問題セットをつくろう。",
   );
-  if (sets.length) $("category").focus({ preventScroll: true });
+  if (sets.length)
+    $("filters")
+      .querySelector(".counts :checked")
+      .focus({ preventScroll: true });
   preview();
 }
 function analysisPanel(stats) {
@@ -395,15 +435,11 @@ function current() {
       })
       .map((q) => q.id);
   $("stageNote").hidden = $("mode").value !== "adaptive";
-  const size = $("filters").elements.size.value;
-  const custom = size === "custom";
-  $("n").hidden = !custom;
-  $("n").disabled = !custom;
-  const n = custom ? Number($("n").value) : size === "all" ? 0 : Number(size);
-  $("sampleNote").hidden = size === "all";
-  return { filter, n, custom, shuffle: $("shuffle").checked };
+  return { filter, shuffle: $("shuffle").checked };
 }
 function preview() {
+  const requested = readCount($("filters"));
+  $("sampleNote").hidden = true;
   const list = $("list");
   list.replaceChildren();
   $("total").textContent = "0 問";
@@ -440,13 +476,17 @@ function preview() {
       );
       list.append(row);
     }
-    if (
-      (params.custom && (!Number.isSafeInteger(params.n) || params.n < 1)) ||
-      params.n > ids.length
-    )
+    const n = countFor(requested, ids.length);
+    if (n === null)
       throw Error("1〜" + ids.length + " 問の範囲で出題数を選んでください。");
-    $("start").textContent = (params.n || ids.length) + " 問の演習を始める";
+    $("sampleNote").hidden = requested.n === 0;
+    $("sampleNote").textContent =
+      requested.n > ids.length
+        ? "対象の全" + ids.length + "問を出題します。"
+        : "重複なしで抽選します。";
+    $("start").textContent = (n || ids.length) + " 問の演習を始める";
     $("start").disabled = false;
+    return { ...params, n };
   } catch (e) {
     if (!list.childElementCount)
       list.append(el("p", "条件に合う問題はありません。", "item muted"));
@@ -667,6 +707,7 @@ async function init() {
   categories = [...new Set(bank.flatMap((q) => q.categories))];
   initSets();
   $("custom").onclick = showFilters;
+  if (sets.length) $("library").querySelector(".amount").oninput = updateSets;
   options("category", categories);
   options(
     "tag",
@@ -701,7 +742,8 @@ async function init() {
   };
   $("filters").onsubmit = (e) => {
     e.preventDefault();
-    if (!$("start").disabled) start(current());
+    const params = preview();
+    if (params) start(params);
   };
   $("home").disabled = false;
   $("records").disabled = false;
