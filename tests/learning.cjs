@@ -42,6 +42,7 @@ async function migration(browser) {
   assert.equal(saved.events[0].elapsed_ms, saved.events[0].at - 1000);
   assert.equal(saved.events[0].order.length, 2);
   await p.reload();
+  await p.locator("#setup").waitFor();
   await p.click("#records");
   assert.match(await p.locator("#history").innerText(), /復習/);
   await p.close();

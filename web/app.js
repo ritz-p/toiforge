@@ -649,6 +649,8 @@ async function init() {
     e.preventDefault();
     if (!$("start").disabled) start(current());
   };
+  $("home").disabled = false;
+  $("records").disabled = false;
   $("home").onclick = home;
   $("records").onclick = showHistory;
   $("loading").hidden = true;
