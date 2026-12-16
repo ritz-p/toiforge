@@ -18,7 +18,41 @@ import (
 	"github.com/ritz-p/toiforge/internal/quiz"
 )
 
+type problemSet struct {
+	Title    string `toml:"title"`
+	Category string `toml:"category"`
+	Article  string `toml:"article"`
+	Tag      string `toml:"tag"`
+}
+
+func (set problemSet) filter() quiz.Filter {
+	return quiz.Filter{Category: set.Category, Article: set.Article, Tag: set.Tag}
+}
+
+func validateSets(sets []problemSet, bank []quiz.Problem) error {
+	titles := make(map[string]bool)
+	for i, set := range sets {
+		title := strings.TrimSpace(set.Title)
+		if title == "" || titles[title] {
+			return fmt.Errorf("sets[%d]: 問題集のタイトルは空欄・重複にできません", i)
+		}
+		titles[title] = true
+		if set.Category == "" && set.Article == "" && set.Tag == "" {
+			return fmt.Errorf("問題集 %q: category, article, tag のいずれかを指定してください", title)
+		}
+		matches, err := quiz.Match(bank, set.filter())
+		if err != nil {
+			return err
+		}
+		if len(matches) == 0 {
+			return fmt.Errorf("問題集 %q に該当する問題がありません", title)
+		}
+	}
+	return nil
+}
+
 type config struct {
+	Sets     []problemSet  `toml:"sets"`
 	Learning quiz.Settings `toml:"learning"`
 	Title    string        `toml:"title"`
 	Blog     string        `toml:"blog_url"`
@@ -86,6 +120,9 @@ func run(args []string) error {
 	}
 	bank, err := content.Load(cfg.Content)
 	if err != nil {
+		return err
+	}
+	if err := validateSets(cfg.Sets, bank); err != nil {
 		return err
 	}
 	if cmd == "validate" {
