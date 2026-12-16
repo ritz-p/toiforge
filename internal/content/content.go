@@ -45,6 +45,7 @@ func validate(p quiz.Problem) error {
 		}
 	}
 	check(idPattern.MatchString(p.ID), "id")
+	check(p.ConceptID == "" || idPattern.MatchString(p.ConceptID), "concept_id")
 	check(p.Number > 0 && p.Number <= 999999999, "number")
 	check(p.Version > 0, "version")
 	check(strings.TrimSpace(p.Title) != "", "title")

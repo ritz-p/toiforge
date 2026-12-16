@@ -21,6 +21,9 @@ type request struct {
 	Shuffle bool
 	ID      string
 	Answers []string
+	Records map[string]quiz.Record
+	Attempt quiz.Attempt
+	Events  []quiz.Attempt
 }
 
 func handle(req request) (any, error) {
@@ -45,12 +48,14 @@ func handle(req request) (any, error) {
 			ids[i] = p.ID
 		}
 		return ids, nil
+	case "stats":
+		return quiz.Summarize(req.Events), nil
 	case "grade":
 		p, ok := index[req.ID]
 		if !ok {
 			return nil, fmt.Errorf("未知の問題です")
 		}
-		return p.Correct(req.Answers), nil
+		return quiz.Answer(bank, p, req.Records, req.Answers, req.Attempt), nil
 	}
 	return nil, fmt.Errorf("unknown action")
 }

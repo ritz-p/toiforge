@@ -21,6 +21,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	ConceptID   string      `yaml:"concept_id" json:"concept_id,omitempty"`
 	ID          string      `json:"id"`
 	Number      int         `json:"number"`
 	Version     int         `json:"version"`
