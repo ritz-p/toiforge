@@ -44,7 +44,7 @@ func HasPeer(bank []Problem, p Problem, records map[string]Record) bool {
 		return false
 	}
 	for _, q := range bank {
-		if q.ID != p.ID && q.ConceptID == p.ConceptID && Current(records, q).Attempts > 0 {
+		if q.ID != p.ID && q.ConceptID == p.ConceptID && records[q.ID].Attempts > 0 {
 			return true
 		}
 	}

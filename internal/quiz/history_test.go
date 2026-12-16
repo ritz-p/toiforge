@@ -12,6 +12,7 @@ func TestAnswerHistory(t *testing.T) {
 	if one.Event.First || one.Event.Related || *one.Event.Elapsed != 3*Day || one.Record.Attempts != 8 || one.Record.Due != 11*Day {
 		t.Fatal(one)
 	}
+	bank[0].Version++ // A new version does not erase earlier exposure to the same concept.
 	two := Answer(bank, b, rs, nil, Attempt{At: 5 * Day})
 	if !two.Event.First || !two.Event.Related || two.Event.Elapsed != nil || two.Record.Due != 6*Day {
 		t.Fatal(two)
