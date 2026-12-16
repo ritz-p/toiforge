@@ -96,12 +96,35 @@ const assert = require("node:assert/strict");
       await $(".option").filter({ hasText: "4" }).click();
       await $("#quiz .primary").click();
       assert.equal(await $(".feedback h2").textContent(), "不正解");
+      const details = $(".correct-detail");
+      assert.equal(await details.count(), 2);
+      assert.deepEqual((await $(".answer-text").allInnerTexts()).sort(), [
+        "2",
+        "3",
+      ]);
+      assert.equal(await $(".other-detail").count(), 1);
+      assert.match(
+        await $(".other-detail b").innerText(),
+        /不正解 ・ 選択済み/,
+      );
+      assert.equal(await $(".other-detail ~ .correct-detail").count(), 0);
+      for (const selector of [".answer-summary", ".correct-detail"]) {
+        const weight = await $(selector)
+          .first()
+          .evaluate((node) => Number(getComputedStyle(node).fontWeight));
+        assert(weight >= 700);
+      }
+      await fits();
       await $("#quiz .primary").click();
       await page.getByText("間違えた 1 問を解き直す").click();
       for (const term of ["2", "3"])
         await $(".option").filter({ hasText: term }).click();
       await $("#quiz .primary").click();
       assert.equal(await $(".feedback h2").textContent(), "正解！");
+      assert.equal(
+        await $(".correct-detail b").filter({ hasText: "選択済み" }).count(),
+        2,
+      );
       await $("#quiz .primary").click();
       await $("#records").click();
       assert.match(await $("#history").innerText(), /正答率 50%/);
