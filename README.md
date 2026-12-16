@@ -79,6 +79,25 @@ content = "content"
 [例題](example/content/demo.yaml) の `variants` に問題内で一意の id と kind を定義する。paraphrase は問題文、distractors は誤答のみを元と同数指定する。application と reverse は問題文、全選択肢、解答、解説を指定し、元の正解数を維持する。意味の正しさは作問者が確認する。
 同じ ID の変化はその問題の練習として記録する。初見への応用を観察するときは同じ concept_id の別 ID を作る。指定数の抽選では範囲内で指定形式を優先し、不足分は通常の問題に戻す。
 
+## 学習設定
+
+`toiforge.toml` の省略時は従来どおり選択肢と問題順をシャッフルし、表示は縦一列、装飾は固定。以下は表示を変える実験の例。サイト設定を初期値に、各自が「学習方法」で変更できる。出題条件のリセットでサイト設定に戻る。問題数の指定は無作為抽出で、出題順をオフにすると抽出結果を番号順に並べる。
+
+```toml
+[learning]
+shuffle_questions = true
+shuffle_choices = true
+shuffle_layout = true
+shuffle_decoration = true
+retrieval_practice = false
+concept_review = true
+
+[learning.layout]
+enabled = ["vertical", "grid", "horizontal"]
+```
+
+解答内容を参照せず、問題を表示する前に配置と装飾を決める。画面幅 680px 以下、長文やコードは縦一列に戻す。正誤表示・操作順・ボタンの位置関係は固定。配置や色を変える効果は未検証。
+
 ## 履歴と復習
 
 `concept_id`（省略可）は id と同じ文字規則。同じ値を持つ別の問題を類題とする。新しい形式では設問別の累計に加えて各回答を保存する。初見はその ID・バージョンでの初回答、初見の類題は同じ概念の別 ID に既に回答している初見問題を指す。未回答で終了した表示は数えない。

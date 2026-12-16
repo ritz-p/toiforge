@@ -16,11 +16,11 @@ func TestDeal(t *testing.T) {
 	c.Number = 3
 	c.ConceptID = ""
 	pool := []Problem{a, b, c}
-	s := Session{Mode: "related", ShuffleChoices: true, Records: map[string]Record{"a": {Version: 1, Attempts: 1}}}
+	s := Session{Mode: "related", Shuffle: true, Settings: Defaults(), Records: map[string]Record{"a": {Version: 1, Attempts: 1}}}
 	r := rand.New(rand.NewPCG(1, 1))
 	for range 30 {
 		items, err := s.Deal(pool, pool, 2, r)
-		if err != nil || len(items) != 2 || items[0].ID != "b" || items[0].Format != "related" || items[1].ID == "b" {
+		if err != nil || len(items) != 2 || items[0].ID == items[1].ID || !(items[0].ID == "b" && items[0].Format == "related" || items[1].ID == "b" && items[1].Format == "related") {
 			t.Fatal(items, err)
 		}
 		if !items[0].Correct([]string{"yes"}) || items[0].Correct([]string{"no"}) {

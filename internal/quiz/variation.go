@@ -17,6 +17,9 @@ type Variant struct {
 }
 
 type Item struct {
+	Layout     string `json:"layout"`
+	Decoration string `json:"decoration"`
+	Retrieval  bool   `json:"retrieval"`
 	Problem
 	Format    string `json:"format"`
 	VariantID string `json:"variant_id"`
@@ -96,13 +99,16 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 }
 
 type Session struct {
-	Mode           string
-	Shuffle        bool
-	ShuffleChoices bool
-	Records        map[string]Record
+	Mode     string
+	Shuffle  bool
+	Settings Settings
+	Records  map[string]Record
 }
 
 func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error) {
+	if !s.Settings.ConceptReview && s.Mode == "related" {
+		s.Mode = "standard"
+	}
 	if n < 0 || n > len(pool) {
 		return nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
 	}
@@ -130,16 +136,21 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 			return 1
 		})
 		ps = ps[:n]
+		if !s.Shuffle {
+			slices.SortFunc(ps, func(a, b Problem) int { return a.Number - b.Number })
+		}
 	}
 	out := make([]Item, 0, len(ps))
 	for _, p := range ps {
-		item, err := present(p, s.Mode, s.ShuffleChoices, r)
+		item, err := present(p, s.Mode, s.Settings.ShuffleChoices, r)
 		if err != nil {
 			return nil, err
 		}
 		if s.Mode == "related" && eligible[p.ID] {
 			item.Format = "related"
 		}
+		item.Layout, item.Decoration = s.Settings.presentation(item.Choices, r)
+		item.Retrieval = s.Settings.Retrieval
 		out = append(out, item)
 	}
 	return out, nil

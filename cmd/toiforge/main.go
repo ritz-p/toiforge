@@ -19,9 +19,15 @@ import (
 )
 
 type config struct {
-	Title   string `toml:"title"`
-	Blog    string `toml:"blog_url"`
-	Content string `toml:"content"`
+	Learning quiz.Settings `toml:"learning"`
+	Title    string        `toml:"title"`
+	Blog     string        `toml:"blog_url"`
+	Content  string        `toml:"content"`
+}
+
+func (c config) LearningJSON() (string, error) {
+	b, e := json.Marshal(c.Learning)
+	return string(b), e
 }
 
 func main() {
@@ -59,12 +65,15 @@ func run(args []string) error {
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %s", flags.Arg(0))
 	}
-	var cfg config
+	cfg := config{Learning: quiz.Defaults()}
 	data, err := os.ReadFile(*cfgPath)
 	if err != nil {
 		return err
 	}
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&cfg); err != nil {
+		return err
+	}
+	if err := cfg.Learning.Validate(); err != nil {
 		return err
 	}
 	if *input != "" {

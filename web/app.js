@@ -1,5 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const defaults = JSON.parse(document.body.dataset.learning);
 const key = "toideck:history:v1";
 let bank,
   byId,
@@ -130,8 +131,8 @@ function update(q, answers) {
     attempt: {
       at: Date.now(),
       duration_ms: Math.round(performance.now() - started),
-      layout: "vertical",
-      decoration: "plain",
+      layout: q.layout,
+      decoration: q.decoration,
       retrieval: q.retrieval,
       order: q.choices.map((c) => c.id),
     },
@@ -309,10 +310,8 @@ function current() {
   $("n").hidden = !custom;
   $("n").disabled = !custom;
   const n = custom ? Number($("n").value) : size === "all" ? 0 : Number(size);
-  $("shuffle").hidden = size !== "all";
-  $("shuffle").parentNode.lastChild.textContent =
-    size === "all" ? "出題順をシャッフル" : "重複なしでランダムに抽選";
-  return { filter, n, custom, shuffle: size !== "all" || $("shuffle").checked };
+  $("sampleNote").hidden = size === "all";
+  return { filter, n, custom, shuffle: $("shuffle").checked };
 }
 function preview() {
   const list = $("list");
@@ -367,10 +366,17 @@ function preview() {
   }
 }
 function start(params) {
+  const settings = {
+    ...defaults,
+    shuffle_choices: $("choiceShuffle").checked,
+    shuffle_layout: $("varyLayout").checked,
+    shuffle_decoration: $("varyDecoration").checked,
+    retrieval_practice: $("retrieval").checked,
+  };
   round = call("start", {
     ...params,
     mode: $("mode").value,
-    shuffleChoices: $("choiceShuffle").checked,
+    settings,
     records: historyData,
   });
   pos = 0;
@@ -412,8 +418,9 @@ function question() {
       "muted",
     ),
   );
-  q.retrieval = $("retrieval").checked;
-  const optionsBox = el("div", undefined, "choices");
+  if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
+  panel.dataset.decoration = q.decoration;
+  const optionsBox = el("div", undefined, "choices " + q.layout);
   const grade = button("答え合わせ", evaluate, "primary");
   grade.disabled = true;
   const choices = q.choices.map((c, i) => {
@@ -517,6 +524,7 @@ function question() {
 function finish() {
   playing = false;
   const panel = $("quiz");
+  delete panel.dataset.decoration;
   panel.replaceChildren(
     el("h2", round.length + " 問中 " + hits + " 問正解"),
     el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
@@ -563,6 +571,17 @@ async function init() {
   const nums = bank.map((q) => q.number);
   $("from").placeholder = Math.min(...nums);
   $("to").placeholder = Math.max(...nums);
+  for (const [id, value] of Object.entries({
+    shuffle: defaults.shuffle_questions,
+    choiceShuffle: defaults.shuffle_choices,
+    varyLayout: defaults.shuffle_layout,
+    varyDecoration: defaults.shuffle_decoration,
+    retrieval: defaults.retrieval_practice,
+  })) {
+    $(id).defaultChecked = value;
+  }
+  if (!defaults.concept_review)
+    $("mode").querySelector('[value="related"]').remove();
   $("filters").oninput = preview;
   $("filters").onreset = () => {
     $("advanced").open = false;
