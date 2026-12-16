@@ -114,7 +114,7 @@ const assert = require("node:assert/strict");
       await page.waitForFunction(
         () => document.querySelectorAll("#list .item").length === 4,
       );
-      await $("summary").click();
+      await $("#advanced summary").click();
       await $("#review").selectOption("new");
       assert.equal(await $("#list .item").count(), 3);
       await $("#article").selectOption("numbers");

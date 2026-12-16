@@ -1,4 +1,29 @@
 id: demo-add
+concept_id: addition
+variants:
+  - id: words
+    kind: paraphrase
+    question: "2 に 3 を足すといくつですか？"
+  - id: distract
+    kind: distractors
+    choices:
+      - {id: d, text: "4", explanation: "2 に 2 を足した値です。"}
+  - id: shopping
+    kind: application
+    question: "バスに 2 人が乗っています。さらに 3 人乗ると何人ですか？"
+    choices:
+      - {id: x, text: "1 人", explanation: "今回は人数が増えます。"}
+      - {id: y, text: "5 人", explanation: "2 人と 3 人を合わせます。"}
+    answers: [y]
+    explanation: "2 + 3 = 5 人です。"
+  - id: missing
+    kind: reverse
+    question: "2 にいくつ足せば 5 になりますか？"
+    choices:
+      - {id: x, text: "7", explanation: "2 と 5 を足した値です。"}
+      - {id: y, text: "3", explanation: "2 + 3 = 5 です。"}
+    answers: [y]
+    explanation: "5 から 2 を引きます。"
 number: 1
 version: 1
 title: 足し算
@@ -14,6 +39,7 @@ answers: [a]
 explanation: "2 + 3 = 5 です。"
 ---
 id: demo-multiply
+shuffle_choices: false
 number: 2
 version: 1
 title: 掛け算
@@ -29,6 +55,7 @@ answers: [b]
 explanation: "3 × 4 = 12 です。"
 ---
 id: demo-odd
+concept_id: parity
 number: 3
 version: 1
 title: 奇数
@@ -45,6 +72,7 @@ answers: [b]
 explanation: "2 で割ると 1 余る整数が奇数です。"
 ---
 id: demo-prime
+concept_id: prime-number
 number: 4
 version: 1
 title: 素数

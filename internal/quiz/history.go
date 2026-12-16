@@ -11,6 +11,8 @@ type Record struct {
 }
 
 type Attempt struct {
+	VariantID  string   `json:"variant_id"`
+	Shuffled   bool     `json:"shuffled"`
 	ID         string   `json:"id"`
 	Version    int      `json:"version"`
 	Concept    string   `json:"concept_id"`

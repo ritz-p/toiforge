@@ -14,7 +14,7 @@ func TestOptionalConcept(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, id := range []string{"", "prime-number", "bad name"} {
-		raw := string(data)
+		raw := strings.Replace(string(data), "concept_id: addition\n", "", 1)
 		if id != "" {
 			raw = "concept_id: " + id + "\n" + raw
 		}
