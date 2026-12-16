@@ -52,9 +52,19 @@ const assert = require("node:assert/strict");
       );
       await $("#from").fill("1");
       await $("#to").fill("4");
-      await $("input[value='5']").check();
-      assert(await $("#start").isDisabled());
+      assert.deepEqual(await $(".counts span").allTextContents(), [
+        "10問",
+        "20問",
+        "50問",
+        "全問",
+        "指定",
+      ]);
+      assert(await $("input[value='10']").isChecked());
+      await $("input[value='50']").check();
+      assert.match(await $("#start").innerText(), /^4 問/);
       await $("input[value='custom']").check();
+      await $("#n").fill("5");
+      assert(await $("#start").isDisabled());
       await $("#n").fill("3");
       await $("#start").click();
       const ids = new Set();
