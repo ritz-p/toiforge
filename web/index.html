@@ -11,7 +11,7 @@
 <script defer src="wasm_exec.js"></script>
 <script defer src="app.js"></script>
 </head>
-<body data-blog="{{.Blog}}">
+<body data-blog="{{.Blog}}" data-learning="{{.LearningJSON}}">
 <header><div class="wrap bar">
 <a class="brand" href="./"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="6" width="22" height="26" rx="5" fill="#1e3441" transform="rotate(-12 14 19)"/><rect x="10" y="4" width="23" height="27" rx="5" fill="#0b826e" stroke="white" stroke-width="2" transform="rotate(9 21 17)"/><path d="M16 17l4 5 8-9" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Title}}</a>
 <nav><button id="home" class="active">演習</button><button id="records">学習履歴</button></nav>
@@ -49,6 +49,7 @@
 <label><input type="radio" name="size" value="custom"><span>指定</span></label>
 </div><input id="n" aria-label="出題数を指定" type="number" min="1" value="1" hidden></fieldset>
 <label class="check"><input id="shuffle" type="checkbox" checked>出題順をシャッフル</label>
+<p class="muted" id="sampleNote" hidden>指定数は重複なしで抽選します。</p>
 <details id="learning"><summary>学習方法</summary>
 <label>優先する出題形式<select id="mode">
 <option value="standard">通常</option>
@@ -60,6 +61,8 @@
 </select></label>
 <p class="muted">条件内で用意できない分は通常問題で補います。</p>
 <label class="check"><input id="choiceShuffle" type="checkbox" checked>選択肢をシャッフル</label>
+<label class="check"><input id="varyLayout" type="checkbox">選択肢の配置を変える</label>
+<label class="check"><input id="varyDecoration" type="checkbox">カードの装飾を変える</label>
 <label class="check"><input id="retrieval" type="checkbox">選択肢を見る前に思い出す</label>
 </details>
 <p id="message" role="status" hidden></p>

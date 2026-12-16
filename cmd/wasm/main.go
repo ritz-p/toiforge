@@ -14,18 +14,18 @@ var bank []quiz.Problem
 var active = map[string]quiz.Item{}
 
 type request struct {
-	Action         string
-	Bank           []quiz.Problem
-	Filter         quiz.Filter
-	N              int
-	Shuffle        bool
-	Mode           string
-	ShuffleChoices bool
-	ID             string
-	Answers        []string
-	Records        map[string]quiz.Record
-	Attempt        quiz.Attempt
-	Events         []quiz.Attempt
+	Action   string
+	Bank     []quiz.Problem
+	Filter   quiz.Filter
+	N        int
+	Shuffle  bool
+	Mode     string
+	Settings quiz.Settings
+	ID       string
+	Answers  []string
+	Records  map[string]quiz.Record
+	Attempt  quiz.Attempt
+	Events   []quiz.Attempt
 }
 
 func handle(req request) (any, error) {
@@ -39,7 +39,7 @@ func handle(req request) (any, error) {
 			return nil, err
 		}
 		if req.Action == "start" {
-			session := quiz.Session{Mode: req.Mode, Shuffle: req.Shuffle, ShuffleChoices: req.ShuffleChoices, Records: req.Records}
+			session := quiz.Session{Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
 			items, e := session.Deal(bank, pool, req.N, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 			if e != nil {
 				return nil, e

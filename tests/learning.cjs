@@ -84,11 +84,58 @@ async function retrieval(browser) {
   );
   await p.close();
 }
+async function layouts(browser) {
+  for (const width of [390, 1280]) {
+    for (const layout of ["horizontal", "grid"]) {
+      const p = await browser.newPage({ viewport: { width, height: 780 } });
+      p.setDefaultTimeout(3500);
+      await p.route(url, async (route) => {
+        const response = await route.fetch();
+        const html = (await response.text()).replace(
+          /data-learning="[^"]*"/,
+          (m) =>
+            m.replace(
+              /enabled&#34;:\[.*?\]/,
+              "enabled&#34;:[&quot;" + layout + "&quot;]",
+            ),
+        );
+        await route.fulfill({ response, body: html });
+      });
+      await p.goto(url);
+      await p.fill("#to", "1");
+      await p.click("#learning summary");
+      await p.check("#varyLayout");
+      await p.check("#varyDecoration");
+      await p.click("#start");
+      const expected = width === 390 ? "vertical" : layout;
+      const before = await p.locator(".choices").getAttribute("class");
+      assert.equal(before, "choices " + expected);
+      assert(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await p.locator(".option").first().click();
+      assert.equal(await p.locator(".choices").getAttribute("class"), before);
+      const rotate = width === 1280 && layout === "grid";
+      if (rotate) await p.setViewportSize({ width: 390, height: 780 });
+      await p.click("#quiz .primary");
+      const ev = await p.evaluate(
+        (k) => JSON.parse(localStorage.getItem(k)).events[0],
+        key,
+      );
+      assert.equal(ev.layout, rotate ? "vertical" : expected);
+      assert.notEqual(ev.decoration, "plain");
+      await p.close();
+    }
+  }
+}
 (async () => {
   const browser = await chromium.launch();
   try {
     await migration(browser);
     await retrieval(browser);
+    await layouts(browser);
     console.log("Learning checks OK");
   } finally {
     await browser.close();
