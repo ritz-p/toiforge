@@ -2,6 +2,8 @@
 const $ = (id) => document.getElementById(id);
 const defaults = JSON.parse(document.body.dataset.learning);
 const key = "toideck:history:v1";
+const sets = [];
+let setTitle = "";
 let bank,
   byId,
   categories,
@@ -149,7 +151,8 @@ function update(q, answers) {
   return event.correct;
 }
 function display(id, title, subtitle) {
-  for (const name of ["setup", "quiz", "history"]) $(name).hidden = name !== id;
+  for (const name of ["library", "setup", "quiz", "history"])
+    $(name).hidden = name !== id;
   $("intro").hidden = id === "quiz";
   $("heading").textContent = title || "";
   $("subtitle").textContent = subtitle || "";
@@ -166,13 +169,46 @@ function leave() {
   playing = false;
   return true;
 }
+function initSets() {
+  for (const card of $("sets").querySelectorAll(".set")) {
+    const { category, article, tag } = card.dataset;
+    const ids = call("match", { filter: { category, article, tag } });
+    // A partial CLI build may exclude a configured set entirely.
+    if (!ids.length) {
+      card.remove();
+      continue;
+    }
+    const label = card.querySelector(".pill");
+    const index = categories.indexOf(label.textContent);
+    label.classList.add("c" + (Math.max(0, index) % 4));
+    card.querySelector(".set-count").textContent = ids.length + " 問";
+    const title = card.querySelector("strong").textContent;
+    card.onclick = () =>
+      start({ filter: { ids }, n: 0, shuffle: false }, title);
+    sets.push({ card, ids });
+  }
+}
 function home() {
   if (!leave()) return;
+  if (!sets.length) return showFilters();
+  display("library", "問題集を選ぶ", "選んだ問題集を番号順に解きます。");
+  for (const { card, ids } of sets) {
+    const done = ids.filter((id) => record(byId.get(id))).length;
+    card.querySelector(".set-progress").textContent =
+      "回答済み " + done + " / " + ids.length + " 問";
+  }
+  $("library").append($("learning"));
+}
+function showFilters() {
+  $("message").before($("learning"));
   display(
     "setup",
-    "今日の演習",
-    "条件を選んで、自分だけの問題セットをつくろう。",
+    sets.length ? "条件を指定して解く" : "今日の演習",
+    sets.length
+      ? "「演習」で問題集の一覧に戻れます。"
+      : "条件を選んで、自分だけの問題セットをつくろう。",
   );
+  if (sets.length) $("category").focus({ preventScroll: true });
   preview();
 }
 function analysisPanel(stats) {
@@ -419,7 +455,7 @@ function preview() {
     $("message").hidden = false;
   }
 }
-function start(params) {
+function start(params, title = "") {
   const settings = {
     ...defaults,
     shuffle_choices: $("choiceShuffle").checked,
@@ -434,6 +470,7 @@ function start(params) {
     settings,
     records: historyData,
   });
+  setTitle = title;
   pos = 0;
   hits = 0;
   missed = [];
@@ -474,6 +511,7 @@ function question() {
     ),
   );
   if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
+  if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
   const grade = button("答え合わせ", evaluate, "primary");
@@ -584,15 +622,29 @@ function finish() {
     el("h2", round.length + " 問中 " + hits + " 問正解"),
     el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
   );
+  if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   if (missed.length)
     panel.append(
       button(
         "間違えた " + missed.length + " 問を解き直す",
-        () => start({ filter: { ids: missed }, shuffle: $("shuffle").checked }),
+        () =>
+          start(
+            {
+              filter: { ids: missed },
+              shuffle: setTitle ? false : $("shuffle").checked,
+            },
+            setTitle,
+          ),
         "primary",
       ),
     );
-  panel.append(button("出題条件に戻る", home, "primary"));
+  panel.append(
+    button(
+      setTitle ? "問題集に戻る" : "出題条件に戻る",
+      setTitle ? home : showFilters,
+      "primary",
+    ),
+  );
   window.scrollTo(0, 0);
 }
 async function init() {
@@ -613,6 +665,8 @@ async function init() {
   call("load", { bank });
   byId = new Map(bank.map((q) => [q.id, q]));
   categories = [...new Set(bank.flatMap((q) => q.categories))];
+  initSets();
+  $("custom").onclick = showFilters;
   options("category", categories);
   options(
     "tag",
