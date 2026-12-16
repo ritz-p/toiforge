@@ -174,7 +174,7 @@ summary {
 label,
 fieldset,
 details,
-#n {
+.custom-size {
   display: block;
   margin: 21px 0 0;
 }
@@ -205,17 +205,20 @@ details {
 details label {
   margin: 12px 0 0;
 }
-#counts {
+.counts {
   margin-top: 8px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
 }
-#counts label {
+.custom-size {
+  margin-top: 10px;
+}
+.counts label {
   margin: 0;
   position: relative;
 }
-#counts input {
+.counts input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -223,19 +226,20 @@ details label {
   opacity: 0;
   margin: 0;
 }
-#counts span {
+.counts span {
   display: block;
   text-align: center;
+  white-space: nowrap;
   border: 1px solid #cbd6d7;
   padding: 9px 0;
   border-radius: 9px;
 }
-#counts :checked + span {
+.counts :checked + span {
   background: var(--light);
   color: var(--teal);
   border: 1.5px solid var(--teal);
 }
-#counts :focus-visible + span {
+.counts :focus-visible + span {
   outline: 3px solid #ef9952;
 }
 .check {
@@ -577,7 +581,7 @@ code {
   margin-top: 8px;
 }
 :focus-visible,
-#counts :focus-visible + span {
+.counts :focus-visible + span {
   outline: 3px solid #2452b5;
   outline-offset: 2px;
 }
@@ -694,7 +698,42 @@ code {
   overflow-wrap: anywhere;
 }
 .library-tools {
-  margin-top: 24px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px 28px;
+  padding: 18px 24px;
+  margin-bottom: 20px;
+}
+.library-tools .amount {
+  margin: 0;
+}
+#custom {
+  align-self: start;
+  margin-top: 30px;
+  color: var(--teal);
+}
+#set-note {
+  grid-column: 2;
+}
+#sampleNote {
+  margin-top: 8px;
+}
+@media (max-width: 700px) {
+  .library-tools {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+  #custom {
+    margin: 0 0 6px;
+  }
+  #set-note {
+    grid-column: 1;
+  }
+  .counts {
+    gap: 4px;
+  }
 }
 #library #learning {
   background: white;

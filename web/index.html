@@ -32,20 +32,26 @@
 </div>
 <div id="loading" role="status">問題を読み込んでいます…</div>
 <section id="library" hidden aria-labelledby="heading">
+<div class="library-tools panel">
+<button id="custom" type="button">条件を指定して解く</button>
+{{if .Sets}}{{template "counts" "set-"}}{{end}}
+<p id="set-note" class="muted" role="status"></p>
+</div>
 <div id="sets">
 {{range .Sets}}
 <button type="button" class="panel set" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
 <span class="row"><span class="pill">{{if .Category}}{{.Category}}{{else if .Tag}}{{.Tag}}{{else}}記事 #{{.Article}}{{end}}</span><span class="set-count"></span></span>
 <strong>{{.Title}}</strong>
-<span class="row"><span class="set-progress muted"></span><span class="set-action">全問を解く <span aria-hidden="true">→</span></span></span>
+<span class="row"><span class="set-progress muted"></span><span class="set-action"><b></b> <span aria-hidden="true">→</span></span></span>
 </button>
 {{end}}
 </div>
-<div class="library-tools"><button id="custom" type="button">条件を指定して解く</button></div>
 </section>
 <section id="setup" hidden>
 <form id="filters" class="panel pad">
 <div class="row"><h2>出題条件</h2><button class="link" type="reset">リセット</button></div>
+{{template "counts" ""}}
+<p class="muted" id="sampleNote" hidden></p>
 <label>カテゴリ<select id="category"><option value="">すべてのカテゴリ</option></select></label>
 <fieldset><legend>問題番号の範囲</legend><div class="range"><input id="from" aria-label="開始番号" type="number" min="1" max="999999999"><span>〜</span><input id="to" aria-label="終了番号" type="number" min="1" max="999999999"></div></fieldset>
 <details id="advanced"><summary>タグ・記事・難易度・復習</summary>
@@ -54,14 +60,7 @@
 <label>難易度<select id="difficulty"><option value="">すべて</option><option value="beginner">初級</option><option value="intermediate">中級</option><option value="advanced">上級</option></select></label>
 <label>回答状況<select id="review"><option value="">すべて</option><option value="new">未回答</option><option value="missed">前回不正解</option><option value="due">復習日を迎えた問題</option></select></label>
 </details>
-<fieldset><legend>出題数</legend><div id="counts">
-<label><input type="radio" name="size" value="all" checked><span>全問</span></label>
-<label><input type="radio" name="size" value="3"><span>3 問</span></label>
-<label><input type="radio" name="size" value="5"><span>5 問</span></label>
-<label><input type="radio" name="size" value="custom"><span>指定</span></label>
-</div><input id="n" aria-label="出題数を指定" type="number" min="1" value="1" hidden></fieldset>
 <label class="check"><input id="shuffle" type="checkbox" checked>出題順をシャッフル</label>
-<p class="muted" id="sampleNote" hidden>指定数は重複なしで抽選します。</p>
 <details id="learning"><summary>学習方法</summary>
 <label>優先する出題形式<select id="mode">
 <option value="standard">通常</option>
@@ -92,3 +91,13 @@
 <footer>Powered by ToiForge<span>学習履歴はこのブラウザに保存されます</span></footer>
 </main>
 </body></html>
+
+{{define "counts"}}
+<fieldset class="amount"><legend>出題数</legend><div class="counts">
+<label><input type="radio" name="{{.}}size" value="10" checked><span>10問</span></label>
+<label><input type="radio" name="{{.}}size" value="20"><span>20問</span></label>
+<label><input type="radio" name="{{.}}size" value="50"><span>50問</span></label>
+<label><input type="radio" name="{{.}}size" value="all"><span>全問</span></label>
+<label><input type="radio" name="{{.}}size" value="custom"><span>指定</span></label>
+</div><input id="{{.}}n" class="custom-size" aria-label="出題数を指定" type="number" inputmode="numeric" min="1" step="1" value="1" required hidden disabled></fieldset>
+{{end}}

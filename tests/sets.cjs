@@ -5,6 +5,50 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
 (async () => {
   const browser = await chromium.launch();
   try {
+    // Keep the sample small, but also exercise the actual preset boundaries.
+    const large = await browser.newPage();
+    large.setDefaultTimeout(6000);
+    large.on("dialog", (dialog) => dialog.accept());
+    await large.route("**/questions.json", async (route) => {
+      const response = await route.fetch();
+      const [sample] = await response.json();
+      const json = Array.from({ length: 62 }, (_, i) => ({
+        ...sample,
+        number: i + 1,
+        id: "sample-" + (i + 1),
+      }));
+      await route.fulfill({ json });
+    });
+    await large.goto(url);
+    await large.locator("#library").waitFor();
+    for (const view of ["library", "filters"]) {
+      for (const [size, expected] of [
+        ["10", 10],
+        ["20", 20],
+        ["50", 50],
+        ["all", 62],
+        ["custom", 17],
+      ]) {
+        if (view === "filters") await large.click("#custom");
+        const root = large.locator("#" + view);
+        if (size === "10")
+          assert(await root.locator("input[value='10']").isChecked());
+        await root.locator("input[value='" + size + "']").check();
+        if (size === "custom") await root.locator(".custom-size").fill("17");
+        await root.locator(view === "library" ? ".set" : "#start").click();
+        const ids = await large.evaluate(() => round.map((q) => q.id));
+        assert.equal(ids.length, expected);
+        assert.equal(new Set(ids).size, expected);
+        await large.click("#home");
+      }
+    }
+    await large.click("#custom");
+    await large.click("#filters [type=reset]");
+    await large.waitForFunction(
+      () =>
+        document.getElementById("start").textContent === "10 問の演習を始める",
+    );
+    await large.close();
     for (const width of [390, 1280]) {
       const p = await browser.newPage({ viewport: { width, height: 844 } });
       p.setDefaultTimeout(6000);
@@ -30,9 +74,38 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      const size = (value) =>
+        p.locator("#library input[value='" + value + "']");
+      assert.deepEqual(
+        await p.locator("#library .counts span").allTextContents(),
+        ["10問", "20問", "50問", "全問", "指定"],
+      );
+      assert(await size("10").isChecked());
+      assert(
+        await p.evaluate(
+          () =>
+            document.getElementById("custom").getBoundingClientRect().bottom <=
+            document.getElementById("sets").getBoundingClientRect().top,
+        ),
+      );
+      assert.equal(
+        await cards.first().locator(".set-action b").innerText(),
+        "2問を解く",
+      );
+      await size("custom").check();
+      for (const value of ["", "0", "1.5", "3"]) {
+        await p.fill("#set-n", value);
+        assert(await cards.first().isDisabled());
+      }
+      await p.fill("#set-n", "1");
+      await cards.first().click();
+      assert.match(await p.innerText("#quiz"), /問題 1 \/ 1/);
+      await p.click("#home");
+      await size("all").check();
       await p.click("#custom");
+      assert(await p.isChecked("#filters input[value='10']"));
       await p.selectOption("#category", "整数");
-      await p.check("input[value=custom]");
+      await p.check("#filters input[value=custom]");
       await p.fill("#n", "1");
       await p.click("#start");
       assert.match(await p.innerText("#quiz"), /問題 1 \/ 1/);
