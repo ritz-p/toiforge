@@ -92,6 +92,28 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
         await cards.first().locator(".set-action b").innerText(),
         "2問を解く",
       );
+      const learning = p.locator("#learning");
+      const summary = learning.locator("summary");
+      const checkPlacement = async (container, next) => {
+        const count = await p.locator(container + " .counts").boundingBox();
+        const panel = await learning.boundingBox();
+        const below = await p.locator(next).boundingBox();
+        assert(count.y + count.height <= panel.y);
+        assert(panel.y + panel.height <= below.y);
+      };
+      await checkPlacement("#library", "#sets");
+      assert(!(await p.isVisible("#mode")));
+      await summary.press("Enter");
+      await p.check("#retrieval");
+      await checkPlacement("#library", "#sets");
+      await p.click("#custom");
+      await checkPlacement("#filters", "#category");
+      assert(await p.isChecked("#retrieval"));
+      await p.uncheck("#retrieval");
+      await summary.press("Enter");
+      await p.click("#home");
+      assert(!(await p.isChecked("#retrieval")));
+      await checkPlacement("#library", "#sets");
       await size("custom").check();
       for (const value of ["", "0", "1.5", "3"]) {
         await p.fill("#set-n", value);
