@@ -9,6 +9,9 @@ let bank,
   hits,
   missed,
   playing = false;
+let events = [],
+  archived = [],
+  started;
 let historyData = Object.create(null),
   writable = true;
 const levels = { beginner: "初級", intermediate: "中級", advanced: "上級" };
@@ -46,7 +49,7 @@ function record(q) {
 function parseBackup(raw) {
   const data = JSON.parse(raw);
   if (
-    data?.schema !== 1 ||
+    ![1, 2].includes(data?.schema) ||
     !data.records ||
     typeof data.records !== "object" ||
     Array.isArray(data.records)
@@ -76,10 +79,40 @@ function parseBackup(raw) {
       due: r.due,
     };
   }
-  return copy;
+  if (data.schema === 1) return { records: copy, events: [], archived: [] };
+  if (!Array.isArray(data.events) || !Array.isArray(data.archived))
+    throw Error();
+  for (const r of data.archived) {
+    if (typeof r?.id !== "string") throw Error();
+    parseBackup(JSON.stringify({ schema: 1, records: { [r.id]: r } }));
+  }
+  for (const a of data.events) {
+    if (
+      !a ||
+      ![a.id, a.concept_id, a.format, a.layout, a.decoration].every(
+        (v) => typeof v === "string",
+      ) ||
+      ![a.correct, a.first, a.related, a.retrieval].every(
+        (v) => typeof v === "boolean",
+      ) ||
+      !a.version ||
+      ![a.version, a.at, a.duration_ms, a.elapsed_ms ?? 0].every(
+        (v) => Number.isSafeInteger(v) && v >= 0,
+      ) ||
+      !Array.isArray(a.order) ||
+      !a.order.every((id) => typeof id === "string")
+    )
+      throw Error();
+  }
+  return { records: copy, events: data.events, archived: data.archived };
+}
+function restore(data) {
+  historyData = data.records;
+  events = data.events;
+  archived = data.archived;
 }
 function backup() {
-  return JSON.stringify({ schema: 1, records: historyData }, null, 2);
+  return JSON.stringify({ schema: 2, records: historyData, events, archived });
 }
 function save() {
   if (!writable) return;
@@ -89,20 +122,27 @@ function save() {
     notice("履歴を保存できません。学習履歴から JSON を保存してください。");
   }
 }
-function update(q, correct) {
-  const old = record(q) || { attempts: 0, correct: 0, streak: 0 };
-  const streak = correct ? old.streak + 1 : 0;
-  const last = Date.now();
-  const days = [1, 3, 7, 14, 30][Math.min(streak, 4)];
-  historyData[q.id] = {
-    version: q.version,
-    attempts: old.attempts + 1,
-    correct: old.correct + Number(correct),
-    last,
-    streak,
-    due: last + days * 86400000,
-  };
+function update(q, answers) {
+  const { record: next, event } = call("grade", {
+    id: q.id,
+    answers,
+    records: historyData,
+    attempt: {
+      at: Date.now(),
+      duration_ms: Math.round(performance.now() - started),
+      format: "standard",
+      layout: "vertical",
+      decoration: "plain",
+      retrieval: false,
+      order: q.choices.map((c) => c.id),
+    },
+  });
+  const old = historyData[q.id];
+  if (old && old.version !== q.version) archived.push({ id: q.id, ...old });
+  historyData[q.id] = next;
+  events.push(event);
   save();
+  return event.correct;
 }
 function display(id, title, subtitle) {
   for (const name of ["setup", "quiz", "history"]) $(name).hidden = name !== id;
@@ -157,6 +197,25 @@ function showHistory() {
     ),
     actions,
   );
+  const stats = call("stats", { events });
+  const breakdown = el("section", undefined, "breakdown");
+  breakdown.append(
+    el("h3", "回答ごとの記録"),
+    el(
+      "p",
+      "旧形式の累計は上部のみ。内訳は記録開始以降の全バージョンが対象です。",
+      "muted",
+    ),
+  );
+  for (const [name, s] of [
+    ...Object.entries(stats.groups),
+    ...Object.entries(stats.concepts).map(([id, s]) => ["概念 " + id, s]),
+  ]) {
+    breakdown.append(
+      el("p", name + "　" + s.correct + " / " + s.total + " 正解"),
+    );
+  }
+  panel.append(breakdown, el("h3", "問題別の履歴"));
   const file = el("input");
   file.type = "file";
   file.accept = ".json";
@@ -166,7 +225,7 @@ function showHistory() {
     try {
       const data = parseBackup(await file.files[0].text());
       if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
-        historyData = data;
+        restore(data);
         writable = true;
         notice("");
         save();
@@ -201,7 +260,7 @@ function showHistory() {
         } catch {
           notice("ブラウザの保存領域を変更できません。");
         }
-        historyData = Object.create(null);
+        restore({ records: Object.create(null), events: [], archived: [] });
         showHistory();
       },
       "wrong",
@@ -377,10 +436,10 @@ function question() {
   });
   panel.append(grade);
   window.scrollTo(0, 0);
+  started = performance.now();
   function evaluate() {
     grade.disabled = true;
-    const correct = call("grade", { id: q.id, answers: [...selected] });
-    update(q, correct);
+    const correct = update(q, [...selected]);
     if (correct) hits++;
     else missed.push(q.id);
     grade.remove();
@@ -455,7 +514,7 @@ function finish() {
 async function init() {
   try {
     const raw = localStorage.getItem(key);
-    if (raw) historyData = parseBackup(raw);
+    if (raw) restore(parseBackup(raw));
   } catch {
     writable = false;
     notice("保存済みの履歴を読み込めません。今回は一時保存のみです。");
