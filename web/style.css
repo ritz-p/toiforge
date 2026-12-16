@@ -641,3 +641,75 @@ code {
     flex: 1 0 100%;
   }
 }
+
+#sets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.set {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 24px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.set .row {
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.set .pill {
+  max-width: 100%;
+}
+.c3 {
+  color: #076955;
+  background: var(--light);
+}
+.set-count {
+  font-size: 14px;
+}
+.set strong {
+  flex: 1;
+  text-wrap: balance;
+  font-size: 20px;
+  line-height: 1.45;
+}
+.set-progress {
+  font-weight: 500;
+}
+.set-action {
+  color: var(--teal);
+  font-size: 14px;
+}
+.set-action span {
+  margin-left: 6px;
+}
+.set-title {
+  margin-bottom: 12px;
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.library-tools {
+  margin-top: 24px;
+}
+#library #learning {
+  background: white;
+  border: 1px solid var(--line);
+}
+@media (max-width: 700px) {
+  #sets {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .set {
+    padding: 16px 18px;
+    gap: 10px;
+  }
+  .set strong {
+    font-size: 18px;
+  }
+}

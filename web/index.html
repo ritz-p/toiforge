@@ -31,6 +31,18 @@
 </g></svg>
 </div>
 <div id="loading" role="status">問題を読み込んでいます…</div>
+<section id="library" hidden aria-labelledby="heading">
+<div id="sets">
+{{range .Sets}}
+<button type="button" class="panel set" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
+<span class="row"><span class="pill">{{if .Category}}{{.Category}}{{else if .Tag}}{{.Tag}}{{else}}記事 #{{.Article}}{{end}}</span><span class="set-count"></span></span>
+<strong>{{.Title}}</strong>
+<span class="row"><span class="set-progress muted"></span><span class="set-action">全問を解く <span aria-hidden="true">→</span></span></span>
+</button>
+{{end}}
+</div>
+<div class="library-tools"><button id="custom" type="button">条件を指定して解く</button></div>
+</section>
 <section id="setup" hidden>
 <form id="filters" class="panel pad">
 <div class="row"><h2>出題条件</h2><button class="link" type="reset">リセット</button></div>
