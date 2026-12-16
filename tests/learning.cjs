@@ -93,7 +93,11 @@ async function layouts(browser) {
         const response = await route.fetch();
         const html = (await response.text()).replace(
           /data-learning="[^"]*"/,
-          (m) => m.replace(/\[.*?\]/, "[&quot;" + layout + "&quot;]"),
+          (m) =>
+            m.replace(
+              /enabled&#34;:\[.*?\]/,
+              "enabled&#34;:[&quot;" + layout + "&quot;]",
+            ),
         );
         await route.fulfill({ response, body: html });
       });
@@ -113,12 +117,14 @@ async function layouts(browser) {
       );
       await p.locator(".option").first().click();
       assert.equal(await p.locator(".choices").getAttribute("class"), before);
+      const rotate = width === 1280 && layout === "grid";
+      if (rotate) await p.setViewportSize({ width: 390, height: 780 });
       await p.click("#quiz .primary");
       const ev = await p.evaluate(
         (k) => JSON.parse(localStorage.getItem(k)).events[0],
         key,
       );
-      assert.equal(ev.layout, expected);
+      assert.equal(ev.layout, rotate ? "vertical" : expected);
       assert.notEqual(ev.decoration, "plain");
       await p.close();
     }

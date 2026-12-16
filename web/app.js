@@ -131,7 +131,9 @@ function update(q, answers) {
     attempt: {
       at: Date.now(),
       duration_ms: Math.round(performance.now() - started),
-      layout: q.layout,
+      layout: window.matchMedia("(max-width: 680px)").matches
+        ? "vertical"
+        : q.layout,
       decoration: q.decoration,
       retrieval: q.retrieval,
       order: q.choices.map((c) => c.id),
