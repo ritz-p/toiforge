@@ -1,0 +1,174 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"html/template"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+	"github.com/ritz-p/toiforge/internal/content"
+	"github.com/ritz-p/toiforge/internal/quiz"
+)
+
+type config struct {
+	Title   string `toml:"title"`
+	Blog    string `toml:"blog_url"`
+	Content string `toml:"content"`
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		return errors.New("expected validate, pick or build")
+	}
+	cmd := args[0]
+	if cmd != "validate" && cmd != "pick" && cmd != "build" {
+		return fmt.Errorf("unknown command %s", cmd)
+	}
+	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	cfgPath := flags.String("config", "toiforge.toml", "設定ファイル")
+	input := flags.String("content", "", "問題ディレクトリを上書き")
+	var f quiz.Filter
+	var span, count, seed string
+	if cmd != "validate" {
+		flags.StringVar(&span, "range", "", "問題番号の範囲（例 3:12、両端を含む）")
+		flags.StringVar(&f.Category, "category", "", "カテゴリ")
+		flags.StringVar(&f.Tag, "tag", "", "タグ")
+		flags.StringVar(&f.Article, "article", "", "記事 slug")
+		flags.StringVar(&f.Difficulty, "difficulty", "", "難易度")
+		flags.StringVar(&count, "n", "all", "抽選数、全問は all")
+		flags.StringVar(&seed, "seed", "", "抽選を再現する数値")
+	}
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("unexpected argument %s", flags.Arg(0))
+	}
+	var cfg config
+	data, err := os.ReadFile(*cfgPath)
+	if err != nil {
+		return err
+	}
+	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&cfg); err != nil {
+		return err
+	}
+	if *input != "" {
+		cfg.Content = *input
+	} else if cfg.Content != "" && !filepath.IsAbs(cfg.Content) {
+		cfg.Content = filepath.Join(filepath.Dir(*cfgPath), cfg.Content)
+	}
+	if strings.TrimSpace(cfg.Title) == "" || cfg.Content == "" || !content.WebURL(cfg.Blog) {
+		return errors.New("title, blog_url, content を確認してください")
+	}
+	bank, err := content.Load(cfg.Content)
+	if err != nil {
+		return err
+	}
+	if cmd == "validate" {
+		fmt.Printf("OK: %d 問\n", len(bank))
+		return nil
+	}
+	if span != "" {
+		a, b, ok := strings.Cut(span, ":")
+		from, e := strconv.Atoi(a)
+		to, e2 := strconv.Atoi(b)
+		if !ok || e != nil || e2 != nil || from < 1 || to < from {
+			return errors.New("-range は 1:10 の形式で指定してください")
+		}
+		f.From = from
+		f.To = to
+	}
+	n := 0
+	if count != "all" {
+		n, err = strconv.Atoi(count)
+		if err != nil || n <= 0 {
+			return errors.New("-n は正の整数または all です")
+		}
+	}
+	s := rand.Uint64()
+	if seed != "" {
+		s, err = strconv.ParseUint(seed, 10, 64)
+		if err != nil {
+			return err
+		}
+	}
+	pool, err := quiz.Match(bank, f)
+	if err != nil {
+		return err
+	}
+	selected, err := quiz.Pick(pool, n, false, false, rand.New(rand.NewPCG(s, 0)))
+	if err != nil {
+		return err
+	}
+	if cmd == "pick" {
+		return json.NewEncoder(os.Stdout).Encode(selected)
+	}
+	if err := generate(cfg, selected); err != nil {
+		return err
+	}
+	fmt.Printf("dist/ に %d 問を出力しました（条件一致 %d 問 / 全 %d 問）\n", len(selected), len(pool), len(bank))
+	return nil
+}
+
+func generate(cfg config, bank []quiz.Problem) error {
+	if err := content.Render(bank); err != nil {
+		return err
+	}
+	payload, err := json.Marshal(bank)
+	if err != nil {
+		return err
+	}
+	t, err := template.ParseFiles("web/index.html")
+	if err != nil {
+		return err
+	}
+	var html bytes.Buffer
+	if err := t.Execute(&html, cfg); err != nil {
+		return err
+	}
+	files := map[string][]byte{"questions.json": payload}
+	for _, name := range []string{"web/style.css", "web/app.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"} {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		files[filepath.Base(name)] = data
+	}
+	if err := os.MkdirAll("dist", 0755); err != nil {
+		return err
+	}
+	for name, data := range files {
+		if err := write(name, data); err != nil {
+			return err
+		}
+	}
+	return write("index.html", html.Bytes())
+}
+
+func write(name string, data []byte) error {
+	file, err := os.CreateTemp("dist", ".build-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, e := file.Write(data)
+	if err := errors.Join(e, file.Chmod(0644), file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), filepath.Join("dist", name))
+}

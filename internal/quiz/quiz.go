@@ -1,0 +1,113 @@
+// Package quiz is shared by the generator and the browser. It has no I/O.
+package quiz
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+)
+
+type Choice struct {
+	ID          string `json:"id"`
+	Text        string `json:"text"`
+	Explanation string `json:"explanation"`
+}
+type Article struct {
+	Slug string `json:"slug"`
+}
+type Reference struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+type Problem struct {
+	ID          string      `json:"id"`
+	Number      int         `json:"number"`
+	Version     int         `json:"version"`
+	Title       string      `json:"title"`
+	Type        string      `json:"type"`
+	Difficulty  string      `json:"difficulty"`
+	Categories  []string    `json:"categories"`
+	Tags        []string    `json:"tags"`
+	Articles    []Article   `json:"articles"`
+	Question    string      `json:"question"`
+	Choices     []Choice    `json:"choices"`
+	Answers     []string    `json:"answers"`
+	Explanation string      `json:"explanation"`
+	References  []Reference `json:"references"`
+	CreatedAt   string      `yaml:"created_at" json:"-"`
+	UpdatedAt   string      `yaml:"updated_at" json:"-"`
+}
+
+type Filter struct {
+	From, To                           int
+	Category, Tag, Article, Difficulty string
+	// nil means unrestricted. An empty, non-nil list matches nothing.
+	IDs []string
+}
+
+func contains(ss []string, want string) bool {
+	return want == "" || slices.ContainsFunc(ss, func(s string) bool { return strings.EqualFold(s, want) })
+}
+
+func Match(bank []Problem, f Filter) ([]Problem, error) {
+	if f.From < 0 || f.To < 0 || f.To != 0 && f.From > f.To {
+		return nil, fmt.Errorf("問題番号の範囲が正しくありません")
+	}
+	allowed := map[string]bool{}
+	for _, id := range f.IDs {
+		allowed[id] = true
+	}
+	result := []Problem{}
+	for _, q := range bank {
+		if q.Number < f.From || f.To > 0 && q.Number > f.To || f.IDs != nil && !allowed[q.ID] {
+			continue
+		}
+		if !contains(q.Categories, f.Category) || !contains(q.Tags, f.Tag) || f.Difficulty != "" && !strings.EqualFold(f.Difficulty, q.Difficulty) {
+			continue
+		}
+		if f.Article != "" && !slices.ContainsFunc(q.Articles, func(a Article) bool { return a.Slug == f.Article }) {
+			continue
+		}
+		result = append(result, q)
+	}
+	slices.SortFunc(result, func(a, b Problem) int { return a.Number - b.Number })
+	return result, nil
+}
+
+// Pick takes a random sample without replacement. Zero means all, in number order.
+func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]Problem, error) {
+	if len(pool) == 0 {
+		return nil, fmt.Errorf("条件に合う問題がありません")
+	}
+	if n < 0 || n > len(pool) {
+		return nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
+	}
+	ps := slices.Clone(pool)
+	if n > 0 || shuffle {
+		r.Shuffle(len(ps), func(i, j int) { ps[i], ps[j] = ps[j], ps[i] })
+	}
+	if n > 0 {
+		ps = ps[:n]
+	}
+	if shuffleChoices {
+		for i := range ps {
+			choices := slices.Clone(ps[i].Choices)
+			r.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
+			ps[i].Choices = choices
+		}
+	}
+	return ps, nil
+}
+
+func (q Problem) Correct(ids []string) bool {
+	if len(ids) != len(q.Answers) || len(ids) == 0 {
+		return false
+	}
+	for _, id := range q.Answers {
+		if !slices.Contains(ids, id) {
+			return false
+		}
+	}
+	return true
+}

@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+run() {
+  docker compose run --rm -T --user "$(id -u):$(id -g)" go "$@"
+}
+case "${1:-help}" in
+  serve) test -f dist/index.html || ./toiforge build
+         exec docker compose up -d --force-recreate preview ;;
+  stop) exec docker compose down ;;
+  test) run go test ./... ;;
+  build)
+    run sh -ec '
+      mkdir -p .cache/web
+      GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o .cache/web/quiz.wasm ./cmd/wasm
+      cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .cache/web/
+      cp "$(go env GOROOT)/LICENSE" .cache/web/GO-LICENSE.txt
+      go run ./cmd/toiforge "$@"
+    ' -- "$@" ;;
+  validate|pick) run go run ./cmd/toiforge "$@" ;;
+  *) echo "Usage: ./toiforge {validate|pick|build|serve|stop|test}
+  ./toiforge pick -range 1:4 -n 3
+  ./toiforge build -category 整数 -n all
+  ./toiforge build -h"
+     case "${1:-help}" in help|-h|--help) ;; *) exit 2;; esac ;;
+esac

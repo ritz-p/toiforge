@@ -1,0 +1,504 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const key = "toideck:history:v1";
+let bank,
+  byId,
+  categories,
+  round,
+  pos,
+  hits,
+  missed,
+  playing = false;
+let historyData = Object.create(null),
+  writable = true;
+const levels = { beginner: "初級", intermediate: "中級", advanced: "上級" };
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+function button(label, action, cls) {
+  const b = el("button", label, cls);
+  b.onclick = action;
+  return b;
+}
+function markdown(html, cls) {
+  const container = el("div", undefined, cls);
+  container.innerHTML = html; // Rendered by Goldmark at build time.
+  return container;
+}
+function call(action, params = {}) {
+  const result = JSON.parse(
+    window.toiforge(JSON.stringify({ action, ...params })),
+  );
+  if (result.error) throw new Error(result.error);
+  return result.value;
+}
+function notice(text) {
+  $("notice").textContent = text;
+  $("notice").hidden = !text;
+}
+function record(q) {
+  const r = historyData[q.id];
+  return r?.version === q.version ? r : null;
+}
+function parseBackup(raw) {
+  const data = JSON.parse(raw);
+  if (
+    data?.schema !== 1 ||
+    !data.records ||
+    typeof data.records !== "object" ||
+    Array.isArray(data.records)
+  )
+    throw Error();
+  const copy = Object.create(null);
+  for (const [id, r] of Object.entries(data.records)) {
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id) ||
+      ![r.version, r.attempts, r.correct, r.streak, r.last, r.due].every(
+        (i) => Number.isSafeInteger(i) && i >= 0,
+      ) ||
+      !r.version ||
+      !r.attempts ||
+      r.correct > r.attempts ||
+      r.streak > r.correct ||
+      r.due > 8640000000000000 ||
+      r.due < r.last
+    )
+      throw Error();
+    copy[id] = {
+      version: r.version,
+      attempts: r.attempts,
+      correct: r.correct,
+      streak: r.streak,
+      last: r.last,
+      due: r.due,
+    };
+  }
+  return copy;
+}
+function backup() {
+  return JSON.stringify({ schema: 1, records: historyData }, null, 2);
+}
+function save() {
+  if (!writable) return;
+  try {
+    localStorage.setItem(key, backup());
+  } catch {
+    notice("履歴を保存できません。学習履歴から JSON を保存してください。");
+  }
+}
+function update(q, correct) {
+  const old = record(q) || { attempts: 0, correct: 0, streak: 0 };
+  const streak = correct ? old.streak + 1 : 0;
+  const last = Date.now();
+  const days = [1, 3, 7, 14, 30][Math.min(streak, 4)];
+  historyData[q.id] = {
+    version: q.version,
+    attempts: old.attempts + 1,
+    correct: old.correct + Number(correct),
+    last,
+    streak,
+    due: last + days * 86400000,
+  };
+  save();
+}
+function display(id, title, subtitle) {
+  for (const name of ["setup", "quiz", "history"]) $(name).hidden = name !== id;
+  $("intro").hidden = id === "quiz";
+  $("heading").textContent = title || "";
+  $("subtitle").textContent = subtitle || "";
+  $("home").classList.toggle("active", id !== "history");
+  $("records").classList.toggle("active", id === "history");
+  window.scrollTo(0, 0);
+}
+function leave() {
+  if (
+    playing &&
+    !confirm("演習を終了しますか？ 採点済みの回答は履歴に残ります。")
+  )
+    return false;
+  playing = false;
+  return true;
+}
+function home() {
+  if (!leave()) return;
+  display(
+    "setup",
+    "今日の演習",
+    "条件を選んで、自分だけの問題セットをつくろう。",
+  );
+  preview();
+}
+function showHistory() {
+  if (!leave()) return;
+  const rows = bank.filter(record);
+  const sum = (prop) => rows.reduce((n, q) => n + record(q)[prop], 0);
+  const count = sum("attempts"),
+    right = sum("correct");
+  display(
+    "history",
+    "学習履歴",
+    "このブラウザに保存された、現在の問題の記録です。",
+  );
+  const panel = $("history"),
+    actions = el("div", undefined, "actions");
+  panel.replaceChildren(
+    el("h2", rows.length + " / " + bank.length + " 問に回答"),
+    el(
+      "p",
+      "回答 " +
+        count +
+        " 回　正解 " +
+        right +
+        " 回　正答率 " +
+        (count ? Math.round((right / count) * 100) + "%" : "—"),
+    ),
+    actions,
+  );
+  const file = el("input");
+  file.type = "file";
+  file.accept = ".json";
+  file.hidden = true;
+  file.onchange = async () => {
+    if (!file.files.length) return;
+    try {
+      const data = parseBackup(await file.files[0].text());
+      if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
+        historyData = data;
+        writable = true;
+        notice("");
+        save();
+        showHistory();
+      }
+    } catch {
+      alert("ToiDeck の履歴ファイルを選んでください。");
+    }
+    file.value = "";
+  };
+  actions.append(
+    file,
+    button("JSON を保存", () => {
+      const a = el("a");
+      a.href = URL.createObjectURL(
+        new Blob([backup()], { type: "application/json" }),
+      );
+      a.download = "toideck-history.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }),
+    button("読み込む", () => file.click()),
+    button(
+      "履歴を全削除",
+      () => {
+        if (!confirm("このブラウザの ToiDeck の履歴をすべて削除しますか？"))
+          return;
+        try {
+          localStorage.removeItem(key);
+          writable = true;
+          notice("");
+        } catch {
+          notice("ブラウザの保存領域を変更できません。");
+        }
+        historyData = Object.create(null);
+        showHistory();
+      },
+      "wrong",
+    ),
+  );
+  for (const q of rows.sort((a, b) => record(b).last - record(a).last)) {
+    const r = record(q),
+      row = el("div", undefined, "item");
+    row.append(
+      el("b", q.title),
+      el("span", r.correct + " / " + r.attempts + " 正解"),
+      el(
+        "span",
+        "次回 " + new Date(r.due).toLocaleDateString("ja-JP"),
+        "muted",
+      ),
+    );
+    panel.append(row);
+  }
+}
+function options(id, values, prefix = "") {
+  for (const v of new Set(values)) $(id).add(new Option(prefix + v, v));
+}
+function current() {
+  const filter = {};
+  for (const key of ["category", "tag", "article", "difficulty"])
+    filter[key] = $(key).value;
+  for (const key of ["from", "to"]) {
+    if (!$(key).validity.valid)
+      throw Error("問題番号は 1 以上の整数で指定してください。");
+    filter[key] = Number($(key).value);
+  }
+  const status = $("review").value;
+  if (status)
+    filter.ids = bank
+      .filter((q) => {
+        const r = record(q);
+        return status === "new"
+          ? !r
+          : status === "missed"
+            ? r?.streak === 0
+            : r && r.due <= Date.now();
+      })
+      .map((q) => q.id);
+  const size = $("filters").elements.size.value;
+  const custom = size === "custom";
+  $("n").hidden = !custom;
+  $("n").disabled = !custom;
+  const n = custom ? Number($("n").value) : size === "all" ? 0 : Number(size);
+  $("shuffle").hidden = size !== "all";
+  $("shuffle").parentNode.lastChild.textContent =
+    size === "all" ? "出題順をシャッフル" : "重複なしでランダムに抽選";
+  return { filter, n, custom, shuffle: size !== "all" || $("shuffle").checked };
+}
+function preview() {
+  const list = $("list");
+  list.replaceChildren();
+  $("total").textContent = "0 問";
+  $("progress").textContent = "";
+  $("start").disabled = true;
+  $("message").hidden = true;
+  try {
+    const params = current();
+    const ids = call("match", { filter: params.filter });
+    $("total").textContent = ids.length + " 問";
+    $("progress").textContent =
+      ids.filter((id) => record(byId.get(id))).length + " 問回答済み";
+    if (!ids.length)
+      throw Error("該当する問題がありません。条件を変更してください。");
+    for (const id of ids) {
+      const q = byId.get(id),
+        row = el("div", undefined, "item"),
+        r = record(q);
+      const mark = el(
+        "span",
+        !r ? "–" : r.streak ? "✓" : "×",
+        "mark " + (!r ? "" : r.streak ? "right" : "wrong"),
+      );
+      mark.title = !r ? "未回答" : r.streak ? "前回正解" : "前回不正解";
+      row.append(
+        el("span", "#" + String(q.number).padStart(2, "0"), "num"),
+        el("b", q.title),
+        el(
+          "span",
+          q.categories[0],
+          "pill c" + (categories.indexOf(q.categories[0]) % 3),
+        ),
+        mark,
+      );
+      list.append(row);
+    }
+    if (
+      (params.custom && (!Number.isSafeInteger(params.n) || params.n < 1)) ||
+      params.n > ids.length
+    )
+      throw Error("1〜" + ids.length + " 問の範囲で出題数を選んでください。");
+    $("start").textContent = (params.n || ids.length) + " 問の演習を始める";
+    $("start").disabled = false;
+  } catch (e) {
+    if (!list.childElementCount)
+      list.append(el("p", "条件に合う問題はありません。", "item muted"));
+    $("start").textContent = "演習を始める";
+    $("message").textContent = e.message;
+    $("message").hidden = false;
+  }
+}
+function start(params) {
+  round = call("start", params);
+  pos = 0;
+  hits = 0;
+  missed = [];
+  playing = true;
+  display("quiz");
+  question();
+}
+function question() {
+  const panel = $("quiz"),
+    q = round[pos],
+    selected = new Set();
+  const top = el("div", undefined, "row"),
+    track = el("div", undefined, "track");
+  const bar = el("div");
+  bar.style.width = ((pos + 1) / round.length) * 100 + "%";
+  track.append(bar);
+  top.append(
+    el("b", "問題 " + (pos + 1) + " / " + round.length),
+    button("終了", home, "link"),
+  );
+  panel.replaceChildren(
+    top,
+    track,
+    el(
+      "span",
+      q.categories.join(" / ") +
+        " ・ " +
+        levels[q.difficulty] +
+        " ・ #" +
+        q.number,
+      "muted",
+    ),
+    markdown(q.question, "prompt"),
+    el(
+      "p",
+      q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
+      "muted",
+    ),
+  );
+  const grade = button("答え合わせ", evaluate, "primary");
+  grade.disabled = true;
+  const choices = q.choices.map((c, i) => {
+    const b = button(
+      "",
+      () => {
+        if (selected.has(c.id)) selected.delete(c.id);
+        else {
+          if (q.type === "single") selected.clear();
+          selected.add(c.id);
+        }
+        choices.forEach((node, j) =>
+          node.setAttribute(
+            "aria-pressed",
+            String(selected.has(q.choices[j].id)),
+          ),
+        );
+        grade.disabled = !selected.size;
+      },
+      "option",
+    );
+    b.setAttribute("aria-pressed", "false");
+    b.append(el("span", String.fromCharCode(65 + i)), markdown(c.text));
+    panel.append(b);
+    return b;
+  });
+  panel.append(grade);
+  window.scrollTo(0, 0);
+  function evaluate() {
+    grade.disabled = true;
+    const correct = call("grade", { id: q.id, answers: [...selected] });
+    update(q, correct);
+    if (correct) hits++;
+    else missed.push(q.id);
+    grade.remove();
+    const box = el("div", undefined, "feedback");
+    box.setAttribute("role", "status");
+    box.append(
+      el("h2", correct ? "正解！" : "不正解", correct ? "right" : "wrong"),
+      markdown(q.explanation),
+    );
+    choices.forEach((b, i) => {
+      const c = q.choices[i],
+        good = q.answers.includes(c.id);
+      b.disabled = true;
+      if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
+      const label =
+        String.fromCharCode(65 + i) +
+        (good ? "　正解" : "　不正解") +
+        (selected.has(c.id) ? " ・ 選択済み" : "");
+      box.append(
+        el("b", label, good ? "right" : "muted"),
+        markdown(c.explanation),
+      );
+    });
+    function link(text, url) {
+      const a = el("a", text + " ↗");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      box.append(a);
+    }
+    for (const a of q.articles || [])
+      link(
+        "記事で復習する",
+        new URL(
+          "/posts/" + encodeURIComponent(a.slug) + "/",
+          document.body.dataset.blog,
+        ),
+      );
+    for (const ref of q.references || []) link(ref.title, ref.url);
+    panel.append(
+      box,
+      button(
+        pos + 1 === round.length ? "結果を見る" : "次の問題へ",
+        () => {
+          if (++pos < round.length) question();
+          else finish();
+        },
+        "primary",
+      ),
+    );
+    box.scrollIntoView({ block: "nearest" });
+  }
+}
+function finish() {
+  playing = false;
+  const panel = $("quiz");
+  panel.replaceChildren(
+    el("h2", round.length + " 問中 " + hits + " 問正解"),
+    el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
+  );
+  if (missed.length)
+    panel.append(
+      button(
+        "間違えた " + missed.length + " 問を解き直す",
+        () => start({ filter: { ids: missed }, shuffle: true }),
+        "primary",
+      ),
+    );
+  panel.append(button("出題条件に戻る", home, "primary"));
+  window.scrollTo(0, 0);
+}
+async function init() {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) historyData = parseBackup(raw);
+  } catch {
+    writable = false;
+    notice("保存済みの履歴を読み込めません。今回は一時保存のみです。");
+  }
+  const go = new Go();
+  const [data, wasm] = await Promise.all([
+    fetch("questions.json").then((r) => r.json()),
+    WebAssembly.instantiateStreaming(fetch("quiz.wasm"), go.importObject),
+  ]);
+  go.run(wasm.instance);
+  bank = data;
+  call("load", { bank });
+  byId = new Map(bank.map((q) => [q.id, q]));
+  categories = [...new Set(bank.flatMap((q) => q.categories))];
+  options("category", categories);
+  options(
+    "tag",
+    bank.flatMap((q) => q.tags || []),
+  );
+  options(
+    "article",
+    bank.flatMap((q) => (q.articles || []).map((a) => a.slug)),
+    "記事 #",
+  );
+  const nums = bank.map((q) => q.number);
+  $("from").placeholder = Math.min(...nums);
+  $("to").placeholder = Math.max(...nums);
+  $("filters").oninput = preview;
+  $("filters").onreset = () => {
+    $("advanced").open = false;
+    setTimeout(preview, 0);
+  };
+  $("filters").onsubmit = (e) => {
+    e.preventDefault();
+    if (!$("start").disabled) start(current());
+  };
+  $("home").onclick = home;
+  $("records").onclick = showHistory;
+  $("loading").hidden = true;
+  home();
+}
+init().catch((err) => {
+  console.error(err);
+  $("loading").textContent =
+    "読み込みに失敗しました。HTTP サーバーから開いてください。";
+});

@@ -1,0 +1,161 @@
+package content
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ritz-p/toiforge/internal/quiz"
+	"github.com/yuin/goldmark"
+	"go.yaml.in/yaml/v3"
+)
+
+var idPattern = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+
+func WebURL(s string) bool {
+	u, e := url.Parse(s)
+	return e == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http")
+}
+
+func validList(ss []string) bool {
+	seen := map[string]bool{}
+	for _, s := range ss {
+		if s == "" || strings.TrimSpace(s) != s || seen[strings.ToLower(s)] {
+			return false
+		}
+		seen[strings.ToLower(s)] = true
+	}
+	return true
+}
+
+func validate(p quiz.Problem) error {
+	var errs []error
+	check := func(ok bool, field string) {
+		if !ok {
+			errs = append(errs, fmt.Errorf("%s が不正または未指定です", field))
+		}
+	}
+	check(idPattern.MatchString(p.ID), "id")
+	check(p.Number > 0 && p.Number <= 999999999, "number")
+	check(p.Version > 0, "version")
+	check(strings.TrimSpace(p.Title) != "", "title")
+	check(strings.TrimSpace(p.Question) != "", "question")
+	check(strings.TrimSpace(p.Explanation) != "", "explanation")
+	check(len(p.Categories) > 0 && validList(p.Categories), "categories")
+	check(validList(p.Tags), "tags")
+	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
+	check(len(p.Choices) >= 2, "choices")
+	ids := map[string]bool{}
+	for _, c := range p.Choices {
+		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
+		ids[c.ID] = true
+	}
+	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2) && validList(p.Answers), "type / answers")
+	for _, id := range p.Answers {
+		check(ids[id], "answer "+id)
+	}
+	for _, a := range p.Articles {
+		check(strings.TrimSpace(a.Slug) != "" && a.Slug != "." && a.Slug != ".." && !strings.ContainsAny(a.Slug, "/\\?#"), "article.slug")
+	}
+	for _, r := range p.References {
+		check(WebURL(r.URL) && strings.TrimSpace(r.Title) != "", "reference")
+	}
+	for _, d := range []string{p.CreatedAt, p.UpdatedAt} {
+		if d != "" {
+			_, e := time.Parse(time.DateOnly, d)
+			check(e == nil, "date")
+		}
+	}
+	check(p.UpdatedAt == "" || p.CreatedAt <= p.UpdatedAt, "updated_at")
+	return errors.Join(errs...)
+}
+
+// Load accepts a single mapping or several YAML documents separated by ---.
+func Load(dir string) ([]quiz.Problem, error) {
+	var bank []quiz.Problem
+	var errs []error
+	ids := map[string]string{}
+	numbers := map[int]string{}
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		ext := strings.ToLower(filepath.Ext(path))
+		if !entry.Type().IsRegular() || (ext != ".yaml" && ext != ".yml") {
+			return nil
+		}
+		data, e := os.ReadFile(path)
+		if e != nil {
+			return e
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(data))
+		dec.KnownFields(true)
+		for doc := 1; ; doc++ {
+			var p quiz.Problem
+			e := dec.Decode(&p)
+			where := fmt.Sprintf("%s#%d", path, doc)
+			if e == io.EOF {
+				if doc == 1 {
+					errs = append(errs, fmt.Errorf("%s: empty file", path))
+				}
+				break
+			}
+			if e != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", where, e))
+				break
+			}
+			if e := validate(p); e != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", where, e))
+			}
+			if prev := ids[p.ID]; prev != "" {
+				errs = append(errs, fmt.Errorf("%s: duplicate id %q (%s)", where, p.ID, prev))
+			}
+			if prev := numbers[p.Number]; prev != "" {
+				errs = append(errs, fmt.Errorf("%s: duplicate number %d (%s)", where, p.Number, prev))
+			}
+			ids[p.ID] = where
+			numbers[p.Number] = where
+			bank = append(bank, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(bank) == 0 {
+		errs = append(errs, fmt.Errorf("%s: 問題がありません", dir))
+	}
+	if e := errors.Join(errs...); e != nil {
+		return nil, e
+	}
+	return bank, nil
+}
+
+// Only rendered Markdown is inserted as HTML. Raw HTML is disabled by default.
+func Render(bank []quiz.Problem) error {
+	md := goldmark.New()
+	for i := range bank {
+		p := &bank[i]
+		fields := []*string{&p.Question, &p.Explanation}
+		for j := range p.Choices {
+			fields = append(fields, &p.Choices[j].Text, &p.Choices[j].Explanation)
+		}
+		for _, field := range fields {
+			var out bytes.Buffer
+			if err := md.Convert([]byte(*field), &out); err != nil {
+				return fmt.Errorf("%s: %w", p.ID, err)
+			}
+			*field = out.String()
+		}
+	}
+	return nil
+}

@@ -1,0 +1,133 @@
+// Optional smoke test. Run after ./toiforge build && ./toiforge serve.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const width of [1280, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 844 } });
+      page.setDefaultTimeout(4500);
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const url = process.env.URL || "http://127.0.0.1:8787/";
+      page.on("request", (r) => {
+        if (!r.url().startsWith(url)) errors.push(r.url());
+      });
+      page.on("dialog", (d) => d.accept());
+      const $ = (s) => page.locator(s);
+      const shot = async (name) => {
+        if (process.env.SHOTS)
+          await page.screenshot({
+            path: process.env.SHOTS + "/" + width + name + ".png",
+            fullPage: true,
+          });
+      };
+      const fits = async () =>
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+        );
+      await page.goto(url);
+      await $("#setup").waitFor();
+      await fits();
+      await shot("home");
+      assert.equal(await $(".item").count(), 4);
+      await $("#category").selectOption("整数");
+      assert.deepEqual(await $(".num").allTextContents(), ["#03", "#04"]);
+      await $("#shuffle").uncheck();
+      await $("#start").click();
+      assert.match(await $("#quiz").innerText(), /問題 1 \/ 2/);
+      await $("#home").click();
+      await $("#from").fill("8");
+      await $("#to").fill("3");
+      assert(await $("#start").isDisabled());
+      await $("#from").fill("1");
+      await $("#to").fill("2");
+      assert(await $("#start").isDisabled());
+      await $(".link[type=reset]").click();
+      await page.waitForFunction(
+        () => document.querySelectorAll("#list .item").length === 4,
+      );
+      await $("#from").fill("1");
+      await $("#to").fill("4");
+      await $("input[value='5']").check();
+      assert(await $("#start").isDisabled());
+      await $("input[value='custom']").check();
+      await $("#n").fill("3");
+      await $("#start").click();
+      const ids = new Set();
+      for (let i = 0; i < 3; i++) {
+        const number = Number(
+          (await $("#quiz .muted").first().innerText()).split("#")[1],
+        );
+        ids.add(number);
+        assert(number >= 1 && number <= 4);
+        await $(".option").first().click();
+        await $("#quiz .primary").click();
+        await $(".feedback").waitFor();
+        await fits();
+        if (!i) await shot("answered");
+        await $("#quiz .primary").click();
+      }
+      assert.equal(ids.size, 3);
+      assert.match(await $("#quiz").innerText(), /3 問中/);
+      await page.reload();
+      await $("#setup").waitFor();
+      assert.equal(await $("#progress").textContent(), "3 問回答済み");
+      await $("#records").click();
+      await fits();
+      await page.getByText("履歴を全削除").click();
+      await $("#home").click();
+      await $("#from").fill("4");
+      await $("#to").fill("4");
+      await $("#start").click();
+      await $(".option").filter({ hasText: "4" }).click();
+      await $("#quiz .primary").click();
+      assert.equal(await $(".feedback h2").textContent(), "不正解");
+      await $("#quiz .primary").click();
+      await page.getByText("間違えた 1 問を解き直す").click();
+      for (const term of ["2", "3"])
+        await $(".option").filter({ hasText: term }).click();
+      await $("#quiz .primary").click();
+      assert.equal(await $(".feedback h2").textContent(), "正解！");
+      await $("#quiz .primary").click();
+      await $("#records").click();
+      assert.match(await $("#history").innerText(), /正答率 50%/);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByText("JSON を保存").click(),
+      ]);
+      await page.getByText("履歴を全削除").click();
+      const file = await require("node:fs/promises").readFile(
+        await download.path(),
+      );
+      await $("#history input").setInputFiles({
+        name: "backup.json",
+        mimeType: "application/json",
+        buffer: file,
+      });
+      await page.getByText(/正答率 50%/).waitFor();
+      await $("#home").click();
+      await $(".link[type=reset]").click();
+      await page.waitForFunction(
+        () => document.querySelectorAll("#list .item").length === 4,
+      );
+      await $("summary").click();
+      await $("#review").selectOption("new");
+      assert.equal(await $("#list .item").count(), 3);
+      await $("#article").selectOption("numbers");
+      await $("#tag").selectOption("奇数");
+      assert.deepEqual(await $(".num").allTextContents(), ["#03"]);
+      assert.deepEqual(errors, []);
+      console.log("Chromium", width, "OK");
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

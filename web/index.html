@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}} | 技術の問題集</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script defer src="wasm_exec.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body data-blog="{{.Blog}}">
+<header><div class="wrap bar">
+<a class="brand" href="./"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="6" width="22" height="26" rx="5" fill="#1e3441" transform="rotate(-12 14 19)"/><rect x="10" y="4" width="23" height="27" rx="5" fill="#0b826e" stroke="white" stroke-width="2" transform="rotate(9 21 17)"/><path d="M16 17l4 5 8-9" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Title}}</a>
+<nav><button id="home" class="active">演習</button><button id="records">学習履歴</button></nav>
+</div></header>
+<main class="wrap">
+<p id="notice" role="status" hidden></p>
+<div id="intro">
+<div><h1 id="heading">今日の演習</h1><p id="subtitle">条件を選んで、自分だけの問題セットをつくろう。</p></div>
+<svg class="cards" width="225" viewBox="0 0 240 136" aria-hidden="true">
+<g stroke="#213743" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M44 111h164" opacity=".24"/>
+<g transform="rotate(-17 88 72)"><rect x="50" y="31" width="70" height="85" rx="9" fill="#ffb379"/><path fill="none" d="M62 48h30m-30 8h18m-18 8h33"/></g>
+<g transform="rotate(14 155 74)"><rect x="123" y="29" width="69" height="86" rx="9" fill="#71d6b7"/><path d="m151 77 9 9 20-27" fill="none" stroke-width="6"/></g>
+<g transform="rotate(-4 116 64)"><rect x="83" y="14" width="71" height="95" rx="10" fill="white"/><path d="M106 50c0-17 26-18 26-1 0 11-14 11-14 21" stroke-width="7" fill="none"/><circle cx="118" cy="84" r="3" fill="#213743"/></g>
+<path d="M27 42v14m-7-7h14m165-21 5-11m3 18 12-6m-9 15 10 2" fill="none"/>
+<circle cx="58" cy="17" r="4" fill="#71d6b7"/><circle cx="216" cy="91" r="5" fill="#ffb379"/>
+</g></svg>
+</div>
+<div id="loading" role="status">問題を読み込んでいます…</div>
+<section id="setup" hidden>
+<form id="filters" class="panel pad">
+<div class="row"><h2>出題条件</h2><button class="link" type="reset">リセット</button></div>
+<label>カテゴリ<select id="category"><option value="">すべてのカテゴリ</option></select></label>
+<fieldset><legend>問題番号の範囲</legend><div class="range"><input id="from" aria-label="開始番号" type="number" min="1" max="999999999"><span>〜</span><input id="to" aria-label="終了番号" type="number" min="1" max="999999999"></div></fieldset>
+<details id="advanced"><summary>タグ・記事・難易度・復習</summary>
+<label>タグ<select id="tag"><option value="">すべて</option></select></label>
+<label>関連記事<select id="article"><option value="">すべて</option></select></label>
+<label>難易度<select id="difficulty"><option value="">すべて</option><option value="beginner">初級</option><option value="intermediate">中級</option><option value="advanced">上級</option></select></label>
+<label>回答状況<select id="review"><option value="">すべて</option><option value="new">未回答</option><option value="missed">前回不正解</option><option value="due">復習日を迎えた問題</option></select></label>
+</details>
+<fieldset><legend>出題数</legend><div id="counts">
+<label><input type="radio" name="size" value="all" checked><span>全問</span></label>
+<label><input type="radio" name="size" value="3"><span>3 問</span></label>
+<label><input type="radio" name="size" value="5"><span>5 問</span></label>
+<label><input type="radio" name="size" value="custom"><span>指定</span></label>
+</div><input id="n" aria-label="出題数を指定" type="number" min="1" value="1" hidden></fieldset>
+<label class="check"><input id="shuffle" type="checkbox" checked>出題順をシャッフル</label>
+<p id="message" role="status" hidden></p>
+<button id="start" class="primary" disabled>演習を始める</button>
+</form>
+<div class="panel listing">
+<div class="row"><h2>対象の問題 <span class="badge" id="total"></span></h2><span class="muted" id="progress"></span></div>
+<div id="list"></div>
+</div>
+</section>
+<section id="history" hidden class="panel pad"></section>
+<section id="quiz" hidden class="panel pad"></section>
+<footer>Powered by ToiForge<span>学習履歴はこのブラウザに保存されます</span></footer>
+</main>
+</body></html>

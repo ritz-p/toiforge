@@ -1,0 +1,19 @@
+services:
+  go:
+    image: golang:1.27.5-bookworm
+    working_dir: /src
+    volumes:
+      - .:/src
+      - ${PROBLEMS_DIR:-./example}:/problems:ro
+    environment:
+      GOCACHE: /src/.cache/build
+      GOMODCACHE: /src/.cache/mod
+      GOENV: "off"
+      CGO_ENABLED: "0"
+  preview:
+    image: nginx:alpine
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:${PORT:-8787}:80"
