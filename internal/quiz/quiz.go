@@ -21,23 +21,25 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
-	ConceptID   string      `yaml:"concept_id" json:"concept_id,omitempty"`
-	ID          string      `json:"id"`
-	Number      int         `json:"number"`
-	Version     int         `json:"version"`
-	Title       string      `json:"title"`
-	Type        string      `json:"type"`
-	Difficulty  string      `json:"difficulty"`
-	Categories  []string    `json:"categories"`
-	Tags        []string    `json:"tags"`
-	Articles    []Article   `json:"articles"`
-	Question    string      `json:"question"`
-	Choices     []Choice    `json:"choices"`
-	Answers     []string    `json:"answers"`
-	Explanation string      `json:"explanation"`
-	References  []Reference `json:"references"`
-	CreatedAt   string      `yaml:"created_at" json:"-"`
-	UpdatedAt   string      `yaml:"updated_at" json:"-"`
+	ShuffleChoices *bool       `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
+	Variants       []Variant   `json:"variants,omitempty"`
+	ConceptID      string      `yaml:"concept_id" json:"concept_id,omitempty"`
+	ID             string      `json:"id"`
+	Number         int         `json:"number"`
+	Version        int         `json:"version"`
+	Title          string      `json:"title"`
+	Type           string      `json:"type"`
+	Difficulty     string      `json:"difficulty"`
+	Categories     []string    `json:"categories"`
+	Tags           []string    `json:"tags"`
+	Articles       []Article   `json:"articles"`
+	Question       string      `json:"question"`
+	Choices        []Choice    `json:"choices"`
+	Answers        []string    `json:"answers"`
+	Explanation    string      `json:"explanation"`
+	References     []Reference `json:"references"`
+	CreatedAt      string      `yaml:"created_at" json:"-"`
+	UpdatedAt      string      `yaml:"updated_at" json:"-"`
 }
 
 type Filter struct {
@@ -93,6 +95,9 @@ func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]
 	}
 	if shuffleChoices {
 		for i := range ps {
+			if ps[i].ShuffleChoices != nil && !*ps[i].ShuffleChoices {
+				continue
+			}
 			choices := slices.Clone(ps[i].Choices)
 			r.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
 			ps[i].Choices = choices

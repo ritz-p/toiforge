@@ -46,10 +46,49 @@ async function migration(browser) {
   assert.match(await p.locator("#history").innerText(), /復習/);
   await p.close();
 }
+async function retrieval(browser) {
+  const p = await browser.newPage();
+  p.setDefaultTimeout(4000);
+  await p.goto(url);
+  await p.fill("#to", "1");
+  await p.click("#learning summary");
+  await p.selectOption("#mode", "reverse");
+  await p.check("#retrieval");
+  await p.click("#start");
+  assert.equal(await p.locator(".option").count(), 0);
+  assert.match(await p.locator(".prompt").innerText(), /いくつ足せば/);
+  await p.keyboard.press("Tab");
+  assert.equal(
+    await p.evaluate(() => document.activeElement.innerText),
+    "選択肢を表示する",
+  );
+  await p.keyboard.press("Enter");
+  await p.locator(".option").first().waitFor();
+  assert(
+    await p
+      .locator(".option")
+      .first()
+      .evaluate((b) => b === document.activeElement),
+  );
+  await p.locator(".option").filter({ hasText: "3" }).press("Space");
+  await p.locator("#quiz .primary").press("Enter");
+  assert.equal(await p.locator(".feedback h2").textContent(), "正解！");
+  const event = await p.evaluate(
+    (k) => JSON.parse(localStorage.getItem(k)).events[0],
+    key,
+  );
+  assert(
+    event.retrieval &&
+      event.format === "reverse" &&
+      event.variant_id === "missing",
+  );
+  await p.close();
+}
 (async () => {
   const browser = await chromium.launch();
   try {
     await migration(browser);
+    await retrieval(browser);
     console.log("Learning checks OK");
   } finally {
     await browser.close();

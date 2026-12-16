@@ -130,10 +130,9 @@ function update(q, answers) {
     attempt: {
       at: Date.now(),
       duration_ms: Math.round(performance.now() - started),
-      format: "standard",
       layout: "vertical",
       decoration: "plain",
-      retrieval: false,
+      retrieval: q.retrieval,
       order: q.choices.map((c) => c.id),
     },
   });
@@ -368,7 +367,12 @@ function preview() {
   }
 }
 function start(params) {
-  round = call("start", params);
+  round = call("start", {
+    ...params,
+    mode: $("mode").value,
+    shuffleChoices: $("choiceShuffle").checked,
+    records: historyData,
+  });
   pos = 0;
   hits = 0;
   missed = [];
@@ -408,6 +412,8 @@ function question() {
       "muted",
     ),
   );
+  q.retrieval = $("retrieval").checked;
+  const optionsBox = el("div", undefined, "choices");
   const grade = button("答え合わせ", evaluate, "primary");
   grade.disabled = true;
   const choices = q.choices.map((c, i) => {
@@ -431,10 +437,23 @@ function question() {
     );
     b.setAttribute("aria-pressed", "false");
     b.append(el("span", String.fromCharCode(65 + i)), markdown(c.text));
-    panel.append(b);
+    optionsBox.append(b);
     return b;
   });
-  panel.append(grade);
+  const prompt = panel.querySelector(".prompt");
+  prompt.tabIndex = -1;
+  if (q.retrieval) {
+    const reveal = button(
+      "選択肢を表示する",
+      () => {
+        reveal.replaceWith(optionsBox, grade);
+        choices[0].focus({ preventScroll: true });
+      },
+      "primary",
+    );
+    panel.append(reveal);
+  } else panel.append(optionsBox, grade);
+  prompt.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   started = performance.now();
   function evaluate() {
@@ -490,6 +509,8 @@ function question() {
         "primary",
       ),
     );
+    box.tabIndex = -1;
+    box.focus({ preventScroll: true });
     box.scrollIntoView({ block: "nearest" });
   }
 }
@@ -545,6 +566,7 @@ async function init() {
   $("filters").oninput = preview;
   $("filters").onreset = () => {
     $("advanced").open = false;
+    $("learning").open = false;
     setTimeout(preview, 0);
   };
   $("filters").onsubmit = (e) => {

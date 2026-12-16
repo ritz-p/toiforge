@@ -49,6 +49,19 @@
 <label><input type="radio" name="size" value="custom"><span>指定</span></label>
 </div><input id="n" aria-label="出題数を指定" type="number" min="1" value="1" hidden></fieldset>
 <label class="check"><input id="shuffle" type="checkbox" checked>出題順をシャッフル</label>
+<details id="learning"><summary>学習方法</summary>
+<label>優先する出題形式<select id="mode">
+<option value="standard">通常</option>
+<option value="distractors">誤答の入れ替え</option>
+<option value="paraphrase">言い換え</option>
+<option value="related">初見の類題</option>
+<option value="application">応用</option>
+<option value="reverse">逆方向</option>
+</select></label>
+<p class="muted">条件内で用意できない分は通常問題で補います。</p>
+<label class="check"><input id="choiceShuffle" type="checkbox" checked>選択肢をシャッフル</label>
+<label class="check"><input id="retrieval" type="checkbox">選択肢を見る前に思い出す</label>
+</details>
 <p id="message" role="status" hidden></p>
 <button id="start" class="primary" disabled>演習を始める</button>
 </form>

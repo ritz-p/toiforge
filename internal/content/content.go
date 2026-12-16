@@ -77,6 +77,18 @@ func validate(p quiz.Problem) error {
 		}
 	}
 	check(p.UpdatedAt == "" || p.CreatedAt <= p.UpdatedAt, "updated_at")
+	seen := map[string]bool{}
+	for _, v := range p.Variants {
+		check(idPattern.MatchString(v.ID) && !seen[v.ID], "variant.id "+v.ID)
+		seen[v.ID] = true
+		alt, e := p.WithVariant(v)
+		if e == nil {
+			e = validate(alt)
+		}
+		if e != nil {
+			errs = append(errs, fmt.Errorf("variant %q: %w", v.ID, e))
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -149,6 +161,13 @@ func Render(bank []quiz.Problem) error {
 		fields := []*string{&p.Question, &p.Explanation}
 		for j := range p.Choices {
 			fields = append(fields, &p.Choices[j].Text, &p.Choices[j].Explanation)
+		}
+		for j := range p.Variants {
+			v := &p.Variants[j]
+			fields = append(fields, &v.Question, &v.Explanation)
+			for k := range v.Choices {
+				fields = append(fields, &v.Choices[k].Text, &v.Choices[k].Explanation)
+			}
 		}
 		for _, field := range fields {
 			var out bytes.Buffer
