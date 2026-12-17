@@ -122,12 +122,17 @@ const assert = require("node:assert/strict");
         /不正解 ・ 選択済み/,
       );
       await checkFeedbackOrder();
-      for (const selector of [".answer-summary", ".correct-detail"]) {
+      for (const selector of [".takeaway h3", ".correct-detail .answer-text"]) {
         const weight = await $(selector)
           .first()
           .evaluate((node) => Number(getComputedStyle(node).fontWeight));
         assert(weight >= 700);
       }
+      assert.equal(await $(".takeaway h3").innerText(), "覚えるポイント");
+      assert.equal(await $(".mistaken .choice-text").innerText(), "4");
+      assert.match(await $(".mine").innerText(), /誤り\s+4/);
+      assert.deepEqual((await $(".expected p").allTextContents()).sort(), ["2", "3"]);
+      assert.equal(await $(".expected b").filter({ hasText: "未選択" }).count(), 2);
       await fits();
       await $("#quiz .primary").click();
       await page.getByText("間違えた 1 問を解き直す").click();
@@ -135,6 +140,7 @@ const assert = require("node:assert/strict");
         await $(".option").filter({ hasText: term }).click();
       await $("#quiz .primary").click();
       assert.equal(await $(".feedback h2").textContent(), "正解！");
+      assert.equal(await $(".comparison").count(), 0);
       await checkFeedbackOrder();
       assert.equal(
         await $(".correct-detail b").filter({ hasText: "選択済み" }).count(),
