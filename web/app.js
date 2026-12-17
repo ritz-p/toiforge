@@ -1014,6 +1014,11 @@ function question() {
     el("b", "問題 " + (pos + 1) + " / " + round.length),
     button("終了", home, "link"),
   );
+  const instruction = el(
+    "p",
+    q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
+    "muted",
+  );
   panel.replaceChildren(
     top,
     track,
@@ -1027,11 +1032,7 @@ function question() {
       "muted",
     ),
     markdown(q.question, "prompt"),
-    el(
-      "p",
-      q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
-      "muted",
-    ),
+    instruction,
   );
   if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
@@ -1148,22 +1149,71 @@ function question() {
         ),
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
-    panel.append(
-      box,
-      button(
-        pos + 1 === round.length ? "結果を見る" : "次の問題へ",
-        () => {
-          pos++;
-          navigate("quiz");
-          if (pos < round.length) question();
-          else finish();
-        },
-        "primary",
-      ),
+    const gradeState = session.grades[pos];
+    const nextLabel = pos + 1 === round.length ? "結果を見る" : "次の問題へ";
+    function next() {
+      delete gradeState.recall;
+      saveSessions();
+      pos++;
+      navigate("quiz");
+      if (pos < round.length) question();
+      else finish();
+    }
+    const actions = el("div", undefined, "study-actions");
+    actions.append(
+      button("解説を隠して思い出す", () => show("prompt")),
+      button(nextLabel, next, "primary"),
     );
-    result.tabIndex = -1;
-    result.focus({ preventScroll: true });
-    box.scrollIntoView({ block: "start" });
+    const recall = el("section", undefined, "recall");
+    panel.append(box, actions, recall);
+
+    // Only the view is saved with the round. Self-checks never call grade.
+    function show(stage) {
+      gradeState.recall = stage;
+      saveSessions();
+      render(stage);
+    }
+    function render(stage) {
+      const active = stage === "prompt" || stage === "answer";
+      for (const node of [instruction, optionsBox, box, actions])
+        node.hidden = active;
+      recall.hidden = !active;
+      recall.replaceChildren();
+      if (!active) {
+        result.tabIndex = -1;
+        result.focus({ preventScroll: true });
+        box.scrollIntoView({ block: "start" });
+        return;
+      }
+      if (stage === "prompt") {
+        recall.append(
+          el("h2", "答えと理由を思い出してみよう"),
+          el("p", "この確認は成績や復習日に影響しません。", "muted"),
+          button("答えを確認する", () => show("answer"), "primary"),
+        );
+        prompt.focus({ preventScroll: true });
+        prompt.scrollIntoView({ block: "start" });
+        return;
+      }
+      const heading = el("h2", "正解", "right");
+      recall.append(heading);
+      for (const c of q.choices) {
+        if (q.answers.includes(c.id))
+          recall.append(markdown(c.text, "recalled-answer"));
+      }
+      const point = box.querySelector(".takeaway");
+      if (point) recall.append(point.cloneNode(true));
+      const check = el("div", undefined, "study-actions");
+      check.append(
+        button("もう一度読む", () => show(null)),
+        button("思い出せた · " + nextLabel, next, "primary"),
+      );
+      recall.append(check);
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      recall.scrollIntoView({ block: "start" });
+    }
+    render(gradeState.recall);
   }
 }
 function finish() {
