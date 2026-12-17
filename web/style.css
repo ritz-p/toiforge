@@ -880,3 +880,222 @@ code {
     margin-inline: 0.55rem;
   }
 }
+
+.cidr {
+  margin: 1rem 0;
+  padding: clamp(10px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.cidr figcaption,
+.cidr-key,
+.cidr-mask,
+.cidr-ends,
+.cidr-route {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 8px;
+}
+.cidr figcaption strong {
+  font-size: 1.1rem;
+}
+.cidr figcaption span {
+  color: var(--dim);
+}
+.cidr-key {
+  justify-content: flex-start;
+  margin-block: 0.65rem 1rem;
+}
+.cidr-key span {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+.cidr .fixed {
+  background: #e4ecff;
+  color: #244985;
+}
+.cidr .variable {
+  background: #fff1d3;
+  color: #814915;
+}
+.cidr-key .variable {
+  border-bottom: 2px dashed currentColor;
+}
+.cidr-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 3px;
+  background: #edf2f4;
+  border-radius: 9px;
+}
+.cidr-controls button {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 0.4rem 0;
+  font-size: 0.875rem;
+  min-height: 38px;
+}
+.cidr-controls button:hover {
+  border-color: #8a9da6;
+}
+.cidr-controls button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+  font-weight: 700;
+}
+.cidr .octets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  text-align: center;
+  margin-block: 0.8rem;
+}
+.cidr .octet b {
+  display: block;
+  font-size: 1rem;
+  margin-bottom: 4px;
+}
+.cidr .octet div {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 1px;
+  border-radius: 5px;
+  overflow: hidden;
+  font:
+    bold 1rem/2.1 ui-monospace,
+    monospace;
+}
+.cidr .octet .variable {
+  border-bottom: 2px dashed currentColor;
+}
+.cidr .boundary {
+  box-shadow: inset 2px 0 var(--ink);
+}
+.cidr-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.cidr-mask,
+.cidr-route {
+  border-top: 1px solid var(--line);
+  padding-block: 0.55rem;
+}
+.cidr-range {
+  margin-top: 0.25rem;
+  background: #f3f6fa;
+  padding: 0.75rem;
+  border-radius: 8px;
+}
+.cidr-range > div:first-child {
+  font-weight: 700;
+  text-align: center;
+}
+.cidr-track {
+  margin: 14px 6px;
+  position: relative;
+  height: 6px;
+  background: #a8bfec;
+  border-radius: 4px;
+}
+.cidr-track span {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  background: #244985;
+  border: 2px solid white;
+  border-radius: 50%;
+  outline: 1px solid #244985;
+}
+.cidr-ends span {
+  display: block;
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+.cidr-ends div:last-child {
+  text-align: right;
+}
+.cidr > strong {
+  display: block;
+  margin: 1rem 0 0.5rem;
+}
+.cidr-parts {
+  display: grid;
+  gap: 4px;
+}
+.cidr-parts > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: #f3f6fa;
+  padding: 5px;
+  border-radius: 6px;
+}
+.cidr-parts b {
+  background: #dfe9ff;
+  color: #244985;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-family: monospace;
+}
+.cidr-route.chosen {
+  color: #244985;
+  background: #e4ecff;
+  font-weight: 700;
+}
+.cidr-route {
+  padding-inline: 0.35rem;
+}
+@container (max-width: 535px) {
+  .cidr .octets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 264px) {
+  .cidr .octets {
+    grid-template-columns: 1fr;
+  }
+  .cidr .octet {
+    display: grid;
+    grid-template-columns: 2.3rem 1fr;
+    align-items: center;
+    gap: 4px;
+  }
+  .cidr .octet b {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .cidr .octet div {
+    font-size: 0.88rem;
+  }
+  .cidr-controls {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .cidr-ends div {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .cidr-range {
+    padding: 0.5rem;
+  }
+}
