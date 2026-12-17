@@ -145,9 +145,51 @@ function cidrFigure(d) {
   return figure;
 }
 
+// Each line stays meaningful in the unenhanced code block, too.
+function studyFigure(code) {
+  const [title, ...lines] = code.textContent.trim().split(/\r?\n/);
+  const flow = code.classList.contains("language-flow");
+  const figure = el("figure", undefined, flow ? "flow" : "parts");
+  if (!title.trim() || !lines.length) return;
+  const list = el("ol");
+  list.setAttribute("role", "list");
+  for (const line of lines) {
+    const fields = line.split(" | ").map((s) => s.trim());
+    if (fields.length !== 3 || fields.some((s) => !s)) return;
+    const [label, value, note] = fields;
+    const item = el("li");
+    item.append(el("b", label));
+    if (flow) {
+      const ends = value.split(" -> ").map((s) => s.trim());
+      if (ends.length !== 2 || ends.some((s) => !s)) return;
+      const edge = el("div", undefined, "edge");
+      const arrow = el("span", "→", "edge-arrow");
+      arrow.setAttribute("aria-hidden", "true");
+      edge.append(
+        el("span", ends[0]),
+        arrow,
+        el("span", "から", "direction"),
+        el("span", ends[1]),
+        el("span", "へ", "direction"),
+      );
+      item.append(edge);
+    } else item.append(el("strong", value));
+    item.append(el("div", note, "figure-note"));
+    list.append(item);
+  }
+  figure.append(el("figcaption", title), list);
+  return figure;
+}
+
 // Enhance only fenced examples in feedback.
 function explanation(html, cls) {
   const content = markdown(html, cls);
+  for (const code of content.querySelectorAll(
+    "pre > code:is(.language-flow, .language-parts)",
+  )) {
+    const figure = studyFigure(code);
+    if (figure) code.parentElement.replaceWith(figure);
+  }
   for (const code of content.querySelectorAll("pre > code.language-sequence")) {
     const rows = code.textContent
       .trim()
