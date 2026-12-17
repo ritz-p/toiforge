@@ -37,6 +37,15 @@
 {{if .Sets}}{{template "counts" "set-"}}{{end}}
 <p id="set-note" class="muted" role="status"></p>
 </div>
+<fieldset id="category-picks" hidden>
+<legend>カテゴリ</legend>
+<div class="category-options"></div>
+</fieldset>
+<p id="mix-hint" class="muted" hidden>カテゴリを選ぶと、その中の問題集を混ぜて解けます。</p>
+<div id="mix" hidden>
+<div><strong id="mix-title"></strong><p id="mix-note" role="status"></p></div>
+<button type="button" class="primary" id="mix-start" aria-describedby="mix-note"></button>
+</div>
 <div id="sets">
 {{range .Sets}}
 <button type="button" class="panel set" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
