@@ -102,10 +102,10 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected validate, pick or build")
+		return errors.New("expected validate, audit, pick or build")
 	}
 	cmd := args[0]
-	if cmd != "validate" && cmd != "pick" && cmd != "build" {
+	if cmd != "validate" && cmd != "audit" && cmd != "pick" && cmd != "build" {
 		return fmt.Errorf("unknown command %s", cmd)
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -113,7 +113,7 @@ func run(args []string) error {
 	input := flags.String("content", "", "問題ディレクトリを上書き")
 	var f quiz.Filter
 	var span, count, seed string
-	if cmd != "validate" {
+	if cmd != "validate" && cmd != "audit" {
 		flags.StringVar(&span, "range", "", "問題番号の範囲（例 3:12、両端を含む）")
 		flags.StringVar(&f.Category, "category", "", "カテゴリ")
 		flags.StringVar(&f.Tag, "tag", "", "タグ")
@@ -153,6 +153,11 @@ func run(args []string) error {
 	}
 	if err := validateSets(cfg.Sets, bank); err != nil {
 		return err
+	}
+	if cmd == "audit" {
+		out := json.NewEncoder(os.Stdout)
+		out.SetIndent("", "  ")
+		return out.Encode(audit(bank))
 	}
 	if cmd == "validate" {
 		fmt.Printf("OK: %d 問\n", len(bank))
