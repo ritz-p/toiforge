@@ -1028,7 +1028,6 @@ function question() {
       el("h2", correct ? "正解！" : "不正解", correct ? "right" : "wrong"),
       explanation(q.explanation, "answer-summary"),
     );
-    const incorrect = [];
     choices.forEach((b, i) => {
       const c = q.choices[i],
         good = q.answers.includes(c.id);
@@ -1046,10 +1045,8 @@ function question() {
       detail.append(el("b", label, good ? "right" : "muted"));
       if (good) detail.append(markdown(c.text, "answer-text"));
       detail.append(explanation(c.explanation));
-      if (good) box.append(detail);
-      else incorrect.push(detail);
+      box.append(detail);
     });
-    box.append(...incorrect);
     function link(text, url) {
       const a = el("a", text + " ↗");
       a.href = url;

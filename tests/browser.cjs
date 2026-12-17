@@ -22,6 +22,16 @@ const assert = require("node:assert/strict");
             fullPage: true,
           });
       };
+      const checkFeedbackOrder = async () => {
+        const labels = await $(".option > span").allTextContents();
+        const details = await $(
+          ".feedback > :is(.correct-detail, .other-detail) > b",
+        ).allTextContents();
+        assert.deepEqual(
+          details.map((text) => text[0]),
+          labels,
+        );
+      };
       const fits = async () =>
         assert.equal(
           await page.evaluate(
@@ -77,6 +87,7 @@ const assert = require("node:assert/strict");
         await $(".option").first().click();
         await $("#quiz .primary").click();
         await $(".feedback").waitFor();
+        await checkFeedbackOrder();
         await fits();
         if (!i) await shot("answered");
         await $("#quiz .primary").click();
@@ -110,7 +121,7 @@ const assert = require("node:assert/strict");
         await $(".other-detail b").innerText(),
         /不正解 ・ 選択済み/,
       );
-      assert.equal(await $(".other-detail ~ .correct-detail").count(), 0);
+      await checkFeedbackOrder();
       for (const selector of [".answer-summary", ".correct-detail"]) {
         const weight = await $(selector)
           .first()
@@ -124,6 +135,7 @@ const assert = require("node:assert/strict");
         await $(".option").filter({ hasText: term }).click();
       await $("#quiz .primary").click();
       assert.equal(await $(".feedback h2").textContent(), "正解！");
+      await checkFeedbackOrder();
       assert.equal(
         await $(".correct-detail b").filter({ hasText: "選択済み" }).count(),
         2,
