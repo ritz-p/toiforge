@@ -37,10 +37,11 @@
 {{if .Sets}}{{template "counts" "set-"}}{{end}}
 <p id="set-note" class="muted" role="status"></p>
 </div>
-<fieldset id="category-picks" hidden>
+<fieldset class="category-field" id="category-picks" hidden>
 <legend>カテゴリ</legend>
 <div class="category-options"></div>
 </fieldset>
+<div id="child-picks"></div>
 <p id="mix-hint" class="muted" hidden>カテゴリを選ぶと、その中の問題集を混ぜて解けます。</p>
 <div id="mix" hidden>
 <div><strong id="mix-title"></strong><p id="mix-note" role="status"></p></div>
@@ -49,7 +50,18 @@
 <div id="sets">
 {{range .Sets}}
 <button type="button" class="panel set" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
-<span class="row"><span class="pill">{{if .Category}}{{.Category}}{{else if .Tag}}{{.Tag}}{{else}}記事 #{{.Article}}{{end}}</span><span class="set-count"></span></span>
+<span class="row">
+{{if .Categories}}
+<span class="set-paths">
+{{range .Categories}}
+<span class="pill" data-parent="{{.Parent}}" data-child="{{.Child}}">{{.Parent}}{{if .Child}} › {{.Child}}{{end}}</span>
+{{end}}
+</span>
+{{else}}
+<span class="pill">{{if .Category}}{{.Category}}{{else if .Tag}}{{.Tag}}{{else}}記事 #{{.Article}}{{end}}</span>
+{{end}}
+<span class="set-count"></span>
+</span>
 <strong>{{.Title}}</strong>
 <span class="row"><span class="set-progress muted"></span><span class="set-action"><b></b> <span aria-hidden="true">→</span></span></span>
 </button>
