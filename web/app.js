@@ -34,6 +34,49 @@ function markdown(html, cls) {
   container.innerHTML = html; // Rendered by Goldmark at build time.
   return container;
 }
+// Enhance only fenced examples in feedback. Keep the readable source on
+// older sites and whenever a block isn't a two-party exchange.
+function explanation(html, cls) {
+  const content = markdown(html, cls);
+  for (const code of content.querySelectorAll("pre > code.language-sequence")) {
+    const rows = code.textContent
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => /^([^:]+?) -> ([^:]+?): (.+)$/.exec(line.trim()));
+    if (!rows.length || rows.some((row) => !row)) continue;
+    const [, left, right] = rows[0];
+    if (
+      left === right ||
+      rows.some(
+        ([, from, to]) =>
+          !((from === left && to === right) || (from === right && to === left)),
+      )
+    )
+      continue;
+    const figure = el("figure", undefined, "sequence");
+    const heading = el("figcaption");
+    heading.append(el("span", left), el("span", right));
+    const steps = el("ol");
+    steps.setAttribute("role", "list");
+    for (const [, from, to, message] of rows) {
+      const [label, ...notes] = message.split(" | ");
+      const step = el("li", undefined, from === left ? "outgoing" : "incoming");
+      const arrow = el("span", undefined, "arrow");
+      arrow.setAttribute("aria-hidden", "true");
+      step.append(
+        el("span", from + "から" + to + "へ、", "direction"),
+        el("b", label),
+      );
+      if (notes.length) step.append(el("span", notes.join(" | "), "step-note"));
+      step.append(arrow);
+      steps.append(step);
+    }
+    figure.append(heading, steps);
+    code.parentElement.replaceWith(figure);
+  }
+  return content;
+}
+
 function call(action, params = {}) {
   const result = JSON.parse(
     window.toiforge(JSON.stringify({ action, ...params })),
@@ -606,7 +649,7 @@ function question() {
     box.setAttribute("role", "status");
     box.append(
       el("h2", correct ? "正解！" : "不正解", correct ? "right" : "wrong"),
-      markdown(q.explanation, "answer-summary"),
+      explanation(q.explanation, "answer-summary"),
     );
     const incorrect = [];
     choices.forEach((b, i) => {
@@ -625,7 +668,7 @@ function question() {
       );
       detail.append(el("b", label, good ? "right" : "muted"));
       if (good) detail.append(markdown(c.text, "answer-text"));
-      detail.append(markdown(c.explanation));
+      detail.append(explanation(c.explanation));
       if (good) box.append(detail);
       else incorrect.push(detail);
     });

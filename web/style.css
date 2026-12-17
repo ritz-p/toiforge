@@ -777,3 +777,106 @@ code {
     font-size: 18px;
   }
 }
+
+.sequence {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  font-size: 0.93rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.sequence figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sequence figcaption span {
+  padding: 0.35rem 0.7rem;
+  background: #e8eef9;
+  color: #264880;
+  border-radius: 0.45rem;
+  font-weight: 700;
+  max-width: 48%;
+}
+.sequence figcaption span + span {
+  background: #f2ecfa;
+  color: #63408b;
+}
+.sequence ol {
+  margin: 0 0.9rem;
+  padding: 0.25rem 0 0.75rem;
+  border-inline: 2px dashed #b8c6cd;
+  list-style: none;
+  counter-reset: step;
+}
+.sequence li {
+  position: relative;
+  text-align: center;
+  padding: 0.75rem 0.6rem 0;
+  color: #264880;
+  counter-increment: step;
+}
+.sequence .incoming {
+  color: #63408b;
+}
+.sequence li::before {
+  content: counter(step);
+  display: inline-block;
+  margin-right: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.sequence .step-note {
+  display: block;
+  color: var(--ink);
+  font-size: 0.95em;
+  text-wrap: balance;
+}
+.sequence .arrow {
+  display: block;
+  position: relative;
+  margin: 0.45rem -0.6rem 0;
+  height: 2px;
+  background: currentColor;
+}
+.sequence .arrow::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: 0;
+  border-block: 6px solid transparent;
+  border-left: 10px solid currentColor;
+}
+.sequence .incoming .arrow {
+  transform: rotate(180deg);
+}
+.sequence .direction {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 480px) {
+  .sequence {
+    padding: 0.6rem;
+    font-size: 0.875rem;
+  }
+  .sequence figcaption span {
+    padding: 0.3rem 0.45rem;
+  }
+}
+@media (max-width: 360px) {
+  .sequence {
+    padding: 0.5rem 0.25rem;
+  }
+  .sequence figcaption span {
+    padding: 0.3rem;
+    max-width: 55%;
+  }
+  .sequence ol {
+    margin-inline: 0.55rem;
+  }
+}
