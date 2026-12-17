@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/ritz-p/toiforge/internal/quiz"
 	"math/rand/v2"
+	"strings"
 	"syscall/js"
 )
 
@@ -15,6 +16,7 @@ var schedule = quiz.DefaultSchedule()
 var active = map[string]quiz.Item{}
 
 type request struct {
+	Labels   []string
 	Groups   [][]string
 	Action   string
 	Source   string
@@ -44,6 +46,25 @@ func activate(items []quiz.Item, settings quiz.Settings) []quiz.Item {
 
 func handle(req request) (any, error) {
 	switch req.Action {
+	case "categoryLabels":
+		// Prefer the first configured spelling. Use the same Unicode
+		// comparison as quiz.Match for tag and article collections.
+		labels := make(map[string]string)
+		var unique []string
+		for _, name := range req.Labels {
+			label := name
+			for _, prev := range unique {
+				if strings.EqualFold(prev, name) {
+					label = prev
+					break
+				}
+			}
+			if label == name {
+				unique = append(unique, name)
+			}
+			labels[name] = label
+		}
+		return labels, nil
 	case "cidr":
 		return quiz.ParseCIDRDiagram(req.Source), nil
 	case "load":

@@ -56,8 +56,17 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     });
     mixed.setDefaultTimeout(6000);
     mixed.on("dialog", (d) => d.accept());
+    // Configured labels and question categories use the same
+    // case-insensitive matching as the advanced filters.
+    await mixed.route(url, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replaceAll("計算", "Math");
+      await route.fulfill({ response, body });
+    });
     await mixed.route("**/questions.json", async (route) => {
       const questions = await (await route.fetch()).json();
+      questions[0].categories = ["math", "MATH"];
+      questions[1].categories = ["MaTh"];
       questions[0].articles = [{ slug: "numbers" }];
       await route.fulfill({ json: questions });
     });
@@ -66,7 +75,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     await mixed.locator("#library").waitFor();
     assert.deepEqual(
       await mixed.locator(".category-options span").allTextContents(),
-      ["すべて", "計算", "整数"],
+      ["すべて", "Math", "整数"],
     );
     await category.first().focus();
     await mixed.keyboard.press("ArrowRight");

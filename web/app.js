@@ -597,7 +597,13 @@ function updateSets() {
   };
 }
 function initSets() {
-  for (const card of $("sets").querySelectorAll(".set")) {
+  const cards = [...$("sets").querySelectorAll(".set")];
+  if (!cards.length) return;
+  const configured = cards.map((card) => card.dataset.category).filter(Boolean);
+  const labels = call("categoryLabels", {
+    labels: [...new Set([...configured, ...categories])],
+  });
+  for (const card of cards) {
     const { category, article, tag } = card.dataset;
     const ids = call("match", { filter: { category, article, tag } });
     // A partial CLI build may exclude a configured set entirely.
@@ -612,7 +618,8 @@ function initSets() {
     // questions in each filtered card and in the combined pool.
     const byCategory = new Map();
     for (const id of ids) {
-      for (const name of category ? [category] : byId.get(id).categories) {
+      const names = category ? [category] : byId.get(id).categories;
+      for (const name of new Set(names.map((key) => labels[key]))) {
         if (!byCategory.has(name)) byCategory.set(name, []);
         byCategory.get(name).push(id);
       }
