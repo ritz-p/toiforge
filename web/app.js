@@ -9,8 +9,6 @@ let bank,
   categories,
   round,
   pos,
-  hits,
-  missed,
   playing = false;
 let events = [],
   archived = [],
@@ -34,6 +32,49 @@ function markdown(html, cls) {
   container.innerHTML = html; // Rendered by Goldmark at build time.
   return container;
 }
+// Enhance only fenced examples in feedback. Keep the readable source on
+// older sites and whenever a block isn't a two-party exchange.
+function explanation(html, cls) {
+  const content = markdown(html, cls);
+  for (const code of content.querySelectorAll("pre > code.language-sequence")) {
+    const rows = code.textContent
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => /^([^:]+?) -> ([^:]+?): (.+)$/.exec(line.trim()));
+    if (!rows.length || rows.some((row) => !row)) continue;
+    const [, left, right] = rows[0];
+    if (
+      left === right ||
+      rows.some(
+        ([, from, to]) =>
+          !((from === left && to === right) || (from === right && to === left)),
+      )
+    )
+      continue;
+    const figure = el("figure", undefined, "sequence");
+    const heading = el("figcaption");
+    heading.append(el("span", left), el("span", right));
+    const steps = el("ol");
+    steps.setAttribute("role", "list");
+    for (const [, from, to, message] of rows) {
+      const [label, ...notes] = message.split(" | ");
+      const step = el("li", undefined, from === left ? "outgoing" : "incoming");
+      const arrow = el("span", undefined, "arrow");
+      arrow.setAttribute("aria-hidden", "true");
+      step.append(
+        el("span", from + "から" + to + "へ、", "direction"),
+        el("b", label),
+      );
+      if (notes.length) step.append(el("span", notes.join(" | "), "step-note"));
+      step.append(arrow);
+      steps.append(step);
+    }
+    figure.append(heading, steps);
+    code.parentElement.replaceWith(figure);
+  }
+  return content;
+}
+
 function call(action, params = {}) {
   const result = JSON.parse(
     window.toiforge(JSON.stringify({ action, ...params })),
@@ -150,6 +191,162 @@ function update(q, answers) {
   save();
   return event.correct;
 }
+// History entries point into one shared round. Revisiting an earlier entry
+// must see grades recorded later, never a stale, answerable copy.
+const roundsKey = "toideck:rounds:v1";
+let sessions = new Map(),
+  session,
+  restoring = false;
+function loadSessions() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(roundsKey));
+    sessions = new Map(Array.isArray(saved) ? saved.slice(-8) : []);
+  } catch {
+    // Session storage is optional. Back/forward still work in this document.
+  }
+}
+function saveSessions() {
+  try {
+    sessionStorage.setItem(roundsKey, JSON.stringify([...sessions]));
+  } catch {
+    // Do not reload a stale (ungraded) snapshot after a failed write.
+    try {
+      sessionStorage.removeItem(roundsKey);
+    } catch {}
+    notice("このタブでは再読み込み後に演習を復元できません。");
+  }
+}
+function clearSessions() {
+  sessions.clear();
+  session = null;
+  saveSessions();
+}
+function controls(values) {
+  const fields = document.querySelectorAll(
+    "input[id], select[id], input[type=radio], details[id]",
+  );
+  const result = {};
+  for (const field of fields) {
+    const name = field.id || field.name + "-" + field.value;
+    const prop =
+      field.tagName === "DETAILS"
+        ? "open"
+        : ["checkbox", "radio"].includes(field.type)
+          ? "checked"
+          : "value";
+    if (values && Object.hasOwn(values, name)) field[prop] = values[name];
+    result[name] = field[prop];
+  }
+  return result;
+}
+function navigate(view, replace = false) {
+  if (restoring) return;
+  const state = { view, fields: controls() };
+  if (view === "quiz") Object.assign(state, { id: session.id, pos });
+  try {
+    if (replace || (view !== "quiz" && history.state?.view === view))
+      history.replaceState(state, "");
+    else history.pushState(state, "");
+  } catch {
+    notice("ブラウザの画面履歴を更新できませんでした。");
+  }
+}
+function rememberControls() {
+  const view = history.state?.view;
+  if (view === "setup" || view === "library") navigate(view, true);
+}
+function newSession() {
+  const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  const saved = round.map((q) => ({
+    id: q.id,
+    version: q.version,
+    variant_id: q.variant_id,
+    format: q.format,
+    order: q.choices.map((c) => c.id),
+    shuffled: q.shuffled,
+    layout: q.layout,
+    decoration: q.decoration,
+    retrieval: q.retrieval,
+  }));
+  session = {
+    id,
+    setTitle,
+    saved,
+    grades: [],
+    selected: [],
+    revealed: false,
+    elapsed: 0,
+  };
+  sessions.set(id, session);
+  if (sessions.size > 8) sessions.delete(sessions.keys().next().value);
+  saveSessions();
+}
+function resume(state) {
+  const data = sessions.get(state.id);
+  if (
+    !data ||
+    data.id !== state.id ||
+    typeof data.setTitle !== "string" ||
+    !Array.isArray(data.saved) ||
+    !Array.isArray(data.grades) ||
+    data.grades.length > data.saved.length ||
+    !Number.isInteger(state.pos) ||
+    state.pos < 0 ||
+    state.pos > data.grades.length ||
+    typeof data.revealed !== "boolean" ||
+    !Number.isFinite(data.elapsed) ||
+    data.elapsed < 0
+  )
+    throw Error();
+  const items = call("resume", { saved: data.saved, settings: defaults });
+  for (const [i, q] of items.entries()) {
+    if (i > data.grades.length) break;
+    const grade = data.grades[i];
+    const ids = i < data.grades.length ? grade.selected : data.selected;
+    if (
+      !Array.isArray(ids) ||
+      new Set(ids).size !== ids.length ||
+      (q.type === "single" && ids.length > 1) ||
+      !ids.every((id) => q.choices.some((c) => c.id === id)) ||
+      (grade && (!ids.length || typeof grade.correct !== "boolean"))
+    )
+      throw Error();
+  }
+  sessions.delete(data.id);
+  sessions.set(data.id, data);
+  session = data;
+  round = items;
+  setTitle = data.setTitle;
+  pos = state.pos;
+  display("quiz");
+  if (pos === round.length) finish();
+  else question();
+}
+function visit(state) {
+  playing = false;
+  restoring = true;
+  try {
+    controls(state?.fields);
+    switch (state?.view) {
+      case "history":
+        return showHistory();
+      case "setup":
+        return showFilters();
+      case "library":
+        if (sets.length) return home();
+        break;
+      case "quiz":
+        return resume(state);
+    }
+  } catch {
+    notice("演習を復元できませんでした。出題元からやり直してください。");
+  } finally {
+    restoring = false;
+  }
+  navigate(sets.length ? "library" : "setup", true);
+  home();
+}
+
 function display(id, title, subtitle) {
   for (const name of ["library", "setup", "quiz", "history"])
     $(name).hidden = name !== id;
@@ -159,6 +356,14 @@ function display(id, title, subtitle) {
   $("home").classList.toggle("active", id !== "history");
   $("records").classList.toggle("active", id === "history");
   window.scrollTo(0, 0);
+  if (id !== "quiz") navigate(id);
+}
+function pauseTimer() {
+  if (playing && pos === session.grades.length && started !== undefined) {
+    session.elapsed = performance.now() - started;
+    started = undefined;
+    saveSessions();
+  }
 }
 function leave() {
   if (
@@ -166,6 +371,7 @@ function leave() {
     !confirm("演習を終了しますか？ 採点済みの回答は履歴に残ります。")
   )
     return false;
+  pauseTimer();
   playing = false;
   return true;
 }
@@ -354,6 +560,7 @@ function showHistory() {
     try {
       const data = parseBackup(await file.files[0].text());
       if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
+        clearSessions();
         restore(data);
         writable = true;
         notice("");
@@ -389,6 +596,7 @@ function showHistory() {
         } catch {
           notice("ブラウザの保存領域を変更できません。");
         }
+        clearSessions();
         restore({ records: Object.create(null), events: [], archived: [] });
         showHistory();
       },
@@ -512,16 +720,17 @@ function start(params, title = "") {
   });
   setTitle = title;
   pos = 0;
-  hits = 0;
-  missed = [];
-  playing = true;
+  newSession();
+  navigate("quiz");
   display("quiz");
   question();
 }
 function question() {
+  playing = true;
   const panel = $("quiz"),
     q = round[pos],
-    selected = new Set();
+    previous = session.grades[pos],
+    selected = new Set(previous ? previous.selected : session.selected);
   const top = el("div", undefined, "row"),
     track = el("div", undefined, "track");
   const bar = el("div");
@@ -555,7 +764,7 @@ function question() {
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
   const grade = button("答え合わせ", evaluate, "primary");
-  grade.disabled = true;
+  grade.disabled = !selected.size;
   const choices = q.choices.map((c, i) => {
     const b = button(
       "",
@@ -572,20 +781,24 @@ function question() {
           ),
         );
         grade.disabled = !selected.size;
+        session.selected = [...selected];
+        saveSessions();
       },
       "option",
     );
-    b.setAttribute("aria-pressed", "false");
+    b.setAttribute("aria-pressed", String(selected.has(c.id)));
     b.append(el("span", String.fromCharCode(65 + i)), markdown(c.text));
     optionsBox.append(b);
     return b;
   });
   const prompt = panel.querySelector(".prompt");
   prompt.tabIndex = -1;
-  if (q.retrieval) {
+  if (q.retrieval && !previous && !session.revealed) {
     const reveal = button(
       "選択肢を表示する",
       () => {
+        session.revealed = true;
+        saveSessions();
         reveal.replaceWith(optionsBox, grade);
         choices[0].focus({ preventScroll: true });
       },
@@ -595,18 +808,27 @@ function question() {
   } else panel.append(optionsBox, grade);
   prompt.focus({ preventScroll: true });
   window.scrollTo(0, 0);
-  started = performance.now();
+  if (previous) feedback(previous.correct);
+  else started = performance.now() - session.elapsed;
   function evaluate() {
+    if (grade.disabled || !grade.isConnected || pos !== session.grades.length)
+      return;
     grade.disabled = true;
     const correct = update(q, [...selected]);
-    if (correct) hits++;
-    else missed.push(q.id);
+    session.grades.push({ correct, selected: [...selected] });
+    session.selected = [];
+    session.revealed = false;
+    session.elapsed = 0;
+    saveSessions();
+    feedback(correct);
+  }
+  function feedback(correct) {
     grade.remove();
     const box = el("div", undefined, "feedback");
     box.setAttribute("role", "status");
     box.append(
       el("h2", correct ? "正解！" : "不正解", correct ? "right" : "wrong"),
-      markdown(q.explanation, "answer-summary"),
+      explanation(q.explanation, "answer-summary"),
     );
     const incorrect = [];
     choices.forEach((b, i) => {
@@ -625,7 +847,7 @@ function question() {
       );
       detail.append(el("b", label, good ? "right" : "muted"));
       if (good) detail.append(markdown(c.text, "answer-text"));
-      detail.append(markdown(c.explanation));
+      detail.append(explanation(c.explanation));
       if (good) box.append(detail);
       else incorrect.push(detail);
     });
@@ -651,7 +873,9 @@ function question() {
       button(
         pos + 1 === round.length ? "結果を見る" : "次の問題へ",
         () => {
-          if (++pos < round.length) question();
+          pos++;
+          navigate("quiz");
+          if (pos < round.length) question();
           else finish();
         },
         "primary",
@@ -665,6 +889,10 @@ function question() {
 function finish() {
   playing = false;
   const panel = $("quiz");
+  const missed = round
+    .filter((_, i) => !session.grades[i].correct)
+    .map((q) => q.id);
+  const hits = round.length - missed.length;
   delete panel.dataset.decoration;
   panel.replaceChildren(
     el("h2", round.length + " 問中 " + hits + " 問正解"),
@@ -746,7 +974,10 @@ async function init() {
   $("filters").onreset = () => {
     $("advanced").open = false;
     $("learning").open = false;
-    setTimeout(preview, 0);
+    setTimeout(() => {
+      preview();
+      rememberControls();
+    }, 0);
   };
   $("filters").onsubmit = (e) => {
     e.preventDefault();
@@ -758,7 +989,22 @@ async function init() {
   $("home").onclick = home;
   $("records").onclick = showHistory;
   $("loading").hidden = true;
-  home();
+  loadSessions();
+  history.scrollRestoration = "manual";
+  document.addEventListener("input", rememberControls);
+  document.addEventListener("toggle", rememberControls, true);
+  window.addEventListener("pagehide", pauseTimer);
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) {
+      loadSessions();
+      visit(history.state);
+    }
+  });
+  window.addEventListener("popstate", (e) => {
+    pauseTimer();
+    visit(e.state);
+  });
+  visit(history.state);
 }
 init().catch((err) => {
   console.error(err);

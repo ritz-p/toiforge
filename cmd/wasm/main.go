@@ -17,6 +17,7 @@ var active = map[string]quiz.Item{}
 type request struct {
 	Action   string
 	Bank     []quiz.Problem
+	Saved    []quiz.SavedItem
 	Filter   quiz.Filter
 	N        int
 	Shuffle  bool
@@ -30,11 +31,29 @@ type request struct {
 	Events   []quiz.Attempt
 }
 
+func activate(items []quiz.Item, settings quiz.Settings) []quiz.Item {
+	schedule = settings.Review
+	clear(active)
+	for _, item := range items {
+		active[item.ID] = item
+	}
+	return items
+}
+
 func handle(req request) (any, error) {
 	switch req.Action {
 	case "load":
 		bank = req.Bank
 		return len(bank), nil
+	case "resume":
+		if err := req.Settings.Validate(); err != nil {
+			return nil, err
+		}
+		items, err := quiz.Resume(bank, req.Saved)
+		if err != nil {
+			return nil, err
+		}
+		return activate(items, req.Settings), nil
 	case "match", "start":
 		pool, err := quiz.Match(bank, req.Filter)
 		if err != nil {
@@ -44,17 +63,13 @@ func handle(req request) (any, error) {
 			if err := req.Settings.Validate(); err != nil {
 				return nil, err
 			}
-			schedule = req.Settings.Review
+
 			session := quiz.Session{Now: req.Now, Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
 			items, e := session.Deal(bank, pool, req.N, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 			if e != nil {
 				return nil, e
 			}
-			clear(active)
-			for _, item := range items {
-				active[item.ID] = item
-			}
-			return items, nil
+			return activate(items, req.Settings), nil
 		}
 		ids := make([]string, len(pool))
 		for i, p := range pool {
