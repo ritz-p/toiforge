@@ -464,6 +464,66 @@ button.option:not(:disabled):hover,
   background: var(--light);
   color: #006151;
 }
+.flow,
+.parts {
+  margin: 18px 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: clamp(10px, 2vw, 18px);
+}
+:is(.flow, .parts) figcaption {
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+:is(.flow, .parts) ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.flow li + li {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.edge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 5px;
+  text-align: center;
+  align-items: center;
+}
+.edge > span:not(.edge-arrow, .direction),
+.parts li {
+  padding: 8px;
+  border-radius: 6px;
+  background: #edf3f7;
+  font-weight: 600;
+}
+.edge-arrow {
+  font-size: 1.3rem;
+}
+.figure-note {
+  font-size: 0.9rem;
+  font-weight: 400;
+  margin-top: 6px;
+  color: #435664;
+}
+.parts ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.parts li {
+  flex: 1 1 130px;
+  min-width: 0;
+  border-top: 3px solid #59718a;
+}
+.parts strong {
+  display: block;
+  font-size: 1.1rem;
+}
 .answer-summary {
   margin: 16px 0 24px;
 }
@@ -1024,6 +1084,7 @@ code {
 .sequence .incoming .arrow {
   transform: rotate(180deg);
 }
+.edge .direction,
 .sequence .direction {
   position: absolute;
   width: 1px;
