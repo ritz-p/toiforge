@@ -145,9 +145,51 @@ function cidrFigure(d) {
   return figure;
 }
 
+// Each line stays meaningful in the unenhanced code block, too.
+function studyFigure(code) {
+  const [title, ...lines] = code.textContent.trim().split(/\r?\n/);
+  const flow = code.classList.contains("language-flow");
+  const figure = el("figure", undefined, flow ? "flow" : "parts");
+  if (!title.trim() || !lines.length) return;
+  const list = el("ol");
+  list.setAttribute("role", "list");
+  for (const line of lines) {
+    const fields = line.split(" | ").map((s) => s.trim());
+    if (fields.length !== 3 || fields.some((s) => !s)) return;
+    const [label, value, note] = fields;
+    const item = el("li");
+    item.append(el("b", label));
+    if (flow) {
+      const ends = value.split(" -> ").map((s) => s.trim());
+      if (ends.length !== 2 || ends.some((s) => !s)) return;
+      const edge = el("div", undefined, "edge");
+      const arrow = el("span", "→", "edge-arrow");
+      arrow.setAttribute("aria-hidden", "true");
+      edge.append(
+        el("span", ends[0]),
+        arrow,
+        el("span", "から", "direction"),
+        el("span", ends[1]),
+        el("span", "へ", "direction"),
+      );
+      item.append(edge);
+    } else item.append(el("strong", value));
+    item.append(el("div", note, "figure-note"));
+    list.append(item);
+  }
+  figure.append(el("figcaption", title), list);
+  return figure;
+}
+
 // Enhance only fenced examples in feedback.
 function explanation(html, cls) {
   const content = markdown(html, cls);
+  for (const code of content.querySelectorAll(
+    "pre > code:is(.language-flow, .language-parts)",
+  )) {
+    const figure = studyFigure(code);
+    if (figure) code.parentElement.replaceWith(figure);
+  }
   for (const code of content.querySelectorAll("pre > code.language-sequence")) {
     const rows = code.textContent
       .trim()
@@ -923,6 +965,40 @@ function start(params, title = "") {
   display("quiz");
   question();
 }
+function answerSummary(q) {
+  const summary = explanation(q.explanation, "answer-summary");
+  const lead = summary.firstElementChild;
+  // Use the author's first paragraph, preserving inline code, links and emphasis.
+  if (lead?.matches("p")) {
+    const point = el("section", undefined, "takeaway");
+    lead.before(point);
+    point.append(el("h3", "覚えるポイント"), lead);
+  } else summary.prepend(el("h3", "解説"));
+  return summary;
+}
+
+function compareAnswers(q, selected) {
+  const comparison = el("section", undefined, "comparison");
+  const mine = el("div", undefined, "mine");
+  const expected = el("div", undefined, "expected");
+  mine.append(el("h3", "あなたの回答"));
+  expected.append(el("h3", "正解"));
+  q.choices.forEach((c, i) => {
+    const picked = selected.has(c.id);
+    const good = q.answers.includes(c.id);
+    const letter = String.fromCharCode(65 + i);
+    function add(column, state, cls) {
+      const row = el("div");
+      row.append(el("b", letter + " ・ " + state, cls), markdown(c.text));
+      column.append(row);
+    }
+    if (picked) add(mine, good ? "正解" : "誤り", good ? "right" : "wrong");
+    if (good) add(expected, picked ? "選択済み" : "未選択", "right");
+  });
+  comparison.append(mine, expected);
+  return comparison;
+}
+
 function question() {
   playing = true;
   const panel = $("quiz"),
@@ -938,6 +1014,11 @@ function question() {
     el("b", "問題 " + (pos + 1) + " / " + round.length),
     button("終了", home, "link"),
   );
+  const instruction = el(
+    "p",
+    q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
+    "muted",
+  );
   panel.replaceChildren(
     top,
     track,
@@ -951,11 +1032,7 @@ function question() {
       "muted",
     ),
     markdown(q.question, "prompt"),
-    el(
-      "p",
-      q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
-      "muted",
-    ),
+    instruction,
   );
   if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
@@ -1023,11 +1100,14 @@ function question() {
   function feedback(correct) {
     grade.remove();
     const box = el("div", undefined, "feedback");
-    box.setAttribute("role", "status");
-    box.append(
-      el("h2", correct ? "正解！" : "不正解", correct ? "right" : "wrong"),
-      explanation(q.explanation, "answer-summary"),
+    const result = el(
+      "h2",
+      correct ? "正解！" : "不正解",
+      correct ? "right" : "wrong",
     );
+    box.append(result);
+    if (!correct) box.append(compareAnswers(q, selected));
+    box.append(answerSummary(q), el("h3", "選択肢ごとの解説"));
     choices.forEach((b, i) => {
       const c = q.choices[i],
         good = q.answers.includes(c.id);
@@ -1042,8 +1122,12 @@ function question() {
         undefined,
         good ? "correct-detail" : "other-detail",
       );
-      detail.append(el("b", label, good ? "right" : "muted"));
-      if (good) detail.append(markdown(c.text, "answer-text"));
+      const mistaken = !good && selected.has(c.id);
+      if (mistaken) detail.classList.add("mistaken");
+      detail.append(
+        el("b", label, good ? "right" : mistaken ? "wrong" : "muted"),
+      );
+      detail.append(markdown(c.text, good ? "answer-text" : "choice-text"));
       detail.append(explanation(c.explanation));
       box.append(detail);
     });
@@ -1054,6 +1138,8 @@ function question() {
       a.rel = "noopener noreferrer";
       box.append(a);
     }
+    if (q.articles?.length || q.references?.length)
+      box.append(el("h3", "補足・参考資料", "supplement"));
     for (const a of q.articles || [])
       link(
         "記事で復習する",
@@ -1063,22 +1149,71 @@ function question() {
         ),
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
-    panel.append(
-      box,
-      button(
-        pos + 1 === round.length ? "結果を見る" : "次の問題へ",
-        () => {
-          pos++;
-          navigate("quiz");
-          if (pos < round.length) question();
-          else finish();
-        },
-        "primary",
-      ),
+    const gradeState = session.grades[pos];
+    const nextLabel = pos + 1 === round.length ? "結果を見る" : "次の問題へ";
+    function next() {
+      delete gradeState.recall;
+      saveSessions();
+      pos++;
+      navigate("quiz");
+      if (pos < round.length) question();
+      else finish();
+    }
+    const actions = el("div", undefined, "study-actions");
+    actions.append(
+      button("解説を隠して思い出す", () => show("prompt")),
+      button(nextLabel, next, "primary"),
     );
-    box.tabIndex = -1;
-    box.focus({ preventScroll: true });
-    box.scrollIntoView({ block: "start" });
+    const recall = el("section", undefined, "recall");
+    panel.append(box, actions, recall);
+
+    // Only the view is saved with the round. Self-checks never call grade.
+    function show(stage) {
+      gradeState.recall = stage;
+      saveSessions();
+      render(stage);
+    }
+    function render(stage) {
+      const active = stage === "prompt" || stage === "answer";
+      for (const node of [instruction, optionsBox, box, actions])
+        node.hidden = active;
+      recall.hidden = !active;
+      recall.replaceChildren();
+      if (!active) {
+        result.tabIndex = -1;
+        result.focus({ preventScroll: true });
+        box.scrollIntoView({ block: "start" });
+        return;
+      }
+      if (stage === "prompt") {
+        recall.append(
+          el("h2", "答えと理由を思い出してみよう"),
+          el("p", "この確認は成績や復習日に影響しません。", "muted"),
+          button("答えを確認する", () => show("answer"), "primary"),
+        );
+        prompt.focus({ preventScroll: true });
+        prompt.scrollIntoView({ block: "start" });
+        return;
+      }
+      const heading = el("h2", "正解", "right");
+      recall.append(heading);
+      for (const c of q.choices) {
+        if (q.answers.includes(c.id))
+          recall.append(markdown(c.text, "recalled-answer"));
+      }
+      const point = box.querySelector(".takeaway");
+      if (point) recall.append(point.cloneNode(true));
+      const check = el("div", undefined, "study-actions");
+      check.append(
+        button("もう一度読む", () => show(null)),
+        button("思い出せた · " + nextLabel, next, "primary"),
+      );
+      recall.append(check);
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      recall.scrollIntoView({ block: "start" });
+    }
+    render(gradeState.recall);
   }
 }
 function finish() {
