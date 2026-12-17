@@ -1,0 +1,25 @@
+title = "ToiForge Demo"
+blog_url = "https://example.com"
+content = "content"
+
+[[sets]]
+title = "計算の練習"
+category = "計算"
+categories = [
+  { parent = "Math", child = "基礎" },
+  { parent = "Math", child = "四則演算" },
+  { parent = "練習", child = "計算" },
+]
+
+[[sets]]
+title = "奇数の見分け方"
+article = "numbers"
+categories = [
+  { parent = "math", child = "基礎" },
+  { parent = "練習", child = "基礎" },
+]
+
+[[sets]]
+title = "整数の性質"
+category = "整数"
+categories = [{ parent = "Math" }]

@@ -18,15 +18,41 @@ import (
 	"github.com/ritz-p/toiforge/internal/quiz"
 )
 
+// A library path classifies an entire set, independently of its question filter.
+type setCategory struct {
+	Parent string `toml:"parent"`
+	Child  string `toml:"child"`
+}
+
 type problemSet struct {
-	Title    string `toml:"title"`
-	Category string `toml:"category"`
-	Article  string `toml:"article"`
-	Tag      string `toml:"tag"`
+	Title      string        `toml:"title"`
+	Category   string        `toml:"category"`
+	Article    string        `toml:"article"`
+	Tag        string        `toml:"tag"`
+	Categories []setCategory `toml:"categories"`
 }
 
 func (set problemSet) filter() quiz.Filter {
 	return quiz.Filter{Category: set.Category, Article: set.Article, Tag: set.Tag}
+}
+
+func (set problemSet) validateCategories() error {
+	for i, path := range set.Categories {
+		for _, name := range []string{path.Parent, path.Child} {
+			if strings.TrimSpace(name) != name || strings.ContainsAny(name, "\r\n\t") || name == "すべて" {
+				return fmt.Errorf("categories[%d]: 前後の空白、改行、タブ、予約名「すべて」は使えません", i)
+			}
+		}
+		if path.Parent == "" || strings.EqualFold(path.Parent, path.Child) {
+			return fmt.Errorf("categories[%d]: parent は必須で、child と異なる名前にしてください", i)
+		}
+		for _, other := range set.Categories[:i] {
+			if strings.EqualFold(path.Parent, other.Parent) && strings.EqualFold(path.Child, other.Child) {
+				return fmt.Errorf("categories[%d]: 同じ所属先が重複しています", i)
+			}
+		}
+	}
+	return nil
 }
 
 func validateSets(sets []problemSet, bank []quiz.Problem) error {
@@ -37,6 +63,9 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 			return fmt.Errorf("sets[%d]: 問題集のタイトルは空欄・重複にできません", i)
 		}
 		titles[title] = true
+		if err := set.validateCategories(); err != nil {
+			return fmt.Errorf("問題集 %q: %w", title, err)
+		}
 		if set.Category == "" && set.Article == "" && set.Tag == "" {
 			return fmt.Errorf("問題集 %q: category, article, tag のいずれかを指定してください", title)
 		}

@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 const defaults = JSON.parse(document.body.dataset.learning);
 const key = "toideck:history:v1";
 const sets = [];
+const childPicks = new Map();
 let canMix = false;
 let setTitle = "";
 let bank,
@@ -547,27 +548,53 @@ function countFor({ n, custom }, available) {
     return null;
   return n >= available ? 0 : n;
 }
-function initCategories() {
-  const labels = new Set();
-  for (const { categories } of sets) {
-    for (const category of categories.keys()) {
-      if (labels.has(category)) canMix = true;
-      labels.add(category);
-    }
-  }
-  if (sets.length < 2 || !labels.size) return;
-  const field = $("category-picks");
-  for (const name of ["", ...labels]) {
+function categoryOptions(field, group, names) {
+  const options = field.querySelector(".category-options");
+  for (const name of ["", ...names]) {
     const label = el("label");
     const input = el("input");
     input.type = "radio";
-    input.name = "library-category";
+    input.name = group;
     input.value = name;
     input.defaultChecked = !name;
     label.append(input, el("span", name || "すべて"));
-    field.querySelector(".category-options").append(label);
+    options.append(label);
   }
-  field.oninput = updateSets;
+}
+function initCategories() {
+  const parents = new Map();
+  for (const set of sets) {
+    for (const [parent, { children }] of set.categories) {
+      if (parents.has(parent)) canMix = true;
+      else parents.set(parent, new Set());
+      for (const child of children) parents.get(parent).add(child);
+    }
+  }
+  if (!parents.size) return;
+  const field = $("category-picks");
+  // Keep a separate radio group per parent so that back/forward and reload
+  // can restore a child even if another parent has the same child name.
+  for (const [parent, children] of parents) {
+    if (!children.size) continue;
+    const sub = el("fieldset", undefined, "category-field");
+    sub.hidden = true;
+    sub.append(
+      el("legend", "子カテゴリ"),
+      el("div", undefined, "category-options"),
+    );
+    categoryOptions(sub, "library-child-" + JSON.stringify(parent), children);
+    sub.oninput = updateSets;
+    $("child-picks").append(sub);
+    childPicks.set(parent, sub);
+  }
+  if (childPicks.size) field.querySelector("legend").textContent = "親カテゴリ";
+  else if (sets.length < 2 && parents.size === 1) return;
+  categoryOptions(field, "library-category", parents.keys());
+  field.oninput = () => {
+    const sub = childPicks.get(field.querySelector(":checked").value);
+    if (sub) sub.querySelector("input").checked = true;
+    updateSets();
+  };
   field.hidden = false;
 }
 function updateSets() {
@@ -585,12 +612,19 @@ function updateSets() {
   if (!picks.hidden && !picks.querySelector(":checked"))
     picks.querySelector("input").checked = true;
   const selected = picks.querySelector(":checked")?.value || "";
+  for (const [parent, sub] of childPicks) sub.hidden = parent !== selected;
+  const sub = childPicks.get(selected);
+  if (sub && !sub.querySelector(":checked"))
+    sub.querySelector("input").checked = true;
+  const child = sub?.querySelector(":checked")?.value || "";
   const groups = [];
   for (const set of sets) {
     const { card } = set;
-    const ids = selected ? set.categories.get(selected) : set.ids;
-    card.hidden = !ids;
-    if (!ids) continue;
+    const entry = set.categories.get(selected);
+    card.hidden =
+      selected !== "" && (!entry || (child !== "" && !entry.children.has(child)));
+    if (card.hidden) continue;
+    const ids = selected ? entry.ids : set.ids;
     groups.push(ids);
     const count = countFor(choice, ids.length);
     const done = ids.filter((id) => record(byId.get(id))).length;
@@ -613,7 +647,7 @@ function updateSets() {
   const pool = groups.flat();
   const ids = [...new Set(pool)];
   const count = countFor(choice, ids.length);
-  const title = selected + "をミックス";
+  const title = (child ? selected + " › " + child : selected) + "をミックス";
   $("mix-title").textContent = title;
   let detail = "なるべく均等に出題";
   if (count === null) detail = "1〜" + ids.length + "問で指定してください";
@@ -638,13 +672,31 @@ function updateSets() {
       start({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
+function categoryLabels(names) {
+  return call("categoryLabels", { labels: [...new Set(names)] });
+}
 function initSets() {
   const cards = [...$("sets").querySelectorAll(".set")];
   if (!cards.length) return;
+  const paths = [...$("sets").querySelectorAll("[data-parent]")];
   const configured = cards.map((card) => card.dataset.category).filter(Boolean);
-  const labels = call("categoryLabels", {
-    labels: [...new Set([...configured, ...categories])],
-  });
+  const labels = categoryLabels([
+    ...paths.map((p) => p.dataset.parent),
+    ...configured,
+    ...categories,
+  ]);
+  // The spelling of a child is local to its parent.
+  const childNames = new Map();
+  for (const { dataset } of paths) {
+    if (!dataset.child) continue;
+    const parent = labels[dataset.parent];
+    if (!childNames.has(parent)) childNames.set(parent, []);
+    childNames.get(parent).push(dataset.child);
+  }
+  const children = new Map();
+  for (const [parent, names] of childNames)
+    children.set(parent, categoryLabels(names));
+  const colors = new Map();
   for (const card of cards) {
     const { category, article, tag } = card.dataset;
     const ids = call("match", { filter: { category, article, tag } });
@@ -653,17 +705,33 @@ function initSets() {
       card.remove();
       continue;
     }
-    const label = card.querySelector(".pill");
-    const index = categories.indexOf(label.textContent);
-    label.classList.add("c" + (Math.max(0, index) % 4));
-    // Tag/article collections can span categories. Keep only matching
-    // questions in each filtered card and in the combined pool.
     const byCategory = new Map();
-    for (const id of ids) {
-      const names = category ? [category] : byId.get(id).categories;
-      for (const name of new Set(names.map((key) => labels[key]))) {
-        if (!byCategory.has(name)) byCategory.set(name, []);
-        byCategory.get(name).push(id);
+    const badges = card.querySelectorAll("[data-parent]");
+    if (badges.length) {
+      // Explicit paths classify the entire set. Each parent gets one entry
+      // even if several of its children point at this card.
+      for (const badge of badges) {
+        const parent = labels[badge.dataset.parent];
+        const child = children.get(parent)?.[badge.dataset.child];
+        if (!byCategory.has(parent))
+          byCategory.set(parent, { ids, children: new Set() });
+        if (child) byCategory.get(parent).children.add(child);
+        if (!colors.has(parent)) colors.set(parent, colors.size % 4);
+        badge.classList.add("c" + colors.get(parent));
+        badge.textContent = child ? parent + " › " + child : parent;
+      }
+    } else {
+      // Legacy tag/article sets only include questions from the chosen category.
+      const label = card.querySelector(".pill");
+      const index = categories.indexOf(label.textContent);
+      label.classList.add("c" + (Math.max(0, index) % 4));
+      for (const id of ids) {
+        const names = category ? [category] : byId.get(id).categories;
+        for (const name of new Set(names.map((key) => labels[key]))) {
+          if (!byCategory.has(name))
+            byCategory.set(name, { ids: [], children: new Set() });
+          byCategory.get(name).ids.push(id);
+        }
       }
     }
     sets.push({

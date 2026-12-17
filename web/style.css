@@ -825,12 +825,27 @@ code {
   }
 }
 
-#category-picks {
+.category-field {
   margin: 0 0 14px;
 }
-#category-picks legend {
+.category-field legend {
   font-weight: 700;
   margin-bottom: 8px;
+}
+#child-picks .category-field {
+  padding-left: 14px;
+  border-left: 3px solid #b8d7d1;
+}
+#child-picks :checked + span {
+  background: var(--teal);
+  border-color: var(--teal);
+}
+.set-paths {
+  display: flex;
+  flex: 1 1 200px;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .category-options {
   display: flex;
@@ -952,6 +967,8 @@ code {
 }
 .set-count {
   font-size: 14px;
+  align-self: flex-start;
+  white-space: nowrap;
 }
 .set strong {
   flex: 1;
