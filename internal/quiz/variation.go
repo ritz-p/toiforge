@@ -99,6 +99,7 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 }
 
 type Session struct {
+	Groups   [][]string
 	Now      int64
 	Mode     string
 	Shuffle  bool
@@ -116,7 +117,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		return nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
 	}
 	// Rank the filtered pool before taking N. Each problem can appear at most once.
-	ps, err := Pick(pool, 0, s.Shuffle || n > 0, false, r)
+	ps, err := Pick(pool, 0, s.Shuffle || n > 0 || len(s.Groups) > 0, false, r)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +126,13 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		slices.SortStableFunc(ps, func(a, b Problem) int {
 			return plans[b.ID].priority - plans[a.ID].priority
 		})
+	}
+	if len(s.Groups) > 0 {
+		ps, err = balanced(ps, s.Groups, n, r)
+		if err != nil {
+			return nil, err
+		}
+	} else if n > 0 {
 		ps = ps[:n]
 		if !s.Shuffle {
 			slices.SortFunc(ps, func(a, b Problem) int { return a.Number - b.Number })

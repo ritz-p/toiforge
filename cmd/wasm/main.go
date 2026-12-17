@@ -15,6 +15,7 @@ var schedule = quiz.DefaultSchedule()
 var active = map[string]quiz.Item{}
 
 type request struct {
+	Groups   [][]string
 	Action   string
 	Source   string
 	Bank     []quiz.Problem
@@ -67,7 +68,7 @@ func handle(req request) (any, error) {
 				return nil, err
 			}
 
-			session := quiz.Session{Now: req.Now, Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
+			session := quiz.Session{Groups: req.Groups, Now: req.Now, Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
 			items, e := session.Deal(bank, pool, req.N, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 			if e != nil {
 				return nil, e

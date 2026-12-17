@@ -49,6 +49,75 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
         document.getElementById("start").textContent === "10 問の演習を始める",
     );
     await large.close();
+    // The article collection overlaps the integer collection and also
+    // contains a calculation. Filter within the card as well as between cards.
+    const mixed = await browser.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    mixed.setDefaultTimeout(6000);
+    mixed.on("dialog", (d) => d.accept());
+    await mixed.route("**/questions.json", async (route) => {
+      const questions = await (await route.fetch()).json();
+      questions[0].articles = [{ slug: "numbers" }];
+      await route.fulfill({ json: questions });
+    });
+    await mixed.goto(url);
+    const category = mixed.locator("#category-picks input");
+    await mixed.locator("#library").waitFor();
+    assert.deepEqual(
+      await mixed.locator(".category-options span").allTextContents(),
+      ["すべて", "計算", "整数"],
+    );
+    await category.first().focus();
+    await mixed.keyboard.press("ArrowRight");
+    await mixed.locator("#mix").waitFor();
+    assert.deepEqual(
+      await mixed.locator(".set:visible .set-count").allTextContents(),
+      ["2 問", "1 問"],
+    );
+    await mixed.check("#library .counts [value=custom]");
+    await mixed.fill("#set-n", "3");
+    assert(await mixed.isDisabled("#mix-start"));
+    await mixed.fill("#set-n", "2");
+    await mixed.click("#mix-start");
+    const ids = await mixed.evaluate(() => round.map((q) => q.id));
+    assert.deepEqual([...ids].sort(), ["demo-add", "demo-multiply"]);
+    await mixed.reload();
+    await mixed.locator("#quiz").waitFor();
+    assert.deepEqual(await mixed.evaluate(() => round.map((q) => q.id)), ids);
+    await mixed.goBack();
+    await mixed.locator("#mix").waitFor();
+    assert(await category.nth(1).isChecked());
+    assert.equal(await mixed.inputValue("#set-n"), "2");
+    await mixed.check("#library .counts [value=all]");
+    await mixed.locator(".set:visible").last().click();
+    assert.deepEqual(await mixed.evaluate(() => round.map((q) => q.id)), [
+      "demo-add",
+    ]);
+    await mixed.click("#home");
+    await mixed
+      .locator(".category-options label")
+      .filter({ hasText: "整数" })
+      .click();
+    await mixed.click("#mix-start");
+    assert.deepEqual(
+      await mixed.evaluate(() => round.map((q) => q.number).sort()),
+      [3, 4],
+    );
+    await mixed.click("#home");
+    await mixed
+      .locator(".category-options label")
+      .filter({ hasText: "すべて" })
+      .click();
+    assert.equal(await mixed.locator(".set:visible").count(), 3);
+    assert.equal(await mixed.isVisible("#mix"), false);
+    assert(
+      await mixed.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await mixed.close();
+
     for (const width of [390, 1280]) {
       const p = await browser.newPage({ viewport: { width, height: 844 } });
       p.setDefaultTimeout(6000);

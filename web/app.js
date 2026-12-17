@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 const defaults = JSON.parse(document.body.dataset.learning);
 const key = "toideck:history:v1";
 const sets = [];
+let canMix = false;
 let setTitle = "";
 let bank,
   byId,
@@ -504,6 +505,29 @@ function countFor({ n, custom }, available) {
     return null;
   return n >= available ? 0 : n;
 }
+function initCategories() {
+  const labels = new Set();
+  for (const { categories } of sets) {
+    for (const category of categories.keys()) {
+      if (labels.has(category)) canMix = true;
+      labels.add(category);
+    }
+  }
+  if (sets.length < 2 || !labels.size) return;
+  const field = $("category-picks");
+  for (const name of ["", ...labels]) {
+    const label = el("label");
+    const input = el("input");
+    input.type = "radio";
+    input.name = "library-category";
+    input.value = name;
+    input.defaultChecked = !name;
+    label.append(input, el("span", name || "すべて"));
+    field.querySelector(".category-options").append(label);
+  }
+  field.oninput = updateSets;
+  field.hidden = false;
+}
 function updateSets() {
   const choice = readCount($("library"));
   const { n, custom } = choice;
@@ -511,18 +535,66 @@ function updateSets() {
   if (custom)
     note =
       Number.isSafeInteger(n) && n > 0
-        ? "指定数以上の問題を収録した問題集を選べます。"
+        ? "指定数に足りない問題集は単独では選べません。"
         : "1以上の整数を入力してください。";
-  else if (n === 0) note = "全問を番号順に出題します。";
+  else if (n === 0) note = "個別の問題集は全問を番号順に出題します。";
   $("set-note").textContent = note;
-  for (const { card, ids } of sets) {
+  const picks = $("category-picks");
+  if (!picks.hidden && !picks.querySelector(":checked"))
+    picks.querySelector("input").checked = true;
+  const selected = picks.querySelector(":checked")?.value || "";
+  const groups = [];
+  for (const set of sets) {
+    const { card } = set;
+    const ids = selected ? set.categories.get(selected) : set.ids;
+    card.hidden = !ids;
+    if (!ids) continue;
+    groups.push(ids);
     const count = countFor(choice, ids.length);
+    const done = ids.filter((id) => record(byId.get(id))).length;
+    card.querySelector(".set-count").textContent = ids.length + " 問";
+    card.querySelector(".set-progress").textContent =
+      "回答済み " + done + " / " + ids.length + " 問";
     card.disabled = count === null;
     card.querySelector(".set-action b").textContent =
       count === null
         ? "最大" + ids.length + "問"
         : (count || ids.length) + "問を解く";
+    card.onclick = () => {
+      if (count !== null)
+        start({ filter: { ids }, n: count, shuffle: false }, set.title);
+    };
   }
+  $("mix-hint").hidden = !!selected || !canMix;
+  $("mix").hidden = !selected || groups.length < 2;
+  if ($("mix").hidden) return;
+  const pool = groups.flat();
+  const ids = [...new Set(pool)];
+  const count = countFor(choice, ids.length);
+  const title = selected + "をミックス";
+  $("mix-title").textContent = title;
+  let detail = "なるべく均等に出題";
+  if (count === null) detail = "1〜" + ids.length + "問で指定してください";
+  else if (count === 0) detail = "全問を混ぜて出題";
+  else if (ids.length === pool.length) {
+    const low = Math.floor(count / groups.length);
+    const high = Math.ceil(count / groups.length);
+    if (!low) detail = count + "冊から1問ずつ";
+    else if (groups.every((g) => g.length >= high))
+      detail = "各冊から" + (low === high ? low : low + "〜" + high) + "問";
+  }
+  $("mix-note").textContent =
+    groups.length + "冊・全" + ids.length + "問　" + detail;
+  const action = $("mix-start");
+  action.disabled = count === null;
+  action.textContent =
+    count === null
+      ? "最大" + ids.length + "問"
+      : (count || ids.length) + "問を混ぜて解く";
+  action.onclick = () => {
+    if (count !== null)
+      start({ filter: { ids }, groups, n: count, shuffle: true }, title);
+  };
 }
 function initSets() {
   for (const card of $("sets").querySelectorAll(".set")) {
@@ -536,25 +608,29 @@ function initSets() {
     const label = card.querySelector(".pill");
     const index = categories.indexOf(label.textContent);
     label.classList.add("c" + (Math.max(0, index) % 4));
-    card.querySelector(".set-count").textContent = ids.length + " 問";
-    const title = card.querySelector("strong").textContent;
-    card.onclick = () => {
-      const n = countFor(readCount($("library")), ids.length);
-      if (n !== null) start({ filter: { ids }, n, shuffle: false }, title);
-    };
-    sets.push({ card, ids });
+    // Tag/article collections can span categories. Keep only matching
+    // questions in each filtered card and in the combined pool.
+    const byCategory = new Map();
+    for (const id of ids) {
+      for (const name of category ? [category] : byId.get(id).categories) {
+        if (!byCategory.has(name)) byCategory.set(name, []);
+        byCategory.get(name).push(id);
+      }
+    }
+    sets.push({
+      card,
+      ids,
+      title: card.querySelector("strong").textContent,
+      categories: byCategory,
+    });
   }
+  initCategories();
 }
 function home() {
   if (!leave()) return;
   if (!sets.length) return showFilters();
   display("library", "問題集を選ぶ", "出題数と問題集を選んでください。");
   updateSets();
-  for (const { card, ids } of sets) {
-    const done = ids.filter((id) => record(byId.get(id))).length;
-    card.querySelector(".set-progress").textContent =
-      "回答済み " + done + " / " + ids.length + " 問";
-  }
   $("set-note").after($("learning"));
 }
 function showFilters() {
