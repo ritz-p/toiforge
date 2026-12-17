@@ -32,8 +32,119 @@ function markdown(html, cls) {
   container.innerHTML = html; // Rendered by Goldmark at build time.
   return container;
 }
-// Enhance only fenced examples in feedback. Keep the readable source on
-// older sites and whenever a block isn't a two-party exchange.
+// Keep the original code block when the input isn't supported.
+function cidrFigure(d) {
+  const figure = el("figure", undefined, "cidr");
+  const caption = el("figcaption");
+  caption.append(
+    el("strong", d.address + "/" + d.bits),
+    el("span", "全 " + d.count.toLocaleString("ja-JP") + " 個"),
+  );
+  const legend = el("div", undefined, "cidr-key");
+  legend.append(
+    el("span", "固定 " + d.bits + " ビット", "fixed"),
+    el("span", "可変 " + (32 - d.bits) + " ビット", "variable"),
+  );
+  const controls = el("div", undefined, "cidr-controls");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "ビット表示の切り替え");
+  const octets = el("div", undefined, "octets");
+  octets.setAttribute("role", "img");
+  const status = el("span", undefined, "cidr-live");
+  status.setAttribute("role", "status");
+  const options = [
+    ["指定値", d.address],
+    ["マスク", d.mask],
+    ["先頭", d.first],
+    ["末尾", d.last],
+  ];
+  function select(label, value) {
+    for (const b of controls.children)
+      b.setAttribute("aria-pressed", String(b.textContent === label));
+    octets.replaceChildren();
+    const decimals = value.split(".");
+    const bits = decimals
+      .map((n) => Number(n).toString(2).padStart(8, "0"))
+      .join("");
+    for (let i = 0; i < 4; i++) {
+      const group = el("div", undefined, "octet");
+      const row = el("div");
+      for (let j = i * 8; j < i * 8 + 8; j++) {
+        const bit = el("span", bits[j], j < d.bits ? "fixed" : "variable");
+        if (j === d.bits && j > 0) bit.classList.add("boundary");
+        row.append(bit);
+      }
+      group.append(el("b", decimals[i]), row);
+      octets.append(group);
+    }
+    const description =
+      label +
+      " " +
+      value +
+      "、固定部分 " +
+      (bits.slice(0, d.bits) || "なし") +
+      "、可変部分 " +
+      (bits.slice(d.bits) || "なし");
+    octets.setAttribute("aria-label", description);
+    status.textContent = description;
+  }
+  for (const [label, value] of options) {
+    const b = button(label, () => select(label, value));
+    b.type = "button";
+    controls.append(b);
+  }
+  select(...options[0]);
+  const mask = el("div", undefined, "cidr-mask");
+  mask.append(el("span", "マスク"), el("b", d.mask));
+  const range = el("div", undefined, "cidr-range");
+  const track = el("div", undefined, "cidr-track");
+  track.setAttribute("aria-hidden", "true");
+  const marker = el("span");
+  marker.style.left =
+    (d.count === 1 ? 50 : (100 * d.offset) / (d.count - 1)) + "%";
+  track.append(marker);
+  const ends = el("div", undefined, "cidr-ends");
+  for (const [label, value] of options.slice(2)) {
+    const end = el("div");
+    end.append(el("span", label), el("b", value));
+    ends.append(end);
+  }
+  range.append(el("div", "範囲内の指定値　" + d.address), track, ends);
+  figure.append(caption, legend, controls, octets, status, mask, range);
+  if (d.parts) {
+    const bits = d.parts[0].bits;
+    figure.append(
+      el(
+        "strong",
+        "/" + d.bits + " を " + d.parts.length + " 個の /" + bits + " に分割",
+      ),
+    );
+    const list = el("div", undefined, "cidr-parts");
+    for (const part of d.parts) {
+      const row = el("div");
+      const code = el("b", part.label);
+      code.setAttribute("aria-label", "追加するビット " + part.label);
+      row.append(code, el("span", part.first + " 〜 " + part.last));
+      list.append(row);
+    }
+    figure.append(list);
+  }
+  if (d.routes) {
+    figure.append(el("strong", "宛先に一致する経路を比較"));
+    for (const r of d.routes) {
+      const best = r.prefix === d.first + "/" + d.bits;
+      const row = el("div", undefined, "cidr-route" + (best ? " chosen" : ""));
+      row.append(
+        el("b", r.prefix),
+        el("span", best ? "最長一致" : r.matches ? "一致" : "不一致"),
+      );
+      figure.append(row);
+    }
+  }
+  return figure;
+}
+
+// Enhance only fenced examples in feedback.
 function explanation(html, cls) {
   const content = markdown(html, cls);
   for (const code of content.querySelectorAll("pre > code.language-sequence")) {
@@ -71,6 +182,10 @@ function explanation(html, cls) {
     }
     figure.append(heading, steps);
     code.parentElement.replaceWith(figure);
+  }
+  for (const code of content.querySelectorAll("pre > code.language-cidr")) {
+    const diagram = call("cidr", { source: code.textContent });
+    if (diagram) code.parentElement.replaceWith(cidrFigure(diagram));
   }
   return content;
 }
