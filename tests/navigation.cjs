@@ -63,17 +63,27 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goForward();
       await wait(".option[aria-pressed=true]");
       await grade();
+      // This question disables shuffling. Its correct choice B must stay second.
+      const checkSecondAnswer = async () => {
+        assert.deepEqual(
+          await p.locator(".feedback > div > b").allTextContents(),
+          ["A　不正解", "B　正解 ・ 選択済み"],
+        );
+      };
+      await checkSecondAnswer();
       await grade();
       assert.equal(await p.innerText("#quiz h2"), "2 問中 1 問正解");
       await p.goBack();
       await wait(".feedback");
       assert.equal(await p.innerText(".feedback h2"), "正解！");
+      await checkSecondAnswer();
       await p.goBack();
       await p.reload();
       await wait(".feedback");
       assert.equal(await p.innerText(".feedback h2"), "不正解");
       await grade(); // Taking a new forward path must not re-open question 2.
       assert.equal(await p.innerText(".feedback h2"), "正解！");
+      await checkSecondAnswer();
       await grade();
       assert.equal(await attempts(), 2);
       await p.getByText(/解き直す/).click();
