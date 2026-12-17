@@ -16,6 +16,7 @@ var active = map[string]quiz.Item{}
 
 type request struct {
 	Action   string
+	Source   string
 	Bank     []quiz.Problem
 	Saved    []quiz.SavedItem
 	Filter   quiz.Filter
@@ -42,6 +43,8 @@ func activate(items []quiz.Item, settings quiz.Settings) []quiz.Item {
 
 func handle(req request) (any, error) {
 	switch req.Action {
+	case "cidr":
+		return quiz.ParseCIDRDiagram(req.Source), nil
 	case "load":
 		bank = req.Bank
 		return len(bank), nil
