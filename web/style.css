@@ -619,6 +619,14 @@ pre {
   font-size: 15px;
   font-weight: 400;
 }
+#quiz pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.option pre {
+  margin: 0;
+  text-align: start;
+}
 code {
   font-family: Consolas, monospace;
 }
@@ -792,6 +800,24 @@ code {
     flex-direction: row;
     align-items: center;
     gap: 14px;
+  }
+  #quiz pre {
+    padding: 10px;
+    font-size: clamp(13px, 3.6vw, 15px);
+  }
+  /* Give code the full row below the letter and the selection mark. */
+  .choices .option:has(pre) {
+    display: grid;
+    grid-template-columns: 1fr 18px;
+    gap: 8px;
+    padding: 10px;
+  }
+  .option:has(pre) > span {
+    justify-self: start;
+  }
+  .option:has(pre) > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 .breakdown {
