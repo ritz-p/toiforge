@@ -394,19 +394,27 @@ footer {
 }
 button.option:not(:disabled):hover,
 .option[aria-pressed="true"]:enabled {
-  color: #194f98;
+  color: inherit;
   border-color: #2763af;
 }
 .option[aria-pressed="true"]:enabled {
   background: #eff6ff;
   box-shadow: inset 0 0 0 1px #2763af;
 }
-.option[aria-pressed="true"]:enabled > span {
-  background: #194f98;
-  color: white;
+/* Keep the answer text in place when the selection changes. */
+.option::after {
+  content: "";
+  flex: 0 0 18px;
+  margin-inline-start: auto;
+  text-align: center;
 }
-.option[aria-pressed="true"]:enabled > span::before {
-  content: "✓ ";
+.option[aria-pressed="true"]:enabled::after {
+  content: "✓";
+  content: "✓" / "";
+  color: #194f98;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
 }
 .option.good {
   border-color: var(--teal);
@@ -740,6 +748,16 @@ code {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+}
+@media (width > 680px) {
+  .choices.horizontal .option {
+    position: relative;
+  }
+  .choices.horizontal .option::after {
+    position: absolute;
+    inset-inline-end: 14px;
+    top: 20px;
+  }
 }
 #quiz[data-decoration="indigo"] {
   background: #f6f6ff;
