@@ -17,8 +17,8 @@ case "${1:-help}" in
       cp "$(go env GOROOT)/LICENSE" .cache/web/GO-LICENSE.txt
       go run ./cmd/toiforge "$@"
     ' -- "$@" ;;
-  validate|pick) run go run ./cmd/toiforge "$@" ;;
-  *) echo "Usage: ./toiforge {validate|pick|build|serve|stop|test}
+  validate|audit|pick) run go run ./cmd/toiforge "$@" ;;
+  *) echo "Usage: ./toiforge {validate|audit|pick|build|serve|stop|test}
   ./toiforge pick -range 1:4 -n 3
   ./toiforge build -category 整数 -n all
   ./toiforge build -h"
