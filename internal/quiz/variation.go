@@ -27,6 +27,11 @@ type Item struct {
 }
 
 func (p Problem) WithVariant(v Variant) (Problem, error) {
+	// Alternate prompts may change the example or its assumptions.
+	if v.Question != "" {
+		p.FullCode = ""
+		p.Environment = ""
+	}
 	switch v.Kind {
 	case "paraphrase":
 		if v.Question == "" || v.Choices != nil || v.Answers != nil {

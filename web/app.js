@@ -1067,6 +1067,52 @@ function compareAnswers(q, selected) {
   return comparison;
 }
 
+// Use text nodes for both authored examples and highlighted tokens.
+function codeTools(prompt, q) {
+  const details = (label, node) => {
+    const d = el("details", undefined, "context");
+    d.append(el("summary", label), node);
+    prompt.append(d);
+  };
+  if (q.environment)
+    details("実行環境・前提条件", el("p", q.environment));
+  if (q.full_code) {
+    const pre = el("pre");
+    pre.append(el("code", q.full_code, prompt.querySelector("pre code")?.className));
+    details("コード全体を表示", pre);
+  }
+  for (const code of prompt.querySelectorAll("pre > code")) {
+    const raw = code.textContent;
+    const copy = button("コピー", async () => {
+      try {
+        await navigator.clipboard.writeText(raw);
+        copy.textContent = "コピーしました";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        copy.textContent = "選択したコードを手動でコピーしてください";
+      }
+    }, "link");
+    copy.setAttribute("aria-live", "polite");
+    const bar = el("div", undefined, "code-tools");
+    const language = code.className.match(/\blanguage-([\w+-]+)/)?.[1] || "";
+    bar.append(el("span", language), copy);
+    code.parentElement.before(bar);
+    if (!/^(go|rust|sql|bash|sh|hcl|terraform)$/i.test(language)) continue;
+    const tokens = /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
+    let i = 0;
+    code.replaceChildren();
+    for (const match of raw.matchAll(tokens)) {
+      const token = match[0];
+      code.append(raw.slice(i, match.index),
+        el("span", token, /^["']/.test(token) ? "literal" : "keyword"));
+      i = match.index + token.length;
+    }
+    code.append(raw.slice(i));
+  }
+}
 function question() {
   playing = true;
   const panel = $("quiz"),
@@ -1135,6 +1181,7 @@ function question() {
     return b;
   });
   const prompt = panel.querySelector(".prompt");
+  codeTools(prompt, q);
   prompt.tabIndex = -1;
   if (q.retrieval && !previous && !session.revealed) {
     const reveal = button(
