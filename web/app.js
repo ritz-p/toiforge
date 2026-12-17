@@ -923,6 +923,40 @@ function start(params, title = "") {
   display("quiz");
   question();
 }
+function answerSummary(q) {
+  const summary = explanation(q.explanation, "answer-summary");
+  const lead = summary.firstElementChild;
+  // Use the author's first paragraph, preserving inline code, links and emphasis.
+  if (lead?.matches("p")) {
+    const point = el("section", undefined, "takeaway");
+    lead.before(point);
+    point.append(el("h3", "覚えるポイント"), lead);
+  } else summary.prepend(el("h3", "解説"));
+  return summary;
+}
+
+function compareAnswers(q, selected) {
+  const comparison = el("section", undefined, "comparison");
+  const mine = el("div", undefined, "mine");
+  const expected = el("div", undefined, "expected");
+  mine.append(el("h3", "あなたの回答"));
+  expected.append(el("h3", "正解"));
+  q.choices.forEach((c, i) => {
+    const picked = selected.has(c.id);
+    const good = q.answers.includes(c.id);
+    const letter = String.fromCharCode(65 + i);
+    function add(column, state, cls) {
+      const row = el("div");
+      row.append(el("b", letter + " ・ " + state, cls), markdown(c.text));
+      column.append(row);
+    }
+    if (picked) add(mine, good ? "正解" : "誤り", good ? "right" : "wrong");
+    if (good) add(expected, picked ? "選択済み" : "未選択", "right");
+  });
+  comparison.append(mine, expected);
+  return comparison;
+}
+
 function question() {
   playing = true;
   const panel = $("quiz"),
@@ -1023,11 +1057,14 @@ function question() {
   function feedback(correct) {
     grade.remove();
     const box = el("div", undefined, "feedback");
-    box.setAttribute("role", "status");
-    box.append(
-      el("h2", correct ? "正解！" : "不正解", correct ? "right" : "wrong"),
-      explanation(q.explanation, "answer-summary"),
+    const result = el(
+      "h2",
+      correct ? "正解！" : "不正解",
+      correct ? "right" : "wrong",
     );
+    box.append(result);
+    if (!correct) box.append(compareAnswers(q, selected));
+    box.append(answerSummary(q), el("h3", "選択肢ごとの解説"));
     choices.forEach((b, i) => {
       const c = q.choices[i],
         good = q.answers.includes(c.id);
@@ -1042,8 +1079,12 @@ function question() {
         undefined,
         good ? "correct-detail" : "other-detail",
       );
-      detail.append(el("b", label, good ? "right" : "muted"));
-      if (good) detail.append(markdown(c.text, "answer-text"));
+      const mistaken = !good && selected.has(c.id);
+      if (mistaken) detail.classList.add("mistaken");
+      detail.append(
+        el("b", label, good ? "right" : mistaken ? "wrong" : "muted"),
+      );
+      detail.append(markdown(c.text, good ? "answer-text" : "choice-text"));
       detail.append(explanation(c.explanation));
       box.append(detail);
     });
@@ -1054,6 +1095,8 @@ function question() {
       a.rel = "noopener noreferrer";
       box.append(a);
     }
+    if (q.articles?.length || q.references?.length)
+      box.append(el("h3", "補足・参考資料", "supplement"));
     for (const a of q.articles || [])
       link(
         "記事で復習する",
@@ -1076,8 +1119,8 @@ function question() {
         "primary",
       ),
     );
-    box.tabIndex = -1;
-    box.focus({ preventScroll: true });
+    result.tabIndex = -1;
+    result.focus({ preventScroll: true });
     box.scrollIntoView({ block: "start" });
   }
 }
