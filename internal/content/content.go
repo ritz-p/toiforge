@@ -56,6 +56,7 @@ func validate(p quiz.Problem) error {
 	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
+	check(!p.Bidirectional || p.Type == "matching", "bidirectional")
 	check(validStages(p), "stages / choice.stage / choice.next")
 	contextual := p.Type == "next_step" || p.Type == "repair"
 	check(contextual && strings.TrimSpace(p.Situation) != "" || !contextual && p.Situation == "", "situation")

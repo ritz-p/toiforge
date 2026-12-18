@@ -13,6 +13,7 @@ type Record struct {
 }
 
 type Attempt struct {
+	Flipped    bool     `json:"flipped,omitempty"`
 	PairMarks  []bool   `json:"pair_marks,omitempty"`
 	Exercise   string   `json:"exercise,omitempty"`
 	VariantID  string   `json:"variant_id"`
