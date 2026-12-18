@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const examples = [
   {type:"spot_error", answers:["b"], diagram:{kind:"sequence", actors:["A","B"],
     rows:["A -> B: □","B -> A: □","A -> B: □"]}},
+  {type:"matching", items:["甲","乙","丙"], answers:["c","a","b"]},
 ];
 
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
@@ -51,6 +52,20 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await begin(0);
       await p.locator(".target").last().press("Space");
       await result(false);
+      await begin(1);
+      const fields = p.locator(".pair-fields select");
+      await fields.nth(1).selectOption("a");
+      await p.reload();
+      assert.equal(await fields.nth(1).inputValue(),"a");
+      assert.ok(await fields.first().locator('[value="a"]').isDisabled());
+      await fields.first().selectOption("c");
+      assert.ok(await grade.isDisabled());
+      await fields.last().selectOption("b");
+      await result(true);
+      await begin(1);
+      for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
+      await result(false);
+      assert.equal(await p.locator("dd.wrong").count(),2);
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }

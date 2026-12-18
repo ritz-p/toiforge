@@ -533,6 +533,10 @@ choices:
 answers: [b]
 ```
 
+## マッチング
+
+`type: matching` は `items: [猫, 犬]` の順に、それぞれに対応する候補の ID を `answers: [b, a]` と指定します。候補 a が dog、b が cat なら猫に cat、犬に dog が正解です。項目名と候補は重複のない短い文字列にし、全候補を1回ずつ使います。候補の表示順は採点に影響しません。
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p

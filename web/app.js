@@ -682,10 +682,10 @@ function resume(state) {
     const ids = i < data.grades.length ? grade.selected : data.selected;
     if (
       !Array.isArray(ids) ||
-      new Set(ids).size !== ids.length ||
+      (q.items ? !validPairs(q, ids, grade) : new Set(ids).size !== ids.length) ||
       (singleChoice(q) && ids.length > 1) ||
       (inOrder(q) && (ids.length > q.answers.length || (grade && ids.length !== q.answers.length))) ||
-      !ids.every((id) => q.choices.some((c) => c.id === id)) ||
+      !ids.every((id) => (q.items && id === "") || choiceFor(q, id)) ||
       (grade && (!ids.length || typeof grade.correct !== "boolean"))
     )
       throw Error();
@@ -1736,6 +1736,64 @@ function codeTools(prompt, q) {
     code.append(raw.slice(i));
   }
 }
+function validPairs(q, ids, grade) {
+  if (!grade && !ids.length) return true;
+  const filled = ids.filter(Boolean);
+  return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
+    new Set(filled).size === filled.length;
+}
+
+function pairFields(q, ids, grade, box) {
+  box.replaceChildren();
+  box.className = "pair-fields";
+  const fields = q.items.map((item, i) => {
+    const row = el("label");
+    const select = el("select");
+    select.append(new Option("選んでください", ""));
+    q.choices.forEach(c => select.append(new Option(markdown(c.text).textContent.trim(), c.id)));
+    select.value = ids[i] || "";
+    select.onchange = () => {
+      refresh();
+      session.selected = fields.map(f => f.value);
+      saveSessions();
+    };
+    row.append(el("span",item), select);
+    box.append(row);
+    return select;
+  });
+  function refresh() {
+    const taken = new Set(fields.map(f => f.value));
+    for (const field of fields) {
+      for (const o of field.options)
+        o.disabled = !!o.value && o.value !== field.value && taken.has(o.value);
+    }
+    grade.disabled = taken.has("");
+  }
+  refresh();
+  return fields;
+}
+
+function pairs(q, ids) {
+  const list = el("dl", undefined, "pair-fields");
+  q.items.forEach((name, i) => {
+    const row = el("div");
+    row.append(el("dt",name));
+    if (ids) {
+      const correct = ids[i] === q.answers[i];
+      const value = el("dd",correct ? "正解" : "誤答",correct ? "right" : "wrong");
+      value.append(markdown(choiceFor(q,ids[i]).text));
+      row.append(value);
+    }
+    if (!ids || ids[i] !== q.answers[i]) {
+      const answer = el("dd","正しい対応","right");
+      answer.append(markdown(choiceFor(q,q.answers[i]).text));
+      row.append(answer);
+    }
+    list.append(row);
+  });
+  return list;
+}
+
 function question() {
   playing = true;
   const panel = $("quiz"),
@@ -1753,6 +1811,7 @@ function question() {
   );
   const instruction = el(
     "p",
+    q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
     q.type === "spot_error" ? "最初に誤っている箇所を1つ選択" :
     q.pick ? q.choices.length + " 個から必要な " + q.pick +
       " 個だけを順に選択。再タップで解除、上下キーやドラッグで移動できます。" :
@@ -1823,6 +1882,8 @@ function question() {
     optionsBox.classList.add("ordered");
     plan.render();
   }
+  const ids = previous ? previous.selected : session.selected;
+  const fields = q.items ? pairFields(q, ids, grade, optionsBox) : null;
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
     plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
@@ -1835,10 +1896,16 @@ function question() {
         session.revealed = true;
         saveSessions();
         reveal.replaceWith(...controls);
-        choices[0].focus({ preventScroll: true });
+        (fields || choices)[0].focus({ preventScroll: true });
       },
       "primary",
     );
+    if (fields) {
+      const labels = el("ul");
+      q.items.forEach(name => labels.append(el("li",name)));
+      panel.append(labels);
+      reveal.addEventListener("click", () => labels.remove(), {once:true});
+    }
     if (q.type === "fill") {
       // The diagram is part of the prompt. Only gate the candidates.
       const empty = fillFigure(q, []);
@@ -1855,8 +1922,9 @@ function question() {
     if (grade.disabled || !grade.isConnected || pos !== session.grades.length)
       return;
     grade.disabled = true;
-    const correct = update(q, [...selected]);
-    session.grades.push({ correct, selected: [...selected] });
+    const response = fields ? fields.map(f => f.value) : [...selected];
+    const correct = update(q, response);
+    session.grades.push({ correct, selected: response });
     session.selected = [];
     session.revealed = false;
     session.elapsed = 0;
@@ -1875,6 +1943,9 @@ function question() {
     if (plan) {
       plan.panel.remove();
       box.append(compareOrder(q, selected));
+    } else if (fields) {
+      optionsBox.remove();
+      box.append(pairs(q, session.grades[pos].selected));
     } else if (!correct) box.append(compareAnswers(q, selected));
     box.append(answerSummary(q), el("h3", "選択肢ごとの解説"));
     choices.forEach((b, i) => {
@@ -1885,7 +1956,8 @@ function question() {
         b.draggable = false;
         b.classList.toggle("bad", [...selected].indexOf(c.id) !== q.answers.indexOf(c.id));
       } else if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
-      const label = ordered ? String.fromCharCode(65 + i) +
+      const label = fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") :
+        ordered ? String.fromCharCode(65 + i) +
         (good ? " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" : " ・ 対象外") :
         String.fromCharCode(65 + i) +
         (good ? "　正解" : "　不正解") +
@@ -1986,6 +2058,7 @@ function question() {
       }
       if (stage === "prompt") {
         if (q.type === "fill") recall.append(fillFigure(q, []));
+        if (fields) q.items.forEach(name => recall.append(el("p", name)));
         if (onDiagram(q)) recall.append(targets(q));
         else if (q.type === "spot_error") recall.append(stepsFor(q, q.choices.map(c => c.id)));
         recall.append(
@@ -2003,7 +2076,8 @@ function question() {
         heading.textContent += " · " + (index + 1) + " 番目の候補";
       }
       recall.append(heading);
-      if (ordered) recall.append(answerFigure(q, q.answers));
+      if (fields) recall.append(pairs(q));
+      else if (ordered) recall.append(answerFigure(q, q.answers));
       else for (const c of q.choices) {
         if (q.answers.includes(c.id))
           recall.append(markdown(c.text, "recalled-answer"));

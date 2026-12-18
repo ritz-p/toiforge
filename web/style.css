@@ -974,6 +974,19 @@ code {
   border-radius: 8px;
 }
 .targets .arrow { cursor: pointer; }
+.pair-fields { display:grid; gap:12px; margin:16px 0; }
+.pair-fields > * {
+  display:grid;
+  gap:8px;
+  min-width:0;
+  background:#f3f7f6;
+  border-radius:10px;
+  padding:12px;
+  overflow-wrap:anywhere;
+}
+.pair-fields select { width:100%; min-width:0; min-height:44px; }
+.pair-fields dd, .pair-fields p { margin:0; }
+.pair-fields dt { font-weight:bold; }
 .target[aria-pressed="true"] { box-shadow: inset 0 0 0 2px; }
 .target[aria-pressed="true"]::after { content: " ✓"; }
 .target.good::before { content: "正解 · "; }
