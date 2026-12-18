@@ -3,6 +3,8 @@ const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
 const examples = [
   {type: "ordering", answers: ["c","a","b"]},
+  {type: "ordering", answers: ["a","b","c"], diagram:{kind:"sequence",actors:["端末","受付"]},
+    choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",from:id==="b"?"受付":"端末",explanation:id}))},
 ];
 
 (async () => {
@@ -53,6 +55,7 @@ const examples = [
       await p.reload();
       await p.waitForSelector(".feedback");
       assert.equal(await p.evaluate(()=>events.length),1);
+      assert.match(await p.evaluate(()=>analysisPanel(call("stats",{events})).textContent),/並べ替え/);
       for (const [i,spec] of examples.entries()) {
         await start(i);
         for (const id of spec.answers) await pick(id);
@@ -61,6 +64,12 @@ const examples = [
         assert.equal(await p.locator(".feedback h2").innerText(),"正解！");
         assert.ok(await p.evaluate(()=>document.body.scrollWidth <= innerWidth));
       }
+      await start(1);
+      await pick("b");
+      assert.equal(await p.locator(".answer-plan .incoming b").innerText(),"b");
+      assert.equal(await p.locator(".answer-plan figcaption span").first().innerText(),"端末");
+      await pick("a"); await pick("c"); await grade.click();
+      assert.equal(await p.locator(".feedback .sequence li").first().innerText().then(t=>t.endsWith("a")),true);
       assert.deepEqual(errors,[]);
       console.log(engine.name(),examples.length,"forms OK");
     } finally { await browser.close(); }
