@@ -536,6 +536,174 @@ button.option:not(:disabled):hover,
   background: var(--light);
   color: #006151;
 }
+.visual {
+  margin: 18px 0;
+  padding: clamp(10px, 2vw, 16px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.visual figcaption {
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+.visual :is(ol, ul) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.visual .visual-focus {
+  background: #dbf5eb;
+  color: #005c4c;
+  box-shadow: inset 0 -3px var(--teal);
+  font-weight: 700;
+}
+.visual-focus::before {
+  content: "◆ ";
+  font-size: 0.72em;
+}
+.visual-array ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.visual-array li {
+  flex: 1 1 3.4em;
+  min-width: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.visual-array strong {
+  display: block;
+  border-radius: 6px;
+  background: #edf3f7;
+  padding: 7px 3px;
+  margin: 4px 0;
+  font-size: 16px;
+}
+.visual-array li > span {
+  color: #435664;
+  font-size: 13px;
+}
+
+.visual-state li + li {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.visual-state dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+.visual-state dl div {
+  flex: 1 1 4.5em;
+  min-width: 0;
+  background: #edf3f7;
+  border-radius: 6px;
+  text-align: center;
+}
+.visual-state dt {
+  font-size: 13px;
+  padding: 5px 4px 0;
+  color: #435664;
+}
+.visual-state dd {
+  margin: 0;
+  padding: 5px;
+  border-radius: 0 0 6px 6px;
+}
+
+.visual-table table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.visual-table th {
+  background: #edf3f7;
+  text-align: inherit;
+}
+.visual-table :is(th, td) {
+  padding: 7px 4px;
+  border: 1px solid var(--line);
+}
+
+.visual-graph li + li { margin-top: 16px; }
+.visual-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+  text-align: center;
+  align-items: center;
+}
+.visual-link > span {
+  font-size: 22px;
+  color: var(--teal);
+}
+.visual-link > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.visual-link > div > span {
+  padding: 7px 3px;
+  border-radius: 6px;
+  font-weight: 600;
+  background: #edf3f7;
+}
+.visual-link > div:first-child:has(span + span) {
+  border-right: 2px solid #82a8a0;
+  padding-right: 4px;
+}
+.visual-link > div:last-child:has(span + span) {
+  border-left: 2px solid #82a8a0;
+  padding-left: 4px;
+}
+
+.visual-tree li > b {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #edf3f7;
+}
+.visual-tree ul ul {
+  margin-left: clamp(4px, 1vw, 10px);
+  padding-left: 12px;
+}
+.visual-tree li li {
+  position: relative;
+  padding-top: 9px;
+}
+.visual-tree li li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -12px;
+  height: 23px;
+  width: 10px;
+  border-left: 1px solid #78948f;
+  border-bottom: 1px solid #78948f;
+}
+.visual-tree li li:not(:last-child)::before {
+  height: 100%;
+  border-bottom: none;
+}
+.visual-tree li li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 23px;
+  width: 10px;
+  border-top: 1px solid #78948f;
+}
+
 .flow,
 .parts {
   margin: 18px 0;
@@ -1283,6 +1451,7 @@ code {
 .sequence .incoming .arrow {
   transform: rotate(180deg);
 }
+.visual .direction,
 .edge .direction,
 .sequence .direction {
   position: absolute;

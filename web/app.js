@@ -183,9 +183,155 @@ function studyFigure(code) {
   return figure;
 }
 
+// Diagram source remains readable when a renderer cannot handle it.
+function visualField(tag, value) {
+  const focus = value.startsWith("! ");
+  const field = el(tag, focus ? value.slice(2) : value);
+  if (focus) {
+    field.className = "visual-focus";
+    field.prepend(el("span", "注目：", "direction"));
+  }
+  return field;
+}
+
+function visualArray(rows) {
+  const list = el("ol");
+  list.setAttribute("role", "list");
+  for (const fields of rows) {
+    if (fields.length !== 3) return;
+    const [index, value, note] = fields;
+    const item = el("li");
+    item.append(el("span", index), visualField("strong", value), el("span", note));
+    list.append(item);
+  }
+  return list;
+}
+
+function visualState([headers, ...steps]) {
+  if (headers.length < 2 || !steps.length) return;
+  const list = el("ol");
+  list.setAttribute("role", "list");
+  for (const [action, ...values] of steps) {
+    if (values.length !== headers.length - 1) return;
+    const item = el("li");
+    const fields = el("dl");
+    values.forEach((value, i) => {
+      const cell = el("div");
+      cell.append(el("dt", headers[i + 1]), visualField("dd", value));
+      fields.append(cell);
+    });
+    item.append(el("b", headers[0] + " " + (list.children.length + 1) + " · " + action), fields);
+    list.append(item);
+  }
+  return list;
+}
+
+function visualTable([headers, ...rows]) {
+  if (headers.length < 2 || headers.length > 4 || !rows.length) return;
+  const table = el("table");
+  const head = table.createTHead().insertRow();
+  for (const name of headers) {
+    const th = el("th", name);
+    th.scope = "col";
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const fields of rows) {
+    if (fields.length !== headers.length) return;
+    const tr = body.insertRow();
+    for (const field of fields) tr.append(visualField("td", field));
+  }
+  return table;
+}
+
+function visualGraph(rows) {
+  const list = el("ul");
+  list.setAttribute("role", "list");
+  for (const row of rows) {
+    if (row.length !== 2) return;
+    const [edge, note] = row;
+    const ends = edge.split(" -> ");
+    if (ends.length !== 2) return;
+    const groups = ends.map(side => side.split(" + ").map(v => v.trim()));
+    if (groups.every(group => group.length > 1) ||
+        groups.some(group => group.some(v => !v || v === "!"))) return;
+    const item = el("li");
+    const link = el("div", undefined, "visual-link");
+    for (const [i, group] of groups.entries()) {
+      if (i) {
+        const arrow = el("span", "→");
+        link.append(arrow);
+      }
+      const column = el("div");
+      for (const name of group) column.append(visualField("span", name));
+      link.append(column);
+    }
+    const label = name => name.replace(/^! /, "注目：");
+    const description = el("span", groups[0].map(label).join("、") + " から " +
+      groups[1].map(label).join("、") + " へ。", "direction");
+    link.setAttribute("aria-hidden", "true");
+    item.append(link, description, el("div", note, "figure-note"));
+    list.append(item);
+  }
+  return list;
+}
+
+function visualTree(rows) {
+  const root = el("ul");
+  const path = [];
+  for (const fields of rows) {
+    if (fields.length > 2) return;
+    const match = /^(-{1,6}) (.+)$/.exec(fields[0]);
+    if (!match || !match[2].trim() || match[2].trim() === "!") return;
+    const depth = match[1].length;
+    if (depth > path.length + 1 || (depth === 1 && root.children.length)) return;
+    let list = root;
+    if (depth > 1) {
+      const parent = path[depth - 2];
+      list = parent.querySelector(":scope > ul");
+      if (!list) {
+        list = el("ul");
+        parent.append(list);
+      }
+    }
+    list.setAttribute("role", "list");
+    const item = el("li");
+    item.append(visualField("b", match[2].trim()));
+    if (fields.length === 2) item.append(el("div", fields[1], "figure-note"));
+    list.append(item);
+    path.length = depth - 1;
+    path.push(item);
+  }
+  return root;
+}
+
+const visualRenderers = {
+  tree: visualTree,
+  graph: visualGraph,
+  table: visualTable,
+  state: visualState,
+  array: visualArray,
+};
+
+function renderVisuals(content) {
+  for (const code of content.querySelectorAll("pre > code")) {
+    const kind = Object.keys(visualRenderers).find(k => code.classList.contains("language-" + k));
+    if (!kind) continue;
+    const [title, ...lines] = code.textContent.trim().split(/\r?\n/);
+    const rows = lines.map(line => line.split(" | ").map(field => field.trim()));
+    if (!title || !rows.length || rows.some(row => row.some(v => !v || v === "!"))) continue;
+    const body = visualRenderers[kind](rows);
+    if (!body) continue;
+    const fig = el("figure", undefined, "visual visual-" + kind);
+    fig.append(el("figcaption", title), body);
+    code.parentElement.replaceWith(fig);
+  }
+}
+
 // Enhance only fenced examples in feedback.
 function explanation(html, cls) {
   const content = markdown(html, cls);
+  renderVisuals(content);
   for (const code of content.querySelectorAll(
     "pre > code:is(.language-flow, .language-parts)",
   )) {
