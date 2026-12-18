@@ -156,10 +156,10 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch item.Type {
-		case "spot_error", "matching", "grouping":
+		case "spot_error", "hotspot", "matching", "grouping":
 			item.Layout = "vertical"
 		}
-		item.Retrieval = plan.settings.Retrieval && item.Type != "spot_error"
+		item.Retrieval = plan.settings.Retrieval && item.Type != "spot_error" && item.Type != "hotspot"
 		out = append(out, item)
 	}
 	return out, nil

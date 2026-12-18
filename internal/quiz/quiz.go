@@ -92,7 +92,7 @@ func Match(bank []Problem, f Filter) ([]Problem, error) {
 }
 
 func (q Problem) canShuffle() bool {
-	return q.Type != "spot_error" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
+	return q.Type != "spot_error" && q.Type != "hotspot" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
 }
 
 // Pick takes a random sample without replacement. Zero means all, in number order.

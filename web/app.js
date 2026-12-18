@@ -1454,11 +1454,11 @@ function answerSummary(q) {
 }
 
 function onDiagram(q) {
-  return q.type === "spot_error" && q.diagram;
+  return (q.type === "spot_error" || q.type === "hotspot") && q.diagram;
 }
 
 function singleChoice(q) {
-  return q.type === "single" || q.type === "spot_error" || q.type === "next_step" || q.type === "repair";
+  return ["single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
 function targets(q, buttons) {
@@ -1815,6 +1815,7 @@ function question() {
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
     q.type === "repair" ? "修正後の内容を1つ選択" :
     q.type === "next_step" ? "次に取る行動を1つ選択" :
+    q.type === "hotspot" ? "図の中から該当する箇所を1つ選択" :
     q.type === "spot_error" ? "最初に誤っている箇所を1つ選択" :
     q.pick ? q.choices.length + " 個から必要な " + q.pick +
       " 個だけを順に選択。再タップで解除、上下キーやドラッグで移動できます。" :
@@ -1912,7 +1913,7 @@ function question() {
     previewRepair();
   }
   prompt.tabIndex = -1;
-  if (q.retrieval && !previous && !session.revealed && q.type !== "spot_error") {
+  if (q.retrieval && !previous && !session.revealed && q.type !== "spot_error" && !onDiagram(q)) {
     const reveal = button(
       "選択肢を表示する",
       () => {
@@ -2095,7 +2096,7 @@ function question() {
         return;
       }
       const heading = el("h2", "正解", "right");
-      if (q.type === "spot_error") {
+      if (q.type === "spot_error" || q.type === "hotspot") {
         const index = q.choices.findIndex(c => c.id === q.answers[0]);
         heading.textContent += " · " + (index + 1) + " 番目の候補";
       }
