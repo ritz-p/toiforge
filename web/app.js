@@ -1187,7 +1187,7 @@ function analysisPanel(stats) {
       "出題形式",
       stats.formats,
       ["通常", "言い換え", "誤答の入れ替え", "類題優先", "応用", "逆方向",
-        ...Object.keys(stats.formats).filter(k => /^(並べ替え|穴埋め)（/.test(k)).sort()],
+        ...Object.keys(stats.formats).filter(k => /^(並べ替え(?:・候補選別)?|穴埋め)（/.test(k)).sort()],
     ],
     ["表示の比較", stats.design, ["標準表示", "配置・装飾の変化あり"]],
     ["想起練習", stats.retrieval, ["すぐに表示", "想起あり"]],
@@ -1599,6 +1599,15 @@ function compareOrder(q, selected) {
   const first = q.answers.findIndex((id, i) => id !== ids[i]);
   if (first >= 0) {
     box.append(el("h3", "最初の違いは " + (first + 1) + " 番目", "wrong"));
+    if (q.pick) {
+      const chosen = ids[first];
+      const needed = q.answers.indexOf(chosen);
+      box.append(el("p", needed < 0 ? "この手順は不要です。" :
+        "この手順は " + (needed + 1) + " 番目です。"));
+      box.append(choiceBody(q, choiceFor(q, chosen)));
+      if (needed < 0) box.append(explanation(choiceFor(q, chosen).explanation));
+      box.append(el("h4", "ここに必要な手順"), choiceBody(q, choiceFor(q, q.answers[first])));
+    }
     box.append(explanation(choiceFor(q, q.answers[first]).explanation));
   }
   const columns = el("div", undefined, "comparison");
@@ -1610,7 +1619,9 @@ function compareOrder(q, selected) {
     const list = stepsFor(q, order);
     order.forEach((id, i) => {
       if (ids[i] !== q.answers[i]) {
-        const mark = cls === "mine" ? "相違" : "正解";
+        const mark = cls === "mine"
+          ? q.answers.includes(id) ? "位置違い" : "対象外"
+          : selected.has(id) ? "正しい位置" : "未選択";
         list.children[i].prepend(el("b", mark, cls === "mine" ? "wrong" : "right"));
       }
     });
@@ -1709,6 +1720,8 @@ function question() {
   );
   const instruction = el(
     "p",
+    q.pick ? q.choices.length + " 個から必要な " + q.pick +
+      " 個だけを順に選択。再タップで解除、上下キーやドラッグで移動できます。" :
     q.type === "fill" ? "空欄の番号順に1回ずつ選択。再タップで解除、上下キーで移動できます。" :
     inOrder(q) ? "順に選択。再タップで解除、選択済みの項目は上下キーやドラッグで移動できます。" :
     q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",

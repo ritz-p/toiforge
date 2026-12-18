@@ -15,6 +15,7 @@ const examples = [
     choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",from:id==="b"?"受付":"端末",explanation:id}))},
   {type:"fill", answers:["c","a"],diagram:messages},
   {type:"fill", answers:["b"],diagram:{...messages,rows:messages.rows.slice(0,2)}},
+  {type:"ordering",pick:2,answers:["c","b"]},
   ...Object.entries(templates).map(([kind,rows]) =>
     ({type:"fill", answers:["b"],diagram:{kind,rows,title:"練習"}})),
 ];
@@ -94,6 +95,20 @@ const examples = [
       await start(3);
       await pick("a"); await pick("b");
       assert.equal(await order(),"b");
+      for (const [pair,why] of [["ab","不要"],["bc","位置違い"]]) {
+        await start(4);
+        assert.match(await p.locator("#quiz").innerText(),/3 個から必要な 2 個/);
+        await pick(pair[0]);
+        assert.ok(await grade.isDisabled());
+        await pick(pair[1]);
+        await pick(pair==="ab"?"c":"a");
+        assert.equal(await order(),pair);
+        await grade.click();
+        const comparison = await p.locator(".order-comparison").innerText();
+        assert.ok(comparison.includes(why));
+        assert.equal(comparison.includes("未選択"),pair==="ab");
+        assert.equal(await p.evaluate(()=>events.at(-1).exercise),"並べ替え・候補選別");
+      }
       await p.evaluate(() => {
         document.getElementById("retrieval").checked = true;
         start({filter:{ids:["steps-2"]}});

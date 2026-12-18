@@ -67,6 +67,9 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 	a.Correct = p.Correct(selected)
 	if p.Type == "ordering" {
 		a.Exercise = "並べ替え"
+		if p.Pick > 0 {
+			a.Exercise = "並べ替え・候補選別"
+		}
 	} else if p.Type == "fill" {
 		a.Exercise = "穴埋め"
 	}
