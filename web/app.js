@@ -683,6 +683,7 @@ function resume(state) {
     if (
       !Array.isArray(ids) ||
       (q.items ? !validPairs(q, ids, grade) : new Set(ids).size !== ids.length) ||
+      (q.stages && !validPath(q, ids, grade)) ||
       (singleChoice(q) && ids.length > 1) ||
       (inOrder(q) && (ids.length > q.answers.length || (grade && ids.length !== q.answers.length))) ||
       !ids.every((id) => (q.items && id === "") || choiceFor(q, id)) ||
@@ -1736,6 +1737,55 @@ function codeTools(prompt, q) {
     code.append(raw.slice(i));
   }
 }
+function validPath(q, ids, grade) {
+  let stage = 1;
+  for (const id of ids) {
+    const c = choiceFor(q,id);
+    if (!stage || !c || c.stage !== stage) return false;
+    stage = c.next;
+  }
+  return !grade || !stage;
+}
+
+function pathSummary(q, ids) {
+  const list = el("ol", undefined, "answer-steps");
+  for (const id of ids) {
+    const c = choiceFor(q,id);
+    const item = el("li");
+    item.append(el("small",q.stages[c.stage - 1]), choiceBody(q,c));
+    list.append(item);
+  }
+  return list;
+}
+
+function stageView(q, selected, choices, grade, box, save) {
+  box.className = "stage-view";
+  return function render(focus) {
+    const ids = [...selected];
+    const stage = ids.length ? choiceFor(q, ids.at(-1)).next : 1;
+    box.replaceChildren();
+    if (ids.length) {
+      box.append(pathSummary(q, ids), button("1つ戻す", () => {
+        selected.delete(ids.at(-1));
+        save();
+      }, "link"));
+    }
+    const title = el("h3", stage ? q.stages[stage-1] : "選んだ手順を確認してください", "situation");
+    title.tabIndex = -1;
+    box.append(title);
+    const options = el("div",undefined,"choices vertical");
+    for (const [i,c] of q.choices.entries()) {
+      if (c.stage !== stage) continue;
+      const b = choices[i];
+      b.firstElementChild.textContent = String.fromCharCode(65 + options.childElementCount);
+      options.append(b);
+    }
+    box.append(options);
+    grade.disabled = !!stage;
+    if (focus) title.focus();
+  };
+}
+
 function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
@@ -1813,6 +1863,7 @@ function question() {
     "p",
     q.type === "grouping" ? "各項目のグループを選択。同じグループを何度でも使えます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
+    q.stages ? "選んだ行動で次の状況が変わります。最後にまとめて採点します。" :
     q.type === "repair" ? "修正後の内容を1つ選択" :
     q.type === "next_step" ? "次に取る行動を1つ選択" :
     q.type === "hotspot" ? "図の中から該当する箇所を1つ選択" :
@@ -1850,6 +1901,7 @@ function question() {
       node.setAttribute("aria-pressed", String(selected.has(q.choices[j].id))));
     grade.disabled = !selected.size;
     plan?.render();
+    renderStage?.(true);
     if (q.type === "repair") previewRepair();
     session.selected = [...selected];
     saveSessions();
@@ -1859,6 +1911,7 @@ function question() {
     const b = button(
       "",
       () => {
+        if (q.stages && !validPath(q, [...selected, c.id])) return;
         if (selected.has(c.id)) selected.delete(c.id);
         else {
           if (singleChoice(q) || (ordered && q.answers.length === 1)) selected.clear();
@@ -1889,6 +1942,8 @@ function question() {
   }
   const ids = previous ? previous.selected : session.selected;
   const fields = q.items ? pairFields(q, ids, grade, optionsBox) : null;
+  const renderStage = q.stages ? stageView(q, selected, choices, grade, optionsBox, saveSelection) : null;
+  renderStage?.(false);
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
     plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
@@ -1920,10 +1975,15 @@ function question() {
         session.revealed = true;
         saveSessions();
         reveal.replaceWith(...controls);
-        (fields || choices)[0].focus({ preventScroll: true });
+        (fields?.[0] || optionsBox.querySelector("button")).focus({ preventScroll: true });
       },
       "primary",
     );
+    if (q.stages) {
+      const first = el("p",q.stages[0],"situation");
+      panel.append(first);
+      reveal.addEventListener("click", () => first.remove(), {once:true});
+    }
     if (fields) {
       const labels = el("ul");
       q.items.forEach(name => labels.append(el("li",name)));
@@ -1968,6 +2028,10 @@ function question() {
     if (plan) {
       plan.panel.remove();
       box.append(compareOrder(q, selected));
+    } else if (q.stages) {
+      optionsBox.remove();
+      if (!correct) box.append(el("h3","あなたの手順"),pathSummary(q,selected));
+      box.append(el("h3","正しい手順"),pathSummary(q,q.answers));
     } else if (fields) {
       optionsBox.remove();
       box.append(pairs(q, session.grades[pos].selected));
@@ -1981,7 +2045,8 @@ function question() {
         b.draggable = false;
         b.classList.toggle("bad", [...selected].indexOf(c.id) !== q.answers.indexOf(c.id));
       } else if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
-      const label = fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") :
+      const label = q.stages ? q.stages[c.stage - 1] + (good ? " ・ 正解の手順" : " ・ 別の選択") :
+        fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") :
         ordered ? String.fromCharCode(65 + i) +
         (good ? " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" : " ・ 対象外") :
         String.fromCharCode(65 + i) +
@@ -2084,6 +2149,7 @@ function question() {
       if (stage === "prompt") {
         if (q.type === "fill") recall.append(fillFigure(q, []));
         if (fields) q.items.forEach(name => recall.append(el("p", name)));
+        if (q.stages) recall.append(el("p",q.stages[0]));
         if (onDiagram(q)) recall.append(targets(q));
         else if (q.type === "spot_error") recall.append(stepsFor(q, q.choices.map(c => c.id)));
         recall.append(
@@ -2101,7 +2167,8 @@ function question() {
         heading.textContent += " · " + (index + 1) + " 番目の候補";
       }
       recall.append(heading);
-      if (fields) recall.append(pairs(q));
+      if (q.stages) recall.append(pathSummary(q,q.answers));
+      else if (fields) recall.append(pairs(q));
       else if (ordered) recall.append(answerFigure(q, q.answers));
       else for (const c of q.choices) {
         if (q.answers.includes(c.id))
