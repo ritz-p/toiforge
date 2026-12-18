@@ -11,10 +11,12 @@ const assert = require("node:assert/strict");
       const source = bank[0];
       const subjects = ["Go", "Rust"];
       bank = subjects.flatMap(category => Array.from({length: 9}, (_, i) => ({
-        ...source, id: category + i, categories: [category], concept_id: "",
+        ...source, id: category + i, concept_id: "",
+        categories: [category === "Go" ? ["Go", "go", "GO"][i % 3] : category],
         difficulty: ["beginner", "intermediate", "advanced"][Math.floor(i / 3)],
       })));
       byId = new Map(bank.map(q => [q.id, q]));
+      subjectLabels = categoryLabels(bank.flatMap(q => q.categories));
       const mark = (q, correct) => {
         historyData[q.id] = {version: q.version, last: events.length, streak: +correct, due: Date.now() + 100000};
         events.push({id: q.id, version: q.version, at: events.length, correct});
