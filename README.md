@@ -195,6 +195,19 @@ answers: [start, move, end]
 タップまたはボタンのキーボード操作で追加・解除し、選択済みの候補間では上下キーやドラッグでも順序を変更できる。
 学習履歴では形式別に集計し、同じ concept_id の問題と苦手判定・類題・難易度調整を共有する。
 
+### 選択しながら通信の図を組み立てる
+
+```yaml
+type: ordering
+diagram: {kind: sequence, actors: [端末, 受付]}
+choices:
+  - {id: reply, from: 受付, text: 空席あり, explanation: 照会に応答する。}
+  - {id: ask, from: 端末, text: 空席照会, explanation: まず端末が問い合わせる。}
+answers: [ask, reply]
+```
+
+actors は左、右の順に異なる2者を指定する。from にはその一方を書く。選択順に矢印が増え、採点後に正しい図を表示する。
+
 ### 解説で通信の順序を示す
 
 全体または選択肢の `explanation` で、2者間のやり取りを `sequence` コードブロックに書ける。

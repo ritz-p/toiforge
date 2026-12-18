@@ -8,7 +8,12 @@ import (
 	"strings"
 )
 
+type Diagram struct {
+	Kind   string   `json:"kind"`
+	Actors []string `json:"actors,omitempty"`
+}
 type Choice struct {
+	From        string `json:"from,omitempty"`
 	ID          string `json:"id"`
 	Text        string `json:"text"`
 	Explanation string `json:"explanation"`
@@ -21,6 +26,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Diagram        *Diagram    `json:"diagram,omitempty"`
 	Environment    string      `json:"environment,omitempty"`
 	FullCode       string      `yaml:"full_code" json:"full_code,omitempty"`
 	ShuffleChoices *bool       `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`

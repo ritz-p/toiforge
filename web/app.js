@@ -328,6 +328,29 @@ function renderVisuals(content) {
   }
 }
 
+function sequenceFigure(left, right, rows) {
+  const figure = el("figure", undefined, "sequence");
+  const heading = el("figcaption");
+  heading.append(el("span", left), el("span", right));
+  const steps = el("ol");
+  steps.setAttribute("role", "list");
+  for (const [, from, to, message] of rows) {
+    const [label, ...notes] = message.split(" | ");
+    const step = el("li", undefined, from === left ? "outgoing" : "incoming");
+    const arrow = el("span", undefined, "arrow");
+    arrow.setAttribute("aria-hidden", "true");
+    step.append(
+      el("span", from + "から" + to + "へ、", "direction"),
+      el("b", label),
+    );
+    if (notes.length) step.append(el("span", notes.join(" | "), "step-note"));
+    step.append(arrow);
+    steps.append(step);
+  }
+  figure.append(heading, steps);
+  return figure;
+}
+
 // Enhance only fenced examples in feedback.
 function explanation(html, cls) {
   const content = markdown(html, cls);
@@ -353,26 +376,7 @@ function explanation(html, cls) {
       )
     )
       continue;
-    const figure = el("figure", undefined, "sequence");
-    const heading = el("figcaption");
-    heading.append(el("span", left), el("span", right));
-    const steps = el("ol");
-    steps.setAttribute("role", "list");
-    for (const [, from, to, message] of rows) {
-      const [label, ...notes] = message.split(" | ");
-      const step = el("li", undefined, from === left ? "outgoing" : "incoming");
-      const arrow = el("span", undefined, "arrow");
-      arrow.setAttribute("aria-hidden", "true");
-      step.append(
-        el("span", from + "から" + to + "へ、", "direction"),
-        el("b", label),
-      );
-      if (notes.length) step.append(el("span", notes.join(" | "), "step-note"));
-      step.append(arrow);
-      steps.append(step);
-    }
-    figure.append(heading, steps);
-    code.parentElement.replaceWith(figure);
+    code.parentElement.replaceWith(sequenceFigure(left, right, rows));
   }
   for (const code of content.querySelectorAll("pre > code.language-cidr")) {
     const diagram = call("cidr", { source: code.textContent });
@@ -1457,11 +1461,32 @@ function choiceFor(q, id) {
   return q.choices.find(c => c.id === id);
 }
 
+function choiceBody(q, c) {
+  const body = markdown(c.text);
+  if (c.from) {
+    const to = q.diagram.actors.find(actor => actor !== c.from);
+    body.prepend(el("small", c.from + " → " + to, "message-route"));
+  }
+  return body;
+}
+
+function answerFigure(q, ids) {
+  if (q.diagram?.kind === "sequence") {
+    const [left, right] = q.diagram.actors;
+    const rows = ids.map(id => {
+      const c = choiceFor(q, id);
+      return [null, c.from, c.from === left ? right : left, markdown(c.text).textContent.trim()];
+    });
+    return sequenceFigure(left, right, rows);
+  }
+  return stepsFor(q, ids);
+}
+
 function stepsFor(q, ids) {
   const list = el("ol", undefined, "answer-steps");
   for (const id of ids) {
     const step = el("li");
-    step.append(markdown(choiceFor(q, id).text));
+    step.append(choiceBody(q, choiceFor(q, id)));
     list.append(step);
   }
   return list;
@@ -1525,7 +1550,7 @@ function answerPlan(q, selected, choices, grade, saveSelection) {
       node.draggable = rank > 0;
       node.querySelector(".rank").textContent = rank ? rank + "番" : "";
     });
-    preview.replaceChildren(stepsFor(q, ids));
+    preview.replaceChildren(answerFigure(q, ids));
   }
   return { panel, render };
 }
@@ -1554,7 +1579,8 @@ function compareOrder(q, selected) {
     column.append(el("h3", title), list);
     columns.append(column);
   }
-  box.append(columns);
+  if (q.diagram) box.append(el("h3", "完成図"), answerFigure(q, q.answers));
+  if (first >= 0 || !q.diagram) box.append(columns);
   return box;
 }
 
@@ -1693,7 +1719,7 @@ function question() {
       "option",
     );
     b.setAttribute("aria-pressed", String(selected.has(c.id)));
-    b.append(el("span", String.fromCharCode(65 + i)), markdown(c.text));
+    b.append(el("span", String.fromCharCode(65 + i)), choiceBody(q, c));
     if (ordered) b.append(el("small", "", "rank"));
     optionsBox.append(b);
     return b;
@@ -1772,7 +1798,9 @@ function question() {
       detail.append(
         el("b", label, good ? "right" : mistaken ? "wrong" : "muted"),
       );
-      detail.append(markdown(c.text, good ? "answer-text" : "choice-text"));
+      const body = choiceBody(q, c);
+      body.classList.add(good ? "answer-text" : "choice-text");
+      detail.append(body);
       detail.append(explanation(c.explanation));
       box.append(detail);
     });
@@ -1866,7 +1894,7 @@ function question() {
       }
       const heading = el("h2", "正解", "right");
       recall.append(heading);
-      if (ordered) recall.append(stepsFor(q, q.answers));
+      if (ordered) recall.append(answerFigure(q, q.answers));
       else for (const c of q.choices) {
         if (q.answers.includes(c.id))
           recall.append(markdown(c.text, "recalled-answer"));
