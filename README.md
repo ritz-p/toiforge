@@ -553,6 +553,24 @@ answers: [b]
 
 `type: hotspot` では図が必須です。穴埋めと同じ6種類の図で、各 □ に choices の内容を記述順に固定表示します。例えば `diagram: {kind: tree, title: 二分探索木, rows: ["- 5", "-- □", "-- □"]}` に対して値が 2 と 8 の候補を用意し、8を探すときに根の次に訪問するノードを直接選ばせます。正解の ID を1つ指定します。
 
+## 段階式
+
+`type: staged` は、選択によって次の状況が変わる問題です。stages は1から数え、各候補の stage は表示する場面、next は移動先です。next の省略または0で終了します。移動先は後の場面に限り、すべての場面に到達でき、各場面に2候補以上が必要です。正解は最初から終端までの一意の経路を2手以上で指定します。各手を戻して変更でき、最後に1問として採点します。
+
+```yaml
+type: staged
+question: 先に受付を済ませてから入場してください。
+stages: [入口です, 入場券を受け取りました, 受付が必要と言われました]
+choices:
+  - {id: a, stage: 1, next: 2, text: 受付する, explanation: 入場券を受け取ります。}
+  - {id: b, stage: 1, next: 3, text: 直接入場する, explanation: 受付を飛ばしています。}
+  - {id: c, stage: 2, text: 入場する, explanation: 受付済みです。}
+  - {id: d, stage: 2, text: 帰る, explanation: 入場していません。}
+  - {id: e, stage: 3, text: 待つ, explanation: 受付が必要です。}
+  - {id: f, stage: 3, text: 帰る, explanation: 目的を達成できません。}
+answers: [a, c]
+```
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p

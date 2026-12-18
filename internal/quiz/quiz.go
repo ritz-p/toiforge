@@ -15,6 +15,8 @@ type Diagram struct {
 	Actors []string `json:"actors,omitempty"`
 }
 type Choice struct {
+	Stage       int    `json:"stage,omitempty"`
+	Next        int    `json:"next,omitempty"`
 	From        string `json:"from,omitempty"`
 	ID          string `json:"id"`
 	Text        string `json:"text"`
@@ -28,6 +30,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Stages         []string    `json:"stages,omitempty"`
 	Situation      string      `json:"situation,omitempty"`
 	Items          []string    `json:"items,omitempty"`
 	Pick           int         `json:"pick,omitempty"`
@@ -127,7 +130,7 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
-	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" || q.Type == "grouping" {
+	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" || q.Type == "grouping" || q.Type == "staged" {
 		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {

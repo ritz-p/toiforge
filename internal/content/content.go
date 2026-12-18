@@ -56,6 +56,7 @@ func validate(p quiz.Problem) error {
 	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
+	check(validStages(p), "stages / choice.stage / choice.next")
 	contextual := p.Type == "next_step" || p.Type == "repair"
 	check(contextual && strings.TrimSpace(p.Situation) != "" || !contextual && p.Situation == "", "situation")
 	check(p.Type == "matching" || p.Type == "grouping" || len(p.Items) == 0, "items")
@@ -73,7 +74,7 @@ func validate(p quiz.Problem) error {
 	check(((p.Type == "spot_error" || p.Type == "hotspot") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
 		(p.Type == "single" || contextual) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
 		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
-		p.Type == "ordering" && len(p.Answers) == count ||
+		p.Type == "staged" || p.Type == "ordering" && len(p.Answers) == count ||
 		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers) ||
 		p.Type == "grouping" && validList(p.Items) && len(p.Items) == len(p.Answers) && len(p.Items) >= 2 &&
 			!slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return !slices.Contains(p.Answers, c.ID) }), "type / answers")

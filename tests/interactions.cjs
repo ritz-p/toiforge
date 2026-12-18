@@ -9,6 +9,8 @@ const examples = [
   {type:"repair", situation:"<p>修正対象</p>", answers:["b"]},
   {type:"grouping", items:["1","2","3","4"], answers:["a","b","a","c"]},
   {type:"hotspot", answers:["c"], diagram:{kind:"tree",title:"分岐",rows:["- □","-- □","-- □"]}},
+  {type:"staged", stages:["出発","左側","右側"], answers:["b","f"],
+    choices:[..."abcdef"].map((id,i)=>({id,text:id,explanation:id,stage:1+Math.floor(i/2),next:[2,3][i]}))},
 ];
 
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
@@ -99,6 +101,23 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await p.locator(".visual-tree .target").last().press("Enter");
       await result(true);
       assert.equal(await p.locator(".visual-tree .target.good").count(),1);
+      await begin(6);
+      const step = id => p.locator(".stage-view .option").filter({hasText:new RegExp(id+"$")}).click();
+      await step("a");
+      assert.ok(await grade.isDisabled());
+      await p.reload();
+      assert.equal(await p.locator(".stage-view h3").innerText(),"左側");
+      await p.getByText("1つ戻す",{exact:true}).click();
+      await step("b");
+      await step("f");
+      await result(true);
+      await begin(6);
+      await step("a");
+      await step("c");
+      await result(false);
+      await p.reload();
+      await p.waitForSelector(".feedback");
+      assert.equal(await p.locator(".feedback ol").count(),2);
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }
