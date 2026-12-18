@@ -56,6 +56,7 @@ func validate(p quiz.Problem) error {
 	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
+	check(validSource(p), "source / choice.line")
 	check(!p.Bidirectional || p.Type == "matching", "bidirectional")
 	check(validStages(p), "stages / choice.stage / choice.next")
 	contextual := p.Type == "next_step" || p.Type == "repair"
@@ -77,7 +78,7 @@ func validate(p quiz.Problem) error {
 		check(p.Type == "ordering" && p.Pick >= 2 && p.Pick < len(p.Choices), "pick")
 		count = p.Pick
 	}
-	check(((p.Type == "spot_error" || p.Type == "hotspot") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
+	check(((p.Type == "spot_error" || p.Type == "hotspot" || p.Type == "line_select") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
 		(p.Type == "single" || contextual) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
 		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
 		p.Type == "staged" || p.Type == "ordering" && len(p.Answers) == count ||

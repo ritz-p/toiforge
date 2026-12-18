@@ -1546,12 +1546,29 @@ function answerSummary(q) {
   return summary;
 }
 
+function sourceView(q, buttons) {
+  const view = el("div", undefined, "source-view");
+  const lines = q.source.replace(/\n$/, "").split("\n");
+  const byLine = new Map(q.choices.map((c,i) => [c.line, i]));
+  lines.forEach((text,i) => {
+    const index = byLine.get(i+1);
+    const selectable = buttons && index !== undefined;
+    const row = selectable ? buttons[index] : el("div");
+    row.classList.add("source-row");
+    const number = el("span", String(i+1));
+    if (selectable) row.setAttribute("aria-label", (i+1) + "行目 " + text);
+    row.replaceChildren(number, el("code", text));
+    view.append(row);
+  });
+  return view;
+}
+
 function onDiagram(q) {
   return (q.type === "spot_error" || q.type === "hotspot") && q.diagram;
 }
 
 function singleChoice(q) {
-  return ["single","spot_error","next_step","repair","hotspot"].includes(q.type);
+  return ["line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
 function targets(q, buttons) {
@@ -1768,7 +1785,7 @@ function compareAnswers(q, selected) {
   q.choices.forEach((c, i) => {
     const picked = selected.has(c.id);
     const good = q.answers.includes(c.id);
-    const letter = String.fromCharCode(65 + i);
+    const letter = c.line ? c.line + "行目" : String.fromCharCode(65 + i);
     function add(column, state, cls) {
       const row = el("div");
       row.append(el("b", letter + " ・ " + state, cls), markdown(c.text));
@@ -1983,6 +2000,7 @@ function question() {
     q.flipped ? "説明に合う用語を選択。変更時は「選んでください」で解除できます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
     q.stages ? "選んだ行動で次の状況が変わります。最後にまとめて採点します。" :
+    q.type === "line_select" ? "枠のある行から1行を直接選択" :
     q.type === "repair" ? "修正後の内容を1つ選択" :
     q.type === "next_step" ? "次に取る行動を1つ選択" :
     q.type === "hotspot" ? "図の中から該当する箇所を1つ選択" :
@@ -2053,6 +2071,8 @@ function question() {
   if (onDiagram(q)) {
     optionsBox.className = "targets";
     optionsBox.replaceChildren(targets(q, choices));
+  } else if (q.type === "line_select") {
+    optionsBox.replaceChildren(sourceView(q, choices));
   } else if (q.type === "spot_error") optionsBox.className = "choices vertical";
   const plan = ordered ? answerPlan(q, selected, choices, grade, saveSelection) : null;
   if (plan) {
@@ -2171,7 +2191,7 @@ function question() {
         fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") :
         ordered ? String.fromCharCode(65 + i) +
         (good ? " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" : " ・ 対象外") :
-        String.fromCharCode(65 + i) +
+        (c.line ? c.line + "行目" : String.fromCharCode(65 + i)) +
         (good ? "　正解" : "　不正解") +
         (selected.has(c.id) ? " ・ 選択済み" : "");
       const detail = el(
@@ -2281,6 +2301,7 @@ function question() {
         if (q.type === "fill") recall.append(fillFigure(q, []));
         if (fields) q.items.forEach(name => recall.append(el("p", name)));
         if (q.stages) recall.append(el("p",q.stages[0]));
+        if (q.type === "line_select") recall.append(sourceView(q));
         if (onDiagram(q)) recall.append(targets(q));
         else if (q.type === "spot_error") recall.append(stepsFor(q, q.choices.map(c => c.id)));
         recall.append(
@@ -2297,6 +2318,7 @@ function question() {
         const index = q.choices.findIndex(c => c.id === q.answers[0]);
         heading.textContent += " · " + (index + 1) + " 番目の候補";
       }
+      if (q.type === "line_select") heading.textContent += " · " + choiceFor(q, q.answers[0]).line + "行目";
       recall.append(heading);
       if (q.stages) recall.append(pathSummary(q,q.answers));
       else if (fields) recall.append(pairs(q));

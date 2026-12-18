@@ -13,6 +13,8 @@ const examples = [
     choices:[..."abcdef"].map((id,i)=>({id,text:id,explanation:id,stage:1+Math.floor(i/2),next:[2,3][i]}))},
 ];
 
+examples.push({type:"line_select",source:"spec:\n  env: <b>\n\n  port: 10\n  count: 2\n",answers:["b"],
+  choices:[2,4,5].map((line,i)=>({line,id:"abc"[i],text:"項目"+i,explanation:"理由"}))});
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
 
 (async () => {
@@ -139,6 +141,14 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await p.reload();
       await p.waitForSelector(".feedback");
       assert.equal(await p.locator(".feedback ol").count(),2);
+      await begin(7);
+      assert.equal(await p.locator(".source-row").count(),5);
+      assert.equal(await p.locator(".source-view button code").first().textContent(),"  env: <b>");
+      await p.getByRole("button",{name:/4行目/}).press("Enter");
+      await p.reload();
+      await p.waitForSelector(".source-row[aria-pressed=true]");
+      await result(true);
+      assert.equal(await p.evaluate(()=>events.at(-1).exercise),"行の直接選択");
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }
