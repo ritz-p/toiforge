@@ -619,6 +619,22 @@ button.option:not(:disabled):hover,
   border-radius: 0 0 6px 6px;
 }
 
+.visual-table table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.visual-table th {
+  background: #edf3f7;
+  text-align: inherit;
+}
+.visual-table :is(th, td) {
+  padding: 7px 4px;
+  border: 1px solid var(--line);
+}
+
 .flow,
 .parts {
   margin: 18px 0;

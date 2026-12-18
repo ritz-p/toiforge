@@ -226,7 +226,26 @@ function visualState([headers, ...steps]) {
   return list;
 }
 
+function visualTable([headers, ...rows]) {
+  if (headers.length < 2 || headers.length > 4 || !rows.length) return;
+  const table = el("table");
+  const head = table.createTHead().insertRow();
+  for (const name of headers) {
+    const th = el("th", name);
+    th.scope = "col";
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const fields of rows) {
+    if (fields.length !== headers.length) return;
+    const tr = body.insertRow();
+    for (const field of fields) tr.append(visualField("td", field));
+  }
+  return table;
+}
+
 const visualRenderers = {
+  table: visualTable,
   state: visualState,
   array: visualArray,
 };
