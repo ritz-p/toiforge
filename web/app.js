@@ -1342,8 +1342,10 @@ function codeTools(prompt, q) {
     const language = code.className.match(/\blanguage-([\w+-]+)/)?.[1] || "";
     bar.append(el("span", language), copy);
     code.parentElement.before(bar);
-    if (!/^(go|rust|sql|bash|sh|hcl|terraform)$/i.test(language)) continue;
-    const tokens = /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
+    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) continue;
+    const tokens = language.toLowerCase() === "lean"
+      ? /#(?:eval|check|print)\b|\b(?:example|theorem|def|fun|match|with|let|if|then|else|by|intro|apply|exact|rw|rfl|true|false|Prop|Nat|Bool|Option|some|none|\d+)\b/g
+      : /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
     let i = 0;
     code.replaceChildren();
     for (const match of raw.matchAll(tokens)) {
