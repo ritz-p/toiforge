@@ -56,6 +56,7 @@ func validate(p quiz.Problem) error {
 	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
+	check(p.Type == "matching" || len(p.Items) == 0, "items")
 	ids := map[string]bool{}
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
@@ -69,6 +70,7 @@ func validate(p quiz.Problem) error {
 	}
 	check((p.Type == "spot_error" && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
 		p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
+		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
 		p.Type == "ordering" && len(p.Answers) == count ||
 		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers), "type / answers")
 	for _, id := range p.Answers {

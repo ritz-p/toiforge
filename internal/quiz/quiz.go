@@ -28,6 +28,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Items          []string    `json:"items,omitempty"`
 	Pick           int         `json:"pick,omitempty"`
 	Diagram        *Diagram    `json:"diagram,omitempty"`
 	Environment    string      `json:"environment,omitempty"`
@@ -125,7 +126,7 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
-	if q.Type == "ordering" || q.Type == "fill" {
+	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" {
 		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {

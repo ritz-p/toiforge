@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+func TestMatching(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "matching"
+	p.Items = []string{"one", "two"}
+	if err := validate(p); err != nil {
+		t.Fatal(err)
+	}
+	if !p.Correct(p.Answers) || p.Correct([]string{"b", "a"}) {
+		t.Fatal("position")
+	}
+	for _, items := range [][]string{nil, {"one"}, {"one", "ONE"}} {
+		p.Items = items
+		if validate(p) == nil {
+			t.Fatal(items)
+		}
+	}
+}
+
 func TestSpotError(t *testing.T) {
 	p := orderingProblem()
 	p.Type = "spot_error"
