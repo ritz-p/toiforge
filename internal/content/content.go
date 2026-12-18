@@ -79,7 +79,7 @@ func validate(p quiz.Problem) error {
 		count = p.Pick
 	}
 	check(((p.Type == "spot_error" || p.Type == "hotspot" || p.Type == "line_select") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
-		(p.Type == "single" || contextual) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
+		(p.Type == "single" || p.Type == "log_diagnosis" || contextual) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
 		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
 		p.Type == "staged" || p.Type == "ordering" && len(p.Answers) == count ||
 		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers) ||

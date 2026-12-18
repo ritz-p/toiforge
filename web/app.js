@@ -1010,6 +1010,7 @@ function browseBook(set, expanded) {
       if (!row.open || row.childElementCount > 1) return;
       const prompt = markdown(q.question, "prompt");
       codeTools(prompt, q);
+      if (q.source) prompt.append(sourceView(q));
       const solve = button("この問題を解く", () => {
         navigate("book", true, q.id);
         start({ filter: { ids: [q.id] }, shuffle: false }, set.title);
@@ -1568,7 +1569,7 @@ function onDiagram(q) {
 }
 
 function singleChoice(q) {
-  return ["line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
+  return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
 function targets(q, buttons) {
@@ -2000,6 +2001,7 @@ function question() {
     q.flipped ? "説明に合う用語を選択。変更時は「選んでください」で解除できます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
     q.stages ? "選んだ行動で次の状況が変わります。最後にまとめて採点します。" :
+    q.type === "log_diagnosis" ? "ログを根拠に原因を1つ選択" :
     q.type === "line_select" ? "枠のある行から1行を直接選択" :
     q.type === "repair" ? "修正後の内容を1つ選択" :
     q.type === "next_step" ? "次に取る行動を1つ選択" :
@@ -2100,6 +2102,14 @@ function question() {
     prompt.prepend(scene, el("h3", repair ? "修正の要件" : "目的"));
   }
   codeTools(prompt, q);
+  // Keep the log in the prompt during retrieval. Highlight only after grading.
+  const log = q.type === "log_diagnosis" ? sourceView(q) : null;
+  if (log) prompt.append(log);
+  function evidence(show) {
+    if (!log) return;
+    for (const line of q.evidence)
+      log.children[line-1].classList.toggle("evidence", show);
+  }
   if (q.type === "repair") {
     const draft = el("section", undefined, "situation revision");
     draft.setAttribute("aria-live","polite");
@@ -2164,6 +2174,12 @@ function question() {
       correct ? "right" : "wrong",
     );
     box.append(result);
+    if (log) {
+      evidence(true);
+      box.append(el("h3", "判断の根拠"), el("p", q.evidence.map(n => n + "行目").join("、")));
+      for (const n of q.evidence)
+        box.append(log.children[n-1].cloneNode(true));
+    }
     if (plan) {
       plan.panel.remove();
       box.append(compareOrder(q, selected));
@@ -2287,6 +2303,7 @@ function question() {
     }
     function render(stage) {
       const active = stage === "prompt" || stage === "answer";
+      evidence(stage !== "prompt");
       for (const node of [instruction, optionsBox, box, actions])
         node.hidden = active;
       recall.hidden = !active;

@@ -78,6 +78,8 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 		if p.Pick > 0 {
 			a.Exercise = "並べ替え・候補選別"
 		}
+	} else if p.Type == "log_diagnosis" {
+		a.Exercise = "ログ診断"
 	} else if p.Type == "line_select" {
 		a.Exercise = "行の直接選択"
 	} else if p.Type == "spot_error" {

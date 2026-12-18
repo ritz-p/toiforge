@@ -442,6 +442,23 @@ choices:
 answers: [a]
 ```
 
+## ログ診断（log_diagnosis）
+
+一つの原因を判断するためのログを `source` に書き、採点後に強調する根拠の行番号を `evidence` に昇順・重複なしで指定する。空行も数えるが根拠には指定できない。ログには個人情報・秘密情報を含めず、再現条件を示す。
+
+```yaml
+type: log_diagnosis
+question: 開発用サーバーの起動に失敗した直接の原因は？
+source: |-
+  INFO start
+  ERROR listen tcp :8080: bind: address already in use
+evidence: [2]
+choices:
+  - {id: a, text: 待ち受けアドレスの競合, explanation: 同じアドレスを確保できません。}
+  - {id: b, text: DNS 検索の失敗, explanation: 失敗したのは待ち受け操作です。}
+answers: [a]
+```
+
 ## 問題の品質を調べる
 
 `audit` の `sets` には設定順に各問題集の総数（questions）、形式別件数（types、未使用の形式は省略）、難易度別件数（difficulty）を出力する。最も多い形式・難易度の割合がそれぞれ `top_type_percent`、`top_difficulty_percent` になる。例えば `jq '.sets[] | select(.top_type_percent >= 80)' report.json` で1形式に8割以上が集中した問題集を抽出できる。重複所属は各問題集で1回ずつ数える。問題集の指定がないときは空の配列を返す。
