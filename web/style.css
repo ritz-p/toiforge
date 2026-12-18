@@ -635,6 +635,37 @@ button.option:not(:disabled):hover,
   border: 1px solid var(--line);
 }
 
+.visual-graph li + li { margin-top: 16px; }
+.visual-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+  text-align: center;
+  align-items: center;
+}
+.visual-link > span {
+  font-size: 22px;
+  color: var(--teal);
+}
+.visual-link > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.visual-link > div > span {
+  padding: 7px 3px;
+  border-radius: 6px;
+  font-weight: 600;
+  background: #edf3f7;
+}
+.visual-link > div:first-child:has(span + span) {
+  border-right: 2px solid #82a8a0;
+  padding-right: 4px;
+}
+.visual-link > div:last-child:has(span + span) {
+  border-left: 2px solid #82a8a0;
+  padding-left: 4px;
+}
+
 .flow,
 .parts {
   margin: 18px 0;
