@@ -2,6 +2,12 @@
 
 静的な問題集サイトを生成する Go 製 CLI。YAML からブラウザだけで動く静的サイトを作る。出題条件の判定、重複しない抽選、選択肢のシャッフル、正誤判定は Go で実装し、ブラウザでは Wasm として動かす。復習日と成績の集計も Go で処理し、画面と履歴の保存は JavaScript が担当する。DB、アカウント、回答送信 API は不要。
 
+## 共有 URL
+
+設定ファイルの先頭に `site_url = "https://quiz.example.org"` を指定すると、ルート配信向けに `/questions/番号`、`/sets/slug`、`/categories/親slug[/子slug]`、`/setup`、`/history` の各ディレクトリに index.html を生成する。未指定時は従来どおり相対パスで配信できる。
+
+各 `[[sets]]` の `slug` と `[category_slugs]` の `"カテゴリ名" = "slug"` には英小文字・数字・区切りのハイフンを使う。省略時は名前から生成するため、改名後も URL を維持したい場合は明示する。公開済みの問題番号は別の問題に再利用しない。
+
 ## WSL で試す
 
 Docker Engine と Compose が使える WSL のシェルで実行する。Go は Docker イメージに含まれる。初回はイメージと Go モジュールを取得する。ZIP を Windows 経由で展開した場合は `chmod +x toiforge` を実行する。
