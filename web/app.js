@@ -1187,7 +1187,7 @@ function analysisPanel(stats) {
       "出題形式",
       stats.formats,
       ["通常", "言い換え", "誤答の入れ替え", "類題優先", "応用", "逆方向",
-        ...Object.keys(stats.formats).filter(k => /^(並べ替え(?:・候補選別)?|穴埋め)（/.test(k)).sort()],
+        ...Object.keys(stats.formats).filter(k => k.includes("（")).sort()],
     ],
     ["表示の比較", stats.design, ["標準表示", "配置・装飾の変化あり"]],
     ["想起練習", stats.retrieval, ["すぐに表示", "想起あり"]],

@@ -39,6 +39,8 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       assert.equal(await p.getByRole("button",{name:/ · [abc]/}).count(),3);
       await p.locator(".target").first().click();
       await result(true);
+      assert.match(await p.evaluate(() => analysisPanel(call("stats",{events})).textContent),/誤り箇所の特定/);
+      assert.deepEqual(await p.evaluate(() => [events.at(-1).layout,events.at(-1).retrieval]),["vertical",false]);
       await p.getByText("解説を隠して思い出す",{exact:true}).click();
       await p.getByText("答えを確認する",{exact:true}).click();
       assert.match(await p.locator(".recall").innerText(),/1 番目/);
