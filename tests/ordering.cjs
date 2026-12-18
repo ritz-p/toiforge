@@ -82,6 +82,17 @@ const examples = [
       await start(3);
       await pick("a"); await pick("b");
       assert.equal(await order(),"b");
+      await p.evaluate(() => {
+        document.getElementById("retrieval").checked = true;
+        start({filter:{ids:["steps-2"]}});
+      });
+      assert.equal(await p.locator(".option").count(),0);
+      assert.equal(await p.locator("#quiz .slot").count(),2);
+      await p.getByText("選択肢を表示する",{exact:true}).click();
+      assert.equal(await p.locator("#quiz .slot").count(),2);
+      await pick("a"); await pick("c"); await grade.click();
+      await p.getByText("解説を隠して思い出す",{exact:true}).click();
+      assert.equal(await p.locator(".recall .slot:not(.filled)").count(),2);
       assert.deepEqual(errors,[]);
       console.log(engine.name(),examples.length,"forms OK");
     } finally { await browser.close(); }
