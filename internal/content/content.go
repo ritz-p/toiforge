@@ -55,12 +55,21 @@ func validate(p quiz.Problem) error {
 	check(validList(p.Tags), "tags")
 	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
 	check(len(p.Choices) >= 2, "choices")
+	check(validDiagram(p), "diagram / choice.from")
 	ids := map[string]bool{}
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
 		ids[c.ID] = true
 	}
-	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2) && validList(p.Answers), "type / answers")
+	// A shorter key must be intentional and match the stated number of steps.
+	count := len(p.Choices)
+	if p.Pick != 0 {
+		check(p.Type == "ordering" && p.Pick >= 2 && p.Pick < len(p.Choices), "pick")
+		count = p.Pick
+	}
+	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
+		p.Type == "ordering" && len(p.Answers) == count ||
+		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers), "type / answers")
 	for _, id := range p.Answers {
 		check(ids[id], "answer "+id)
 	}

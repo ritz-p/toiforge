@@ -125,7 +125,7 @@ content = "content"
 | number | 範囲指定用の一意の正整数。最大 999999999 |
 | version | 1 以上。問題を差し替えて過去の成績を対象外にするときだけ増やす |
 | title / question / explanation | 一覧用タイトル、問題文、解説。問題文と解説は Markdown |
-| type / answers | single は正解 ID が 1 つ、multiple は 2 つ以上。順不同の完全一致で正解 |
+| type / answers | single は正解 ID が 1 つ、multiple は 2 つ以上で順不同。ordering は全候補を answers の順に選ぶ |
 | choices | 2 件以上。各選択肢に id、text、explanation が必要 |
 | categories / tags | カテゴリは 1 つ以上。タグは任意 |
 | difficulty | beginner、intermediate、advanced |
@@ -177,6 +177,91 @@ explanation: |
 「思い出せた」で次へ進む。選択は任意で、直接次の問題にも進める。
 この操作は回答回数、正答率、復習日を変えない。再読み込み時は通常の演習と同じ条件で確認中の画面を復元する。
 既定の例題を配信して `node tests/recall.cjs` で確認できる。
+
+### 操作やメッセージを並べ替える
+
+既存の設問の type・choices・answers を次のように指定する。選択肢は ID で照合し、出題時の表示順とは独立して採点する。
+
+```yaml
+type: ordering
+choices:
+  - {id: end, text: 到着, explanation: 移動の後に到着する。}
+  - {id: start, text: 出発, explanation: 移動するにはまず出発する。}
+  - {id: move, text: 移動, explanation: 出発後、到着するまでが移動。}
+answers: [start, move, end]
+```
+
+順序が一意になる条件を設問に書く。各選択肢の説明は、その位置になる理由を書く。出題の配置が固定の場合にも答えを示さないよう、候補は正解と異なる順に記述する。
+タップまたはボタンのキーボード操作で追加・解除し、選択済みの候補間では上下キーやドラッグでも順序を変更できる。
+学習履歴では形式別に集計し、同じ concept_id の問題と苦手判定・類題・難易度調整を共有する。
+
+### 不要な候補を除いて並べる
+
+```yaml
+type: ordering
+pick: 2
+choices:
+  - {id: reply, text: 空席の回答, explanation: 照会を受けてから回答する。}
+  - {id: cancel, text: 予約の取消, explanation: 予約のない照会では不要。}
+  - {id: ask, text: 空席照会, explanation: 初めに空席を問い合わせる。}
+answers: [ask, reply]
+```
+
+pick には必要な手順数（2以上、候補数未満）を明記する。省略または 0 なら通常の全件並べ替え。必要数に達するまで採点できず、不要な候補も選択順が違う候補も不正解となる。sequence とも併用できる。不要な候補がこの状況に合わない理由も記述する。
+
+### 選択しながら通信の図を組み立てる
+
+```yaml
+type: ordering
+diagram: {kind: sequence, actors: [端末, 受付]}
+choices:
+  - {id: reply, from: 受付, text: 空席あり, explanation: 照会に応答する。}
+  - {id: ask, from: 端末, text: 空席照会, explanation: まず端末が問い合わせる。}
+answers: [ask, reply]
+```
+
+actors は左、右の順に異なる2者を指定する。from にはその一方を書く。選択順に矢印が増え、採点後に正しい図を表示する。
+
+### 図の穴埋め
+
+```yaml
+type: fill
+diagram:
+  kind: sequence
+  actors: [端末, 受付]
+  rows:
+    - "端末 -> 受付: □"
+    - "受付 -> 端末: 空席あり"
+    - "端末 -> 受付: □"
+choices:
+  - {id: book, text: 予約, explanation: 空席を確認してから予約する。}
+  - {id: ask, text: 照会, explanation: 空席を問い合わせる。}
+  - {id: cancel, text: 取消, explanation: まだ予約されていない。}
+answers: [ask, book]
+```
+
+メッセージ全体を □ に置き換える。上から空欄順に answers を指定し、同一 ID は1回だけ使用する。1か所なら別の候補を押すと上書き、複数なら選択を解除して修正できる。
+
+### 通信以外の図に空欄を置く
+
+図を指定しない並べ替えは手順を縦につないで表示する。穴埋めには、次のように解説用の state・table・array・tree・graph の行を流用できる。
+
+```yaml
+type: fill
+diagram:
+  kind: table
+  title: 1ずつ増やした値
+  rows:
+    - "入力 | 出力"
+    - "2 | □"
+    - "4 | □"
+choices:
+  - {id: five, text: "5", explanation: 4に1を足す。}
+  - {id: three, text: "3", explanation: 2に1を足す。}
+answers: [three, five]
+```
+
+title は図の見出し。rows のセルや木・グラフのノード全体を □ にする。表や状態の列名に空欄は使えない。空欄番号はソースの上から、同じ行では記述順に振られる。選択肢は図に収まる短い文字列にする。
 
 ### 解説で通信の順序を示す
 

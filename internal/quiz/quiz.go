@@ -8,7 +8,14 @@ import (
 	"strings"
 )
 
+type Diagram struct {
+	Title  string   `json:"title,omitempty"`
+	Rows   []string `json:"rows,omitempty"`
+	Kind   string   `json:"kind"`
+	Actors []string `json:"actors,omitempty"`
+}
 type Choice struct {
+	From        string `json:"from,omitempty"`
 	ID          string `json:"id"`
 	Text        string `json:"text"`
 	Explanation string `json:"explanation"`
@@ -21,6 +28,8 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Pick           int         `json:"pick,omitempty"`
+	Diagram        *Diagram    `json:"diagram,omitempty"`
 	Environment    string      `json:"environment,omitempty"`
 	FullCode       string      `yaml:"full_code" json:"full_code,omitempty"`
 	ShuffleChoices *bool       `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
@@ -111,6 +120,9 @@ func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]
 func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
+	}
+	if q.Type == "ordering" || q.Type == "fill" {
+		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {
 		if !slices.Contains(ids, id) {
