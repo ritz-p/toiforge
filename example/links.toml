@@ -1,0 +1,20 @@
+title = "ToiForge Demo"
+blog_url = "https://example.org"
+content = "content"
+site_url = "https://quiz.example.org"
+
+[category_slugs]
+"数学" = "math"
+"算数" = "arithmetic"
+
+[[sets]]
+title = "計算の練習"
+slug = "sums"
+category = "計算"
+categories = [{parent = "数学", child = "算数"}]
+
+[[sets]]
+title = "整数の性質"
+slug = "numbers"
+category = "整数"
+categories = [{parent = "数学"}]

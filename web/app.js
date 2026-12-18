@@ -1,6 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const defaults = JSON.parse(document.body.dataset.learning);
+const siteURL = document.body.dataset.site;
+const assetRoot = siteURL ? "/" : "";
 const key = "toideck:history:v1";
 const sets = [];
 const childPicks = new Map();
@@ -678,15 +680,85 @@ function controls(values) {
   }
   return result;
 }
+const categoryPaths = JSON.parse(document.body.dataset.categories || "[]") || [];
+function questionPath(q) {
+  return "/questions/" + q.number;
+}
+function route(view) {
+  if (view === "quiz" && round[pos]) {
+    const q = round[pos];
+    return [questionPath(q), "#" + q.number + " " + byId.get(q.id).title];
+  }
+  if (view === "book") {
+    const set = sets.find(s => s.title === $("book").dataset.title);
+    return ["/sets/" + set.card.dataset.slug, set.title];
+  }
+  if (view === "library") {
+    const parent = $("category-picks").querySelector(":checked")?.value;
+    const child = childPicks.get(parent)?.querySelector(":checked")?.value || "";
+    const match = categoryPaths.find(([p,c]) => p === parent && c === child);
+    if (match) return [match[2], [parent, child].filter(Boolean).join(" › ")];
+  }
+  if (view === "history") return ["/history", "学習履歴"];
+  if (view === "setup" && sets.length) return ["/setup", "出題条件"];
+  return ["/", ""];
+}
+function address(view) {
+  if (!siteURL) return;
+  const [path, title] = route(view);
+  const name = document.querySelector(".brand").textContent;
+  document.title = title ? title + " | " + name : name + " | 技術の問題集";
+  document.querySelector('link[rel="canonical"]').href = siteURL + path;
+  return path;
+}
+// Public links carry only a stable resource key. A new history entry has
+// no pointer to another tab's private session, even if localStorage is shared.
+function openPath(path) {
+  if (path === "/history") {
+    showHistory();
+    return "history";
+  }
+  if (path === "/setup") {
+    showFilters();
+    return "setup";
+  }
+  const category = categoryPaths.find(([, , url]) => url === path);
+  const pick = (field, name) => {
+    if (!field) return;
+    for (const input of field.querySelectorAll("input"))
+      input.checked = input.value === name;
+  };
+  pick($("category-picks"), category?.[0] || "");
+  if (category) {
+    pick(childPicks.get(category[0]), category[1]);
+    home();
+    return "library";
+  }
+  const set = sets.find(s => "/sets/" + s.card.dataset.slug === path);
+  if (set) {
+    browseBook(set);
+    return "book";
+  }
+  const q = bank.find(q => questionPath(q) === path);
+  if (q) {
+    start({ filter: { ids: [q.id] }, shuffle: false, mode: "standard" });
+    return "quiz";
+  }
+  if (path !== "/") notice("リンク先が見つかりません。");
+  home();
+  return sets.length ? "library" : "setup";
+}
 function navigate(view, replace = false, expanded = null) {
   if (restoring) return;
   const state = { view, fields: controls() };
   if (view === "book") Object.assign(state, { title: $("book").dataset.title, expanded });
   if (view === "quiz") Object.assign(state, { id: session.id, pos });
   try {
-    if (replace || (view !== "quiz" && history.state?.view === view))
-      history.replaceState(state, "");
-    else history.pushState(state, "");
+    const path = address(view);
+    const same = history.state?.view === view && (!path || location.pathname === path);
+    if (replace || (view !== "quiz" && same))
+      history.replaceState(state, "", path);
+    else history.pushState(state, "", path);
   } catch {
     notice("ブラウザの画面履歴を更新できませんでした。");
   }
@@ -798,12 +870,28 @@ function visit(state) {
         return resume(state);
     }
   } catch {
-    notice("演習を復元できませんでした。出題元からやり直してください。");
+    state = null;
+    notice("保存された演習を復元できませんでした。");
   } finally {
     restoring = false;
+    if (siteURL && state?.view && $(state.view)?.hidden === false) {
+      const path = address(state.view);
+      if (location.pathname !== path) history.replaceState(state, "", path);
+    }
   }
-  navigate(sets.length ? "library" : "setup", true);
-  home();
+  if (siteURL) {
+    restoring = true;
+    let view;
+    try {
+      view = openPath(location.pathname.replace(/\/$/, "") || "/");
+    } finally {
+      restoring = false;
+    }
+    navigate(view, true);
+  } else {
+    navigate(sets.length ? "library" : "setup", true);
+    home();
+  }
 }
 
 function display(id, title, subtitle) {
@@ -885,17 +973,21 @@ function initCategories() {
       el("div", undefined, "category-options"),
     );
     categoryOptions(sub, "library-child-" + JSON.stringify(parent), children);
-    sub.oninput = updateSets;
+    sub.oninput = () => {
+      updateSets();
+      if (siteURL) navigate("library");
+    };
     $("child-picks").append(sub);
     childPicks.set(parent, sub);
   }
   if (childPicks.size) field.querySelector("legend").textContent = "親カテゴリ";
-  else if (sets.length < 2 && parents.size === 1) return;
+  else if (!siteURL && sets.length < 2 && parents.size === 1) return;
   categoryOptions(field, "library-category", parents.keys());
   field.oninput = () => {
     const sub = childPicks.get(field.querySelector(":checked").value);
     if (sub) sub.querySelector("input").checked = true;
     updateSets();
+    if (siteURL) navigate("library");
   };
   field.hidden = false;
 }
@@ -976,6 +1068,36 @@ function updateSets() {
       start({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
+function shareQuestion(q) {
+  const wrap = el("div", undefined, "share-question");
+  const url = siteURL + questionPath(q);
+  const status = el("span", "", "muted");
+  status.setAttribute("role", "status");
+  const field = el("input");
+  field.readOnly = true;
+  field.hidden = true;
+  field.value = url;
+  field.setAttribute("aria-label", "問題の共有リンク");
+  field.onfocus = () => field.select();
+  let timer;
+  const copy = button("リンクをコピー", async () => {
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(url);
+      field.hidden = true;
+      status.textContent = "コピーしました";
+      timer = setTimeout(() => { status.textContent = ""; }, 3000);
+    } catch {
+      status.textContent = "下のリンクを選択してコピーしてください";
+      field.hidden = false;
+      field.focus();
+      field.select();
+    }
+  }, "link");
+  copy.type = "button";
+  wrap.append(copy, status, field);
+  return wrap;
+}
 function browseBook(set, expanded) {
   if (!set) throw Error("問題集が見つかりません。");
   const selected = $("category-picks").querySelector(":checked")?.value;
@@ -1016,6 +1138,7 @@ function browseBook(set, expanded) {
         start({ filter: { ids: [q.id] }, shuffle: false }, set.title);
       }, "primary");
       row.append(prompt, solve);
+      if (siteURL) row.append(shareQuestion(q));
     };
     list.append(row);
     if (expanded === id) {
@@ -1510,7 +1633,7 @@ function deal(params) {
   };
   const items = call("start", {
     ...params,
-    mode: $("mode").value,
+    mode: params.mode ?? $("mode").value,
     now: Date.now(),
     settings,
     records: historyData,
@@ -2030,6 +2153,12 @@ function question() {
     instruction,
   );
   if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
+  if (siteURL) {
+    const meta = panel.querySelector(".muted");
+    const row = el("div", undefined, "question-meta");
+    meta.replaceWith(row);
+    row.append(meta, shareQuestion(q));
+  }
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
@@ -2406,8 +2535,8 @@ async function init() {
   }
   const go = new Go();
   const [data, wasm] = await Promise.all([
-    fetch("questions.json").then((r) => r.json()),
-    WebAssembly.instantiateStreaming(fetch("quiz.wasm"), go.importObject),
+    fetch(assetRoot + "questions.json").then((r) => r.json()),
+    WebAssembly.instantiateStreaming(fetch(assetRoot + "quiz.wasm"), go.importObject),
   ]);
   go.run(wasm.instance);
   bank = data;
