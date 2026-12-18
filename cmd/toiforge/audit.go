@@ -8,6 +8,8 @@ import (
 
 // Report on authored problems, never counting variants as independent peers.
 type qualityReport struct {
+ WithoutPeers map[string]int `json:"without_peers"`
+ ItemsWithoutPractice map[string][]int `json:"items_without_practice"`
  Sets []setReport `json:"sets"`
 	Questions    int              `json:"questions"`
 	Missing      []int            `json:"missing_concept"`
@@ -46,20 +48,36 @@ func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
  problems,_:=quiz.Match(bank,set.filter())
  r.Sets=append(r.Sets,distribution(set.Title,problems))
  }
- prompts := map[string][]int{}
+ r.WithoutPeers=map[string]int{}
+ r.ItemsWithoutPractice=map[string][]int{}
+ practice:=map[string]bool{}
+ for _,q:=range bank {
+ if q.Type!="matching" && q.ConceptID!="" {practice[q.ConceptID]=true}
+ }
+ prompts:=map[string][]int{}
 	for _, p := range bank {
 		if p.ConceptID == "" {
 			r.Missing = append(r.Missing, p.Number)
 		} else {
 			r.Concepts[p.ConceptID] = append(r.Concepts[p.ConceptID], p.Number)
 		}
+ seen:=map[string]bool{}
+ for _,c:=range p.Choices{
+ id:=c.ConceptID
+ if id!=""&&!practice[id]&&!seen[id]{
+ r.ItemsWithoutPractice[id]=append(r.ItemsWithoutPractice[id],p.Number)
+ seen[id]=true
+ }
+ }
 		// Preserve whitespace inside code, including significant indentation.
 		key := strings.TrimSpace(p.Question)
 		prompts[key] = append(prompts[key], p.Number)
 	}
 	slices.Sort(r.Missing)
 	r.ConceptCount = len(r.Concepts)
-	for _, numbers := range r.Concepts {
+ for _,numbers:=range r.ItemsWithoutPractice{slices.Sort(numbers)}
+ for id, numbers := range r.Concepts {
+ if len(numbers)==1{r.WithoutPeers[id]=numbers[0]}
 		slices.Sort(numbers)
 		if len(numbers) > 1 {
 			r.WithPeers++
