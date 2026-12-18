@@ -15,6 +15,8 @@ type Diagram struct {
 	Actors []string `json:"actors,omitempty"`
 }
 type Choice struct {
+	ConceptID   string `yaml:"concept_id" json:"concept_id,omitempty"`
+	Formal      string `json:"formal,omitempty"`
 	Stage       int    `json:"stage,omitempty"`
 	Next        int    `json:"next,omitempty"`
 	From        string `json:"from,omitempty"`
@@ -30,6 +32,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Bidirectional  bool        `json:"bidirectional,omitempty"`
 	Stages         []string    `json:"stages,omitempty"`
 	Situation      string      `json:"situation,omitempty"`
 	Items          []string    `json:"items,omitempty"`

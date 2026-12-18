@@ -13,6 +13,8 @@ type Record struct {
 }
 
 type Attempt struct {
+	Flipped    bool     `json:"flipped,omitempty"`
+	PairMarks  []bool   `json:"pair_marks,omitempty"`
 	Exercise   string   `json:"exercise,omitempty"`
 	VariantID  string   `json:"variant_id"`
 	Shuffled   bool     `json:"shuffled"`
@@ -65,6 +67,12 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 	a.First = r.Attempts == 0
 	a.Related = a.First && HasPeer(bank, p, records)
 	a.Correct = p.Correct(selected)
+	a.PairMarks = nil
+	if p.Type == "matching" && len(selected) == len(p.Answers) {
+		for i, id := range selected {
+			a.PairMarks = append(a.PairMarks, id == p.Answers[i])
+		}
+	}
 	if p.Type == "ordering" {
 		a.Exercise = "並べ替え"
 		if p.Pick > 0 {

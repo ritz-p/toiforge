@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const examples = [
   {type:"spot_error", answers:["b"], diagram:{kind:"sequence", actors:["A","B"],
     rows:["A -> B: □","B -> A: □","A -> B: □"]}},
-  {type:"matching", items:["甲","乙","丙"], answers:["c","a","b"]},
+  {type:"matching", bidirectional:true, items:["甲","乙","丙"], answers:["c","a","b"]},
   {type:"next_step", situation:"<p>変更あり</p>", answers:["c"]},
   {type:"repair", situation:"<p>修正対象</p>", answers:["b"]},
   {type:"grouping", items:["1","2","3","4"], answers:["a","b","a","c"]},
@@ -28,7 +28,9 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
         await r.fulfill({json:examples.map((x,i) => ({
           ...q, id:"case-"+i, number:i+1, variants:[], question:"<p>例</p>",
           choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",explanation:"理由 "+id})),
-          ...x
+          ...x,
+          concept_id:"topic-"+i,
+          ...(i===1 ? {choices:[..."abc"].map((id,k)=>({id,text:id,concept_id:"topic-"+[2,3,0][k],formal:"用語"+id,explanation:"理由 "+id}))} : {})
         }))});
       });
       await p.goto(process.env.URL);
@@ -69,9 +71,28 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await fields.last().selectOption("b");
       await result(true);
       await begin(1);
+      await p.reload();
+      assert.equal(await fields.first().locator('[value="c"]').textContent(),"甲");
+      assert.equal(await p.locator(".pair-fields label span").first().innerText(),"c");
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
       await result(false);
       assert.equal(await p.locator("dd.wrong").count(),2);
+      assert.equal(await p.locator(".pair-note").count(),3);
+      assert.match(await p.locator(".pair-note").first().innerText(),/「b」[\s\S]*理由 c/);
+      assert.ok(await p.evaluate(() => events.at(-1).flipped));
+      assert.deepEqual(await p.evaluate(() => parseBackup(backup()).events.at(-1).pair_marks),[false,true,false]);
+      await begin(1);
+      for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
+      await result(false);
+      assert.deepEqual(await p.evaluate(() => pairProgress(round[pos]).map(r=>r.weak)),[true,false,true]);
+      assert.deepEqual(await p.evaluate(() => {
+        const topics = conceptProgress(recentAnswers());
+        return [topics.get("topic-3").weak,topics.get("topic-2").practice,topics.has("topic-1")];
+      }),[true,true,false]);
+      await begin(1);
+      await p.reload();
+      await fields.first().waitFor();
+      assert.deepEqual(await p.locator(".pair-fields label span").allTextContents(),["c","用語a","b"]);
       await begin(2);
       assert.match(await p.locator(".situation").innerText(),/変更あり/);
       const choose = async id => p.locator(".option").nth(await p.evaluate(

@@ -7,6 +7,7 @@ import (
 
 // SavedItem identifies a presentation, never the HTML or the answer key.
 type SavedItem struct {
+	Flipped    bool
 	ID         string
 	Version    int
 	VariantID  string `json:"variant_id"`
@@ -67,7 +68,10 @@ func Resume(bank []Problem, saved []SavedItem) ([]Item, error) {
 			p.Choices[i] = c
 			delete(choices, id)
 		}
-		result = append(result, Item{Problem: p, Format: s.Format, VariantID: s.VariantID, Shuffled: s.Shuffled, Layout: s.Layout, Decoration: s.Decoration, Retrieval: s.Retrieval})
+		if s.Flipped && !p.Bidirectional {
+			return nil, fmt.Errorf("invalid direction")
+		}
+		result = append(result, Item{Problem: p, Flipped: s.Flipped, Format: s.Format, VariantID: s.VariantID, Shuffled: s.Shuffled, Layout: s.Layout, Decoration: s.Decoration, Retrieval: s.Retrieval})
 	}
 	return result, nil
 }

@@ -410,7 +410,7 @@ function recentAnswers() {
     const q = byId.get(a.id);
     if (!q || q.version !== a.version || !record(q)) continue;
     seen.add(a.id);
-    answers.push({ q, correct: a.correct, at: a.at });
+    answers.push({ q, correct: a.correct, at: a.at, marks:a.pair_marks });
   }
   for (const q of bank) {
     const r = record(q);
@@ -420,14 +420,32 @@ function recentAnswers() {
   return answers.sort((a, b) => b.at - a.at);
 }
 
+// Do not attribute a whole matching failure to the question's first concept.
+// A concept represented by several rows gets a single observation per attempt.
+function topicAnswers(answer) {
+  const {q, marks} = answer;
+  if (q.type !== "matching" || !q.choices.some(c => c.concept_id))
+    return [[q.concept_id, answer]];
+  if (marks?.length !== q.items.length) return [];
+  const groups = new Map();
+  q.answers.forEach((id,i) => {
+    const concept = choiceFor(q,id).concept_id;
+    if (!concept) return;
+    if (!groups.has(concept) || !marks[i])
+      groups.set(concept, {...answer, correct:marks[i], term:q.items[i]});
+  });
+  return groups;
+}
+
 function conceptProgress(answers) {
   const groups = new Map();
   for (const answer of answers) {
-    const id = answer.q.concept_id;
-    if (!id) continue;
-    if (!groups.has(id)) groups.set(id, []);
-    const list = groups.get(id);
-    if (list.length < 5) list.push(answer);
+    for (const [id, entry] of topicAnswers(answer)) {
+      if (!id) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      const list = groups.get(id);
+      if (list.length < 5) list.push(entry);
+    }
   }
   const progress = new Map();
   for (const [id, list] of groups) {
@@ -436,6 +454,8 @@ function conceptProgress(answers) {
     progress.set(id, {
       weak: misses.length >= 2 && !recovered,
       recentMiss: !list[0].correct,
+      term: misses[0]?.term,
+      practice: recovered && !!list[0].term,
       example: misses[0]?.q,
       missedAt: misses[0]?.at,
       misses: misses.length,
@@ -443,6 +463,48 @@ function conceptProgress(answers) {
     });
   }
   return progress;
+}
+
+// Pair marks follow the author's item order, independent of the order of options.
+function pairProgress(q) {
+  const rows = q.items.map((name, index) => ({name, index, total:0, misses:0, streak:0}));
+  let remaining = 5;
+  for (let i = events.length - 1; i >= 0 && remaining; i--) {
+    const a = events[i];
+    if (a.id !== q.id || a.version !== q.version || a.pair_marks?.length !== rows.length) continue;
+    remaining--;
+    rows.forEach(row => {
+      if (!a.pair_marks[row.index]) row.misses++;
+      else if (!row.misses) row.streak++;
+      row.total++;
+    });
+  }
+  for (const row of rows) row.weak = row.misses >= 2 && row.streak < 2;
+  return rows;
+}
+
+function appendPairHistory(panel) {
+  const section = el("details", undefined, "weak-topics");
+  const list = el("ul");
+  let weak = 0;
+  for (const q of bank) {
+    if (q.type !== "matching" || !record(q)) continue;
+    for (const row of pairProgress(q)) {
+      if (!row.total) continue;
+      const item = el("li");
+      const label = "#" + q.number + " " + row.name + "　" + (row.total - row.misses) + " / " + row.total;
+      item.append(button(label, () => start({filter:{ids:[q.id]}}), "link"));
+      if (row.weak) {
+        weak++;
+        item.append(el("b"," 要復習","wrong"));
+        list.prepend(item);
+      } else list.append(item);
+    }
+  }
+  if (!list.childElementCount) return;
+  section.append(el("summary","マッチングの項目別成績（要復習 " + weak + " 件）"),
+    el("p","直近5回の正答数 / 回答数。2回誤ると要復習、連続2回正解で解除。項目を押すとその問題を解けます。","muted"),list);
+  panel.append(section);
 }
 
 function appendWeakTopics(panel) {
@@ -455,8 +517,8 @@ function appendWeakTopics(panel) {
     el("p", "同じテーマで直近5回までに2回以上誤答。2回連続で正解すると対象から外れます。", "muted"),
   );
   const list = el("ul");
-  for (const { example, misses, total } of weak) {
-    list.append(el("li", example.categories[0] + " ・ " + example.title +
+  for (const { example, term, misses, total } of weak) {
+    list.append(el("li", example.categories[0] + " ・ " + (term || example.title) +
       "　直近" + total + "回中" + misses + "回誤答"));
   }
   section.append(list);
@@ -514,6 +576,9 @@ function parseBackup(raw) {
       ) ||
       (a.variant_id !== undefined && typeof a.variant_id !== "string") ||
       (a.shuffled !== undefined && typeof a.shuffled !== "boolean") ||
+      (a.flipped !== undefined && typeof a.flipped !== "boolean") ||
+      (a.pair_marks !== undefined && (!Array.isArray(a.pair_marks) ||
+        !a.pair_marks.every(mark => typeof mark === "boolean"))) ||
       !a.version ||
       ![a.version, a.at, a.duration_ms, a.elapsed_ms ?? 0].every(
         (v) => Number.isSafeInteger(v) && v >= 0,
@@ -554,6 +619,7 @@ function update(q, answers) {
         : q.layout,
       decoration: q.decoration,
       retrieval: q.retrieval,
+      flipped: q.flipped,
       order: q.choices.map((c) => c.id),
     },
   });
@@ -640,7 +706,19 @@ function saveItem(q) {
     layout: q.layout,
     decoration: q.decoration,
     retrieval: q.retrieval,
+    flipped: q.flipped,
+    formal_ids: q.formal_ids,
   };
+}
+function resumeItems(saved) {
+  const items = call("resume", {saved, settings: defaults});
+  items.forEach((q,i) => {
+    const ids = saved[i].formal_ids;
+    if (ids === undefined) return;
+    if (!Array.isArray(ids) || !ids.every(id => choiceFor(q,id)?.formal)) throw Error();
+    q.formal_ids = ids;
+  });
+  return items;
 }
 function newSession() {
   const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
@@ -675,7 +753,7 @@ function resume(state) {
     data.elapsed < 0
   )
     throw Error();
-  const items = call("resume", { saved: data.saved, settings: defaults });
+  const items = resumeItems(data.saved);
   for (const [i, q] of items.entries()) {
     if (i > data.grades.length) break;
     const grade = data.grades[i];
@@ -1087,7 +1165,11 @@ function todayPlan(now) {
     const topic = progress.get(q.concept_id);
     if (r && r.due <= now) due.push(q);
     else if (r && !r.streak) missed.push(q);
-    else if (topic && (topic.weak || topic.recentMiss) &&
+    else if (topic?.practice && !r && q.type !== "matching") {
+      const old = candidates.get(q.concept_id);
+      if (!old || distance(q,targets) < distance(old,targets)) candidates.set(q.concept_id,q);
+    }
+    else if (!(q.type === "matching" && q.choices.some(c => c.concept_id)) && topic && (topic.weak || topic.recentMiss) &&
       topic.example.id !== q.id && (!r || (topic.weak && r.last < topic.missedAt))) {
       const old = candidates.get(q.concept_id);
       const rank = item => topic.weak ? difficultyRank[item.difficulty] : distance(item, targets);
@@ -1262,6 +1344,7 @@ function showHistory() {
     actions,
   );
   appendWeakTopics(panel);
+  appendPairHistory(panel);
   const stats = call("stats", { events });
   panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
   const file = el("input");
@@ -1424,13 +1507,22 @@ function deal(params) {
     shuffle_decoration: $("varyDecoration").checked,
     retrieval_practice: $("retrieval").checked,
   };
-  return call("start", {
+  const items = call("start", {
     ...params,
     mode: $("mode").value,
     now: Date.now(),
     settings,
     records: historyData,
   });
+  // Freeze wording when dealing the round, even when revisiting graded questions.
+  for (const q of items) {
+    if (q.type !== "matching" || !q.choices.some(c => c.formal)) continue;
+    q.formal_ids = pairProgress(q)
+      .filter(r => r.streak >= 2)
+      .map(r => q.answers[r.index])
+      .filter(id => choiceFor(q,id).formal);
+  }
+  return items;
 }
 function start(params, title = "", order = null) {
   round = deal(params);
@@ -1839,15 +1931,41 @@ function pairs(q, ids) {
       answer.append(markdown(choiceFor(q,q.answers[i]).text));
       row.append(answer);
     }
+    if (q.type === "matching") {
+      const expected = choiceFor(q, q.answers[i]);
+      const note = el("dd", undefined, "pair-note");
+      if (ids && ids[i] !== expected.id) {
+        const other = q.answers.indexOf(ids[i]);
+        note.append(el("b", "選んだ答えが対応するのは「" + q.items[other] + "」です。"));
+      }
+      note.append(explanation(expected.explanation));
+      row.append(note);
+    }
     list.append(row);
   });
   return list;
 }
 
+// Keep the same IDs and item indexes in either direction. Only the visible
+// labels change. In particular, never parse a plain item as author HTML.
+function matchingView(q) {
+  if (q.formal_ids?.length) {
+    const choices = q.choices.map(c => q.formal_ids.includes(c.id)
+      ? {...c, text:el("p",c.formal).outerHTML} : c);
+    q = {...q, choices};
+  }
+  if (!q.flipped) return q;
+  const items = q.answers.map(id => markdown(choiceFor(q,id).text).textContent.trim());
+  const choices = q.choices.map(c => ({
+    ...c, text:el("p", q.items[q.answers.indexOf(c.id)]).outerHTML
+  }));
+  return {...q, items, choices};
+}
+
 function question() {
   playing = true;
   const panel = $("quiz"),
-    q = round[pos],
+    q = matchingView(round[pos]),
     previous = session.grades[pos],
     selected = new Set(previous ? previous.selected : session.selected);
   const top = el("div", undefined, "row"),
@@ -1862,6 +1980,7 @@ function question() {
   const instruction = el(
     "p",
     q.type === "grouping" ? "各項目のグループを選択。同じグループを何度でも使えます。" :
+    q.flipped ? "説明に合う用語を選択。変更時は「選んでください」で解除できます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
     q.stages ? "選んだ行動で次の状況が変わります。最後にまとめて採点します。" :
     q.type === "repair" ? "修正後の内容を1つ選択" :
@@ -2036,8 +2155,11 @@ function question() {
       optionsBox.remove();
       box.append(pairs(q, session.grades[pos].selected));
     } else if (!correct) box.append(compareAnswers(q, selected));
-    box.append(answerSummary(q), el("h3", q.type === "next_step" ? "それぞれの行動の結果" : "選択肢ごとの解説"));
+    box.append(answerSummary(q));
+    if (q.type !== "matching")
+      box.append(el("h3", q.type === "next_step" ? "それぞれの行動の結果" : "選択肢ごとの解説"));
     choices.forEach((b, i) => {
+      if (q.type === "matching") return;
       const c = q.choices[i],
         good = q.answers.includes(c.id);
       b.disabled = true;
@@ -2097,9 +2219,18 @@ function question() {
       else finish();
     }
     // Never move a graded item or replace an in-progress answer on back navigation.
-    if (defaults.concept_review && q.concept_id && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
-      const peers = bank.filter(p => p.concept_id === q.concept_id && p.id !== q.id);
-      const pending = round.findIndex((p, i) => i > pos && p.concept_id === q.concept_id);
+    if (defaults.concept_review && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
+      let topics = [q.concept_id].filter(Boolean);
+      const perItem = q.type === "matching" && q.choices.some(c => c.concept_id);
+      if (perItem) {
+        const picked = gradeState.selected;
+        topics = q.answers.filter((id,i) => correct || picked[i] !== id)
+          .map(id => choiceFor(q,id).concept_id).filter(Boolean);
+      }
+      const related = p => topics.includes(p.concept_id) && p.id !== q.id &&
+        (!perItem || p.type !== "matching");
+      const peers = bank.filter(related);
+      const pending = round.findIndex((p, i) => i > pos && related(p));
       const extra = peers.filter(p => !round.some(item => item.id === p.id));
       const candidate = extra.find(p => !record(p)) || extra[0];
       if (pending >= 0 || candidate) {
@@ -2113,7 +2244,7 @@ function question() {
             const [item] = deal({filter: {ids: [candidate.id]}, shuffle: false});
             const saved = session.saved.slice();
             saved.splice(pos + 1, 0, saveItem(item));
-            round = call("resume", {saved, settings: defaults});
+            round = resumeItems(saved);
             session.saved = saved;
           }
           next();
