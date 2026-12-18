@@ -1458,7 +1458,7 @@ function onDiagram(q) {
 }
 
 function singleChoice(q) {
-  return q.type === "single" || q.type === "spot_error" || q.type === "next_step";
+  return q.type === "single" || q.type === "spot_error" || q.type === "next_step" || q.type === "repair";
 }
 
 function targets(q, buttons) {
@@ -1812,6 +1812,7 @@ function question() {
   const instruction = el(
     "p",
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
+    q.type === "repair" ? "修正後の内容を1つ選択" :
     q.type === "next_step" ? "次に取る行動を1つ選択" :
     q.type === "spot_error" ? "最初に誤っている箇所を1つ選択" :
     q.pick ? q.choices.length + " 個から必要な " + q.pick +
@@ -1847,6 +1848,7 @@ function question() {
       node.setAttribute("aria-pressed", String(selected.has(q.choices[j].id))));
     grade.disabled = !selected.size;
     plan?.render();
+    if (q.type === "repair") previewRepair();
     session.selected = [...selected];
     saveSessions();
   }
@@ -1888,12 +1890,26 @@ function question() {
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
     plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
+  function previewRepair() {
+    const draft = prompt.querySelector(".revision");
+    draft.replaceChildren();
+    const choice = choiceFor(q, [...selected][0]);
+    draft.hidden = !choice;
+    if (choice) draft.append(el("h3", "選択中の修正案"), choiceBody(q, choice));
+  }
   if (q.situation) {
     const scene = explanation(q.situation, "situation");
-    scene.prepend(el("h3", "現在の状況"));
-    prompt.prepend(scene, el("h3", "目的"));
+    const repair = q.type === "repair";
+    scene.prepend(el("h3", repair ? "修正前" : "現在の状況"));
+    prompt.prepend(scene, el("h3", repair ? "修正の要件" : "目的"));
   }
   codeTools(prompt, q);
+  if (q.type === "repair") {
+    const draft = el("section", undefined, "situation revision");
+    draft.setAttribute("aria-live","polite");
+    prompt.append(draft);
+    previewRepair();
+  }
   prompt.tabIndex = -1;
   if (q.retrieval && !previous && !session.revealed && q.type !== "spot_error") {
     const reveal = button(
@@ -1939,6 +1955,7 @@ function question() {
   }
   function feedback(correct) {
     grade.remove();
+    prompt.querySelector(".revision")?.remove();
     const box = el("div", undefined, "feedback");
     const result = el(
       "h2",

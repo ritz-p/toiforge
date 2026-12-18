@@ -6,6 +6,7 @@ const examples = [
     rows:["A -> B: □","B -> A: □","A -> B: □"]}},
   {type:"matching", items:["甲","乙","丙"], answers:["c","a","b"]},
   {type:"next_step", situation:"<p>変更あり</p>", answers:["c"]},
+  {type:"repair", situation:"<p>修正対象</p>", answers:["b"]},
 ];
 
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
@@ -77,6 +78,13 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await p.reload();
       await p.waitForSelector(".feedback");
       assert.equal(await p.locator(".feedback h2").innerText(),"正解！");
+      await begin(3);
+      await choose("b");
+      await p.reload();
+      assert.match(await p.locator(".revision").innerText(),/b/);
+      await choose("a");
+      await result(false);
+      assert.equal(await p.locator(".revision").count(),0);
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }

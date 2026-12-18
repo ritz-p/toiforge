@@ -541,6 +541,10 @@ answers: [b]
 
 `type: next_step` では `situation` に現在の状態を Markdown で、`question` に達成したい目的を記述します。状況には解説と同じ図を使えます。例えば「変更はステージ済み」「作業内容を保ってステージを外したい」の組み合わせで、正解の操作を answers に1つだけ指定します。各候補の explanation には実行した場合の結果を書きます。
 
+## 間違い修正
+
+`type: repair` では `situation` に修正前のコードや設定、`question` に満たしたい条件を書きます。例えば `SELECT count(*) FROM t` を「x が NULL の行だけ除外して数える」に直す場合、候補の text に `SELECT count(x) FROM t` のような修正後のコードを書きます。正解は1つです。選ぶたびに修正案をプレビューし、採点後に理由を確認できます。
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p
