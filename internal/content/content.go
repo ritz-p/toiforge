@@ -67,7 +67,8 @@ func validate(p quiz.Problem) error {
 		check(p.Type == "ordering" && p.Pick >= 2 && p.Pick < len(p.Choices), "pick")
 		count = p.Pick
 	}
-	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
+	check((p.Type == "spot_error" && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
+		p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
 		p.Type == "ordering" && len(p.Answers) == count ||
 		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers), "type / answers")
 	for _, id := range p.Answers {

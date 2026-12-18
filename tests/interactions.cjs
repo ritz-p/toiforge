@@ -1,0 +1,58 @@
+// Run against the demo build with URL set to the local server.
+const { chromium, firefox } = require("playwright");
+const assert = require("node:assert/strict");
+const examples = [
+  {type:"spot_error", answers:["b"], diagram:{kind:"sequence", actors:["A","B"],
+    rows:["A -> B: □","B -> A: □","A -> B: □"]}},
+];
+
+examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
+
+(async () => {
+  for (const engine of [chromium, firefox]) {
+    const b = await engine.launch();
+    try {
+      const p = await b.newPage({viewport:{width:320,height:760}});
+      const errors = [];
+      p.on("pageerror", e => errors.push(e.message));
+      p.setDefaultTimeout(5000);
+      await p.route("**/questions.json", async r => {
+        const [q] = await (await r.fetch()).json();
+        await r.fulfill({json:examples.map((x,i) => ({
+          ...q, id:"case-"+i, number:i+1, variants:[], question:"<p>例</p>",
+          choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",explanation:"理由 "+id})),
+          ...x
+        }))});
+      });
+      await p.goto(process.env.URL);
+      await p.waitForFunction(() => typeof bank !== "undefined" && bank?.length && typeof window.toiforge === "function");
+      const begin = i => p.evaluate(i => start({filter:{ids:["case-"+i]}}),i);
+      const grade = p.getByRole("button",{name:"答え合わせ",exact:true});
+      const result = async correct => {
+        await grade.click();
+        assert.equal(await p.locator(".feedback h2").innerText(),correct?"正解！":"不正解");
+        assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth+1));
+      };
+      await begin(examples.length - 1);
+      assert.equal(await p.getByRole("button",{name:/ · [abc]/}).count(),3);
+      await p.locator(".target").first().click();
+      await result(true);
+      assert.match(await p.evaluate(() => analysisPanel(call("stats",{events})).textContent),/誤り箇所の特定/);
+      assert.deepEqual(await p.evaluate(() => [events.at(-1).layout,events.at(-1).retrieval]),["vertical",false]);
+      await p.getByText("解説を隠して思い出す",{exact:true}).click();
+      await p.getByText("答えを確認する",{exact:true}).click();
+      assert.match(await p.locator(".recall").innerText(),/1 番目/);
+      await begin(0);
+      await p.locator(".target").first().click();
+      await p.locator(".arrow").nth(1).click();
+      await p.reload();
+      assert.match(await p.locator('.target[aria-pressed=true]').innerText(),/b/);
+      await result(true);
+      await begin(0);
+      await p.locator(".target").last().press("Space");
+      await result(false);
+      assert.deepEqual(errors,[]);
+      console.log(engine.name(), "interactions OK");
+    } finally { await b.close(); }
+  }
+})().catch(e => {console.error(e); process.exitCode=1;});
