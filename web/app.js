@@ -207,7 +207,27 @@ function visualArray(rows) {
   return list;
 }
 
+function visualState([headers, ...steps]) {
+  if (headers.length < 2 || !steps.length) return;
+  const list = el("ol");
+  list.setAttribute("role", "list");
+  for (const [action, ...values] of steps) {
+    if (values.length !== headers.length - 1) return;
+    const item = el("li");
+    const fields = el("dl");
+    values.forEach((value, i) => {
+      const cell = el("div");
+      cell.append(el("dt", headers[i + 1]), visualField("dd", value));
+      fields.append(cell);
+    });
+    item.append(el("b", headers[0] + " " + (list.children.length + 1) + " · " + action), fields);
+    list.append(item);
+  }
+  return list;
+}
+
 const visualRenderers = {
+  state: visualState,
   array: visualArray,
 };
 
