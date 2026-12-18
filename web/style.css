@@ -934,6 +934,17 @@ code {
 .answer-steps li { padding: 4px; }
 .answer-steps li::marker { font-weight: 700; }
 .answer-steps p { margin: 0; }
+.slot {
+  display: inline-block;
+  color: #194f98;
+  padding: 2px 6px;
+  background: #eff6ff;
+  border: 1px dashed currentColor;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.slot.filled { border-style: solid; }
 .message-route { display: block; color: #40556b; font-size: .84em; overflow-wrap: anywhere; }
 .answer-plan .sequence { background: white; margin-bottom: 0; }
 .order-comparison .comparison > :only-child { grid-column: 1 / -1; }

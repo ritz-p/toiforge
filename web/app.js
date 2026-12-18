@@ -1454,7 +1454,7 @@ function answerSummary(q) {
 }
 
 function inOrder(q) {
-  return q.type === "ordering";
+  return q.type === "ordering" || q.type === "fill";
 }
 
 function choiceFor(q, id) {
@@ -1470,7 +1470,32 @@ function choiceBody(q, c) {
   return body;
 }
 
+function fillFigure(q, ids) {
+  const d = q.diagram;
+  let number = 0;
+  const rows = d.rows.map(row => row.replaceAll("□", () => "□" + ++number));
+  const fig = sequenceFigure(...d.actors, rows.map(row =>
+    /^([^:]+?) -> ([^:]+?): (.+)$/.exec(row)));
+  // Substitute only after parsing. A choice cannot change a route or inject markup.
+  const walker = document.createTreeWalker(fig, NodeFilter.SHOW_TEXT);
+  const blanks = [];
+  while (walker.nextNode()) {
+    if (walker.currentNode.data.includes("□")) blanks.push(walker.currentNode);
+  }
+  for (const node of blanks) {
+    node.replaceWith(...node.data.split(/(□[0-9]+)/).map((text, i) => {
+      if (!(i % 2)) return text;
+      const n = Number(text.slice(1));
+      const choice = choiceFor(q, ids[n - 1]);
+      const label = choice ? markdown(choice.text).textContent.trim() : "未選択";
+      return el("span", n + " · " + label, choice ? "slot filled" : "slot");
+    }));
+  }
+  return fig;
+}
+
 function answerFigure(q, ids) {
+  if (q.type === "fill") return fillFigure(q, ids);
   if (q.diagram?.kind === "sequence") {
     const [left, right] = q.diagram.actors;
     const rows = ids.map(id => {
@@ -1542,7 +1567,7 @@ function answerPlan(q, selected, choices, grade, saveSelection) {
 
   function render() {
     const ids = [...selected];
-    count.textContent = "選択順 " + ids.length + " / " + q.answers.length;
+    count.textContent = (q.type === "fill" ? "空欄 " : "選択順 ") + ids.length + " / " + q.answers.length;
     grade.disabled = ids.length !== q.answers.length;
     undo.disabled = reset.disabled = !ids.length;
     choices.forEach((node, i) => {
@@ -1551,8 +1576,12 @@ function answerPlan(q, selected, choices, grade, saveSelection) {
       node.querySelector(".rank").textContent = rank ? rank + "番" : "";
     });
     preview.replaceChildren(answerFigure(q, ids));
+    preview.setAttribute("aria-live", "polite");
   }
-  return { panel, render };
+  function full() {
+    count.textContent = "選択は " + q.answers.length + " 個まで。入れ替える項目を解除してください。";
+  }
+  return { panel, render, full };
 }
 
 function compareOrder(q, selected) {
@@ -1671,6 +1700,7 @@ function question() {
   );
   const instruction = el(
     "p",
+    q.type === "fill" ? "空欄の番号順に1回ずつ選択。再タップで解除、上下キーで移動できます。" :
     inOrder(q) ? "順に選択。再タップで解除、選択済みの項目は上下キーやドラッグで移動できます。" :
     q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
     "muted",
@@ -1711,7 +1741,11 @@ function question() {
       () => {
         if (selected.has(c.id)) selected.delete(c.id);
         else {
-          if (q.type === "single") selected.clear();
+          if (q.type === "single" || (ordered && q.answers.length === 1)) selected.clear();
+          if (ordered && selected.size >= q.answers.length) {
+            plan.full();
+            return;
+          }
           selected.add(c.id);
         }
         saveSelection();
@@ -1729,7 +1763,8 @@ function question() {
     optionsBox.classList.add("ordered");
     plan.render();
   }
-  const controls = plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
+  const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
+    plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
   codeTools(prompt, q);
   prompt.tabIndex = -1;
@@ -1744,6 +1779,12 @@ function question() {
       },
       "primary",
     );
+    if (q.type === "fill") {
+      // The diagram is part of the prompt. Only gate the candidates.
+      const empty = fillFigure(q, []);
+      panel.append(empty);
+      reveal.addEventListener("click", () => empty.remove(), { once: true });
+    }
     panel.append(reveal);
   } else panel.append(...controls);
   prompt.focus({ preventScroll: true });
@@ -1784,7 +1825,8 @@ function question() {
         b.draggable = false;
         b.classList.toggle("bad", [...selected].indexOf(c.id) !== q.answers.indexOf(c.id));
       } else if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
-      const label = ordered ? String.fromCharCode(65 + i) + " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" :
+      const label = ordered ? String.fromCharCode(65 + i) +
+        (good ? " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" : " ・ 対象外") :
         String.fromCharCode(65 + i) +
         (good ? "　正解" : "　不正解") +
         (selected.has(c.id) ? " ・ 選択済み" : "");
@@ -1883,6 +1925,7 @@ function question() {
         return;
       }
       if (stage === "prompt") {
+        if (q.type === "fill") recall.append(fillFigure(q, []));
         recall.append(
           el("h2", "答えと理由を思い出してみよう"),
           el("p", "この確認は成績や復習日に影響しません。", "muted"),

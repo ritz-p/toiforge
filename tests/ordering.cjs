@@ -1,10 +1,13 @@
 // Serve the default demo at URL. Exercise the actual browser / Wasm boundary.
 const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
+const messages = {kind:"sequence",actors:["端末","受付"],rows:["端末 -> 受付: □","受付 -> 端末: 応答","端末 -> 受付: □"]};
 const examples = [
   {type: "ordering", answers: ["c","a","b"]},
   {type: "ordering", answers: ["a","b","c"], diagram:{kind:"sequence",actors:["端末","受付"]},
     choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",from:id==="b"?"受付":"端末",explanation:id}))},
+  {type:"fill", answers:["c","a"],diagram:messages},
+  {type:"fill", answers:["b"],diagram:{...messages,rows:messages.rows.slice(0,2)}},
 ];
 
 (async () => {
@@ -70,6 +73,26 @@ const examples = [
       assert.equal(await p.locator(".answer-plan figcaption span").first().innerText(),"端末");
       await pick("a"); await pick("c"); await grade.click();
       assert.equal(await p.locator(".feedback .sequence li").first().innerText().then(t=>t.endsWith("a")),true);
+      await start(2);
+      assert.equal(await p.locator(".slot").count(),2);
+      await pick("a"); await pick("c"); await pick("b");
+      assert.equal(await order(),"ac");
+      await grade.click();
+      assert.match(await p.locator(".feedback .slot").first().innerText(),/1 · c/);
+      await start(3);
+      await pick("a"); await pick("b");
+      assert.equal(await order(),"b");
+      await p.evaluate(() => {
+        document.getElementById("retrieval").checked = true;
+        start({filter:{ids:["steps-2"]}});
+      });
+      assert.equal(await p.locator(".option").count(),0);
+      assert.equal(await p.locator("#quiz .slot").count(),2);
+      await p.getByText("選択肢を表示する",{exact:true}).click();
+      assert.equal(await p.locator("#quiz .slot").count(),2);
+      await pick("a"); await pick("c"); await grade.click();
+      await p.getByText("解説を隠して思い出す",{exact:true}).click();
+      assert.equal(await p.locator(".recall .slot:not(.filled)").count(),2);
       assert.deepEqual(errors,[]);
       console.log(engine.name(),examples.length,"forms OK");
     } finally { await browser.close(); }

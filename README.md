@@ -208,6 +208,26 @@ answers: [ask, reply]
 
 actors は左、右の順に異なる2者を指定する。from にはその一方を書く。選択順に矢印が増え、採点後に正しい図を表示する。
 
+### 図の穴埋め
+
+```yaml
+type: fill
+diagram:
+  kind: sequence
+  actors: [端末, 受付]
+  rows:
+    - "端末 -> 受付: □"
+    - "受付 -> 端末: 空席あり"
+    - "端末 -> 受付: □"
+choices:
+  - {id: book, text: 予約, explanation: 空席を確認してから予約する。}
+  - {id: ask, text: 照会, explanation: 空席を問い合わせる。}
+  - {id: cancel, text: 取消, explanation: まだ予約されていない。}
+answers: [ask, book]
+```
+
+メッセージ全体を □ に置き換える。上から空欄順に answers を指定し、同一 ID は1回だけ使用する。1か所なら別の候補を押すと上書き、複数なら選択を解除して修正できる。
+
 ### 解説で通信の順序を示す
 
 全体または選択肢の `explanation` で、2者間のやり取りを `sequence` コードブロックに書ける。
