@@ -15,6 +15,7 @@ const examples = [
 
 examples.push({type:"line_select",source:"spec:\n  env: <b>\n\n  port: 10\n  count: 2\n",answers:["b"],
   choices:[2,4,5].map((line,i)=>({line,id:"abc"[i],text:"項目"+i,explanation:"理由"}))});
+examples.push({type:"log_diagnosis",source:"start\n  <main> connection refused",evidence:[2],answers:["a"]});
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
 
 (async () => {
@@ -149,6 +150,15 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await p.waitForSelector(".source-row[aria-pressed=true]");
       await result(true);
       assert.equal(await p.evaluate(()=>events.at(-1).exercise),"行の直接選択");
+      await begin(8);
+      assert.equal(await p.locator(".source-row.evidence").count(),0);
+      assert.equal(await p.locator(".source-row main").count(),0);
+      await p.locator(".option").filter({hasText:/b$/}).click();
+      await result(false);
+      await p.reload();
+      await p.waitForSelector(".feedback .evidence");
+      assert.equal(await p.locator(".prompt .evidence code").textContent(),"  <main> connection refused");
+      assert.equal(await p.evaluate(()=>events.at(-1).exercise),"ログ診断");
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }
