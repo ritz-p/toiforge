@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>{{.Title}} | 技術の問題集</title>
-<link rel="icon" href="data:,">
+{{if .Favicon}}<link rel="icon" type="image/png" href="favicon.png">{{else}}<link rel="icon" href="data:,">{{end}}
 <link rel="stylesheet" href="style.css">
 <script defer src="wasm_exec.js"></script>
 <script defer src="app.js"></script>
@@ -50,7 +50,8 @@
 </div>
 <div id="sets">
 {{range .Sets}}
-<button type="button" class="panel set" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
+<article class="panel book-card">
+<button type="button" class="set" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
 <span class="row">
 {{if .Categories}}
 <span class="set-paths">
@@ -66,9 +67,12 @@
 <strong>{{.Title}}</strong>
 <span class="row"><span class="set-progress muted"></span><span class="set-action"><b></b> <span aria-hidden="true">→</span></span></span>
 </button>
+<button type="button" class="browse" aria-label="{{.Title}}の問題一覧を見る">問題一覧を見る</button>
+</article>
 {{end}}
 </div>
 </section>
+<section id="book" hidden aria-labelledby="heading"></section>
 <section id="setup" hidden>
 <form id="filters" class="panel pad">
 <div class="row"><h2>出題条件</h2><button class="link" type="reset">リセット</button></div>

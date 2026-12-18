@@ -4,6 +4,16 @@
 [hidden] {
   display: none !important;
 }
+.weak-topics {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--light);
+  overflow-wrap: anywhere;
+}
+.weak-topics summary { cursor: pointer; font-weight: 700; }
+.weak-topics ul { padding-left: 1.25em; margin-bottom: 0; }
+
 #today:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
@@ -1024,6 +1034,58 @@ code {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
+}
+.book-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.browse,
+.book-card .set {
+  border: 0;
+  border-radius: 0;
+  width: 100%;
+}
+.book-card .set { flex: 1; }
+.book-card .browse {
+  text-align: left;
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--teal);
+}
+.book-card button:focus-visible { outline-offset: -4px; }
+.contents-list { margin-top: 16px; }
+.contents-list > details {
+  margin: 0;
+  padding: 0 18px 16px;
+  border-radius: 0;
+  background: white;
+}
+#intro > div { min-width: 0; }
+#heading { overflow-wrap: anywhere; text-wrap: balance; }
+.contents-list > details:not([open]) { padding-bottom: 0; }
+.contents-list > details + details { border-top: 1px solid var(--line); }
+.contents-list > details > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto 1em;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 16px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.contents-list > details > summary::-webkit-details-marker { display: none; }
+.contents-list > details > summary::after { content: "+"; color: var(--teal); }
+.contents-list > details[open] > summary::after { content: "−"; }
+.contents-list .prompt { margin: 8px 0 12px; overflow-wrap: anywhere; }
+.contents-list pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  main:has(#book:not([hidden])) .cards { display: none; }
+  .contents-list pre { padding: 10px; font-size: clamp(13px, 3.6vw, 15px); }
+  .contents-list > details > summary { grid-template-columns: auto 1fr auto auto; font-size: 14px; }
+  .contents-list > details > summary b { grid-row: 2; grid-column: 1 / -1; font-size: 16px; }
+  .contents-list .pill { justify-self: start; }
 }
 .set {
   display: flex;

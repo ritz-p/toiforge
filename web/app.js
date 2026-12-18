@@ -9,6 +9,7 @@ let setTitle = "";
 let bank,
   byId,
   categories,
+  subjectLabels,
   round,
   pos,
   playing = false;
@@ -249,6 +250,69 @@ function record(q) {
   const r = historyData[q.id];
   return r?.version === q.version ? r : null;
 }
+// History from older backups may have counters but no individual attempts.
+// Use only the last known outcome in that case, never reconstruct a sequence.
+function recentAnswers() {
+  const answers = [];
+  const seen = new Set();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const a = events[i];
+    const q = byId.get(a.id);
+    if (!q || q.version !== a.version || !record(q)) continue;
+    seen.add(a.id);
+    answers.push({ q, correct: a.correct, at: a.at });
+  }
+  for (const q of bank) {
+    const r = record(q);
+    if (r && !seen.has(q.id))
+      answers.push({ q, correct: r.streak > 0, at: r.last });
+  }
+  return answers.sort((a, b) => b.at - a.at);
+}
+
+function conceptProgress(answers) {
+  const groups = new Map();
+  for (const answer of answers) {
+    const id = answer.q.concept_id;
+    if (!id) continue;
+    if (!groups.has(id)) groups.set(id, []);
+    const list = groups.get(id);
+    if (list.length < 5) list.push(answer);
+  }
+  const progress = new Map();
+  for (const [id, list] of groups) {
+    const misses = list.filter(a => !a.correct);
+    const recovered = list[0].correct && list[1]?.correct;
+    progress.set(id, {
+      weak: misses.length >= 2 && !recovered,
+      recentMiss: !list[0].correct,
+      example: misses[0]?.q,
+      missedAt: misses[0]?.at,
+      misses: misses.length,
+      total: list.length,
+    });
+  }
+  return progress;
+}
+
+function appendWeakTopics(panel) {
+  if (!defaults.concept_review) return;
+  const weak = [...conceptProgress(recentAnswers()).values()].filter(x => x.weak);
+  if (!weak.length) return;
+  const section = el("details", undefined, "weak-topics");
+  section.append(
+    el("summary", "重点的に復習するテーマ（" + weak.length + "）"),
+    el("p", "同じテーマで直近5回までに2回以上誤答。2回連続で正解すると対象から外れます。", "muted"),
+  );
+  const list = el("ul");
+  for (const { example, misses, total } of weak) {
+    list.append(el("li", example.categories[0] + " ・ " + example.title +
+      "　直近" + total + "回中" + misses + "回誤答"));
+  }
+  section.append(list);
+  panel.append(section);
+}
+
 function parseBackup(raw) {
   const data = JSON.parse(raw);
   if (
@@ -398,9 +462,10 @@ function controls(values) {
   }
   return result;
 }
-function navigate(view, replace = false) {
+function navigate(view, replace = false, expanded = null) {
   if (restoring) return;
   const state = { view, fields: controls() };
+  if (view === "book") Object.assign(state, { title: $("book").dataset.title, expanded });
   if (view === "quiz") Object.assign(state, { id: session.id, pos });
   try {
     if (replace || (view !== "quiz" && history.state?.view === view))
@@ -494,6 +559,8 @@ function visit(state) {
         return showHistory();
       case "setup":
         return showFilters();
+      case "book":
+        return browseBook(sets.find(set => set.title === state.title), state.expanded);
       case "library":
         if (sets.length) return home();
         break;
@@ -510,7 +577,7 @@ function visit(state) {
 }
 
 function display(id, title, subtitle) {
-  for (const name of ["library", "setup", "quiz", "history"])
+  for (const name of ["library", "book", "setup", "quiz", "history"])
     $(name).hidden = name !== id;
   $("intro").hidden = id === "quiz";
   $("today").hidden = true;
@@ -628,7 +695,9 @@ function updateSets() {
     const entry = set.categories.get(selected);
     card.hidden =
       selected !== "" && (!entry || (child !== "" && !entry.children.has(child)));
+    card.parentElement.hidden = card.hidden;
     if (card.hidden) continue;
+    set.browse.onclick = () => browseBook(set);
     const ids = selected ? entry.ids : set.ids;
     groups.push(ids);
     const count = countFor(choice, ids.length);
@@ -643,7 +712,7 @@ function updateSets() {
         : (count || ids.length) + "問を解く";
     card.onclick = () => {
       if (count !== null)
-        start({ filter: { ids }, n: count, shuffle: false }, set.title);
+        start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
     };
   }
   $("mix-hint").hidden = !!selected || !canMix;
@@ -677,6 +746,55 @@ function updateSets() {
       start({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
+function browseBook(set, expanded) {
+  if (!set) throw Error("問題集が見つかりません。");
+  const selected = $("category-picks").querySelector(":checked")?.value;
+  const ids = selected ? set.categories.get(selected)?.ids : set.ids;
+  if (!ids?.length) throw Error("問題集の対象がありません。");
+  const panel = $("book");
+  panel.dataset.title = set.title;
+  const done = ids.filter(id => record(byId.get(id))).length;
+  display("book", set.title, "全" + ids.length + "問 ・ 回答済み " + done + "問");
+  const back = button("← 問題集に戻る", () => {
+    home();
+    set.browse.focus();
+  }, "link");
+  panel.replaceChildren(back);
+  const list = el("div", undefined, "panel contents-list");
+  panel.append(list);
+  let focus;
+  for (const id of ids) {
+    const q = byId.get(id);
+    const r = record(q);
+    const row = el("details");
+    const summary = el("summary");
+    summary.append(
+      el("span", "#" + q.number, "num"),
+      el("b", q.title),
+      el("span", levels[q.difficulty], "pill"),
+      el("span", !r ? "未回答" : r.streak ? "正解" : "要復習",
+        !r ? "muted" : r.streak ? "right" : "wrong"),
+    );
+    row.append(summary);
+    row.ontoggle = () => {
+      if (!row.open || row.childElementCount > 1) return;
+      const prompt = markdown(q.question, "prompt");
+      codeTools(prompt, q);
+      const solve = button("この問題を解く", () => {
+        navigate("book", true, q.id);
+        start({ filter: { ids: [q.id] }, shuffle: false }, set.title);
+      }, "primary");
+      row.append(prompt, solve);
+    };
+    list.append(row);
+    if (expanded === id) {
+      row.open = true;
+      focus = summary;
+    }
+  }
+  (focus || back).focus();
+  if (focus) focus.scrollIntoView({block: "center"});
+}
 function categoryLabels(names) {
   return call("categoryLabels", { labels: [...new Set(names)] });
 }
@@ -707,7 +825,7 @@ function initSets() {
     const ids = call("match", { filter: { category, article, tag } });
     // A partial CLI build may exclude a configured set entirely.
     if (!ids.length) {
-      card.remove();
+      card.parentElement.remove();
       continue;
     }
     const byCategory = new Map();
@@ -741,6 +859,7 @@ function initSets() {
     }
     sets.push({
       card,
+      browse: card.nextElementSibling,
       ids,
       title: card.querySelector("strong").textContent,
       categories: byCategory,
@@ -748,26 +867,99 @@ function initSets() {
   }
   initCategories();
 }
+const difficultyRank = { beginner: 0, intermediate: 1, advanced: 2 };
+
+function subjectKey(q) {
+  return subjectLabels[q.categories[0]];
+}
+
+// Up to eight different questions per subject. Repeating a single item
+// cannot by itself promote the learner to the next level.
+function subjectLevels(answers) {
+  const seen = new Set(), subjects = new Map();
+  for (const {q, correct} of answers) {
+    if (seen.has(q.id)) continue;
+    seen.add(q.id);
+    const subject = subjectKey(q);
+    if (!subjects.has(subject)) subjects.set(subject, []);
+    const sample = subjects.get(subject);
+    if (sample.length < 8) sample.push({ correct, rank: difficultyRank[q.difficulty] });
+  }
+  const levels = new Map();
+  for (const [subject, sample] of subjects) {
+    if (sample.length < 3) continue;
+    const right = sample.filter(a => a.correct);
+    const strong = right.length / sample.length >= 0.75;
+    const harder = right.filter(a => a.rank >= 1).length;
+    levels.set(subject, strong ? (harder >= 3 ? 2 : 1) : 0);
+  }
+  return levels;
+}
+
+function distance(q, targets) {
+  const target = targets.get(subjectKey(q)) ?? 0;
+  return Math.abs(target - difficultyRank[q.difficulty]);
+}
+
+// For ordinary single-book samples keep the existing random draw, but
+// narrow its pool when there is enough evidence. Never narrow explicit
+// filters, a full run, a category mix or a requested presentation mode.
+function bookPool(ids, count) {
+  if (!count || count >= ids.length || $("mode").value !== "standard") return ids;
+  const targets = subjectLevels(recentAnswers());
+  const pool = ids.map(id => byId.get(id));
+  if (!pool.every(q => targets.has(subjectKey(q)))) return ids;
+  const now = Date.now();
+  const score = q => {
+    const r = record(q);
+    if (r && r.due <= now) return -1;
+    return distance(q, targets) + (r ? 3 : 0);
+  };
+  return pool.map(q => ({ id: q.id, rank: score(q), draw: Math.random() }))
+    .sort((a, b) => a.rank - b.rank || a.draw - b.draw)
+    .slice(0, count)
+    .map(x => x.id);
+}
+
 function todayPlan(now) {
   const due = [], missed = [], peers = [], fresh = [];
-  const weak = new Set();
+  const answers = recentAnswers();
+  const targets = subjectLevels(answers);
+  const progress = defaults.concept_review
+    ? conceptProgress(answers) : new Map();
+  // A single recent error warrants a first transfer exercise. Reserve a
+  // separate slot for repeated difficulty, even after a correct retry.
+  const candidates = new Map();
   for (const q of bank) {
     const r = record(q);
-    if (!r) continue;
-    if (r.due <= now) due.push(q);
-    else if (!r.streak) missed.push(q);
-    if (defaults.concept_review && !r.streak && q.concept_id)
-      weak.add(q.concept_id);
+    const topic = progress.get(q.concept_id);
+    if (r && r.due <= now) due.push(q);
+    else if (r && !r.streak) missed.push(q);
+    else if (topic && (topic.weak || topic.recentMiss) &&
+      topic.example.id !== q.id && (!r || (topic.weak && r.last < topic.missedAt))) {
+      const old = candidates.get(q.concept_id);
+      const rank = item => topic.weak ? difficultyRank[item.difficulty] : distance(item, targets);
+      const prior = old && record(old);
+      if (!old || (prior && !r) || (!!r === !!prior &&
+          (rank(q) < rank(old) || (rank(q) === rank(old) && r && r.last < prior.last))))
+        candidates.set(q.concept_id, q);
+    }
+    if (!r) fresh.push(q);
   }
-  for (const q of bank) {
-    if (!record(q)) (weak.has(q.concept_id) ? peers : fresh).push(q);
-  }
+  const priority = q => progress.get(q.concept_id)?.weak ? 1 : 0;
+  peers.push(...candidates.values());
+  peers.sort((a, b) => priority(b) - priority(a) || Number(!!record(a)) - Number(!!record(b)));
   const earliest = (a, b) => record(a).due - record(b).due;
   due.sort(earliest);
-  missed.sort(earliest);
-  // Reserve a place for each available review type before filling from overdue items.
+  missed.sort((a, b) => priority(b) - priority(a) || earliest(a, b));
+  // After review slots, prefer an appropriate next step in a practised
+  // subject. A cold start begins with the fundamentals.
+  fresh.sort((a, b) => distance(a, targets) - distance(b, targets)
+    || Number(targets.has(subjectKey(b))) - Number(targets.has(subjectKey(a))));
+  const reserved = new Set(peers);
   const first = [due[0], missed[0], peers[0]].filter(Boolean);
-  const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1), ...fresh].slice(0, 10);
+  const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1),
+    ...fresh.filter(q => !reserved.has(q))].slice(0, 10);
   return { due, missed, peers, items };
 }
 function showToday() {
@@ -780,7 +972,7 @@ function showToday() {
   summary.append(el("h2", "今日の復習"));
   summary.append(el("p", reviewCount
     ? ["期限到来 " + due.length + " 問", "期限前の誤答 " + missed.length + " 問",
-        ...(defaults.concept_review ? ["苦手な概念の新問 " + peers.length + " 問"] : [])].join(" ・ ")
+        ...(defaults.concept_review ? ["復習用の類題 " + peers.length + " 問"] : [])].join(" ・ ")
     : items.length ? "復習対象はありません。未回答の問題から始めましょう。"
     : "今日の復習は完了しました。", "muted"));
   panel.append(summary);
@@ -907,6 +1099,7 @@ function showHistory() {
     ),
     actions,
   );
+  appendWeakTopics(panel);
   const stats = call("stats", { events });
   panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
   const file = el("input");
@@ -1154,8 +1347,10 @@ function codeTools(prompt, q) {
     const language = code.className.match(/\blanguage-([\w+-]+)/)?.[1] || "";
     bar.append(el("span", language), copy);
     code.parentElement.before(bar);
-    if (!/^(go|rust|sql|bash|sh|hcl|terraform)$/i.test(language)) continue;
-    const tokens = /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
+    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) continue;
+    const tokens = language.toLowerCase() === "lean"
+      ? /#(?:eval|check|print)\b|\b(?:example|theorem|def|fun|match|with|let|if|then|else|by|intro|apply|exact|rw|rfl|true|false|Prop|Nat|Bool|Option|some|none|\d+)\b/g
+      : /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
     let i = 0;
     code.replaceChildren();
     for (const match of raw.matchAll(tokens)) {
@@ -1464,6 +1659,7 @@ async function init() {
   call("load", { bank });
   byId = new Map(bank.map((q) => [q.id, q]));
   categories = [...new Set(bank.flatMap((q) => q.categories))];
+  subjectLabels = categoryLabels(categories);
   initSets();
   $("custom").onclick = showFilters;
   if (sets.length) $("library").querySelector(".amount").oninput = updateSets;

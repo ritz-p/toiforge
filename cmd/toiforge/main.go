@@ -81,6 +81,8 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
+	Favicon  string `toml:"favicon"`
+	icon     []byte
 	Sets     []problemSet  `toml:"sets"`
 	Learning quiz.Settings `toml:"learning"`
 	Title    string        `toml:"title"`
@@ -146,6 +148,12 @@ func run(args []string) error {
 	}
 	if strings.TrimSpace(cfg.Title) == "" || cfg.Content == "" || !content.WebURL(cfg.Blog) {
 		return errors.New("title, blog_url, content を確認してください")
+	}
+	if cfg.Favicon != "" {
+		cfg.icon, err = readIcon(filepath.Dir(*cfgPath), cfg.Favicon)
+		if err != nil {
+			return fmt.Errorf("favicon: %w", err)
+		}
 	}
 	bank, err := content.Load(cfg.Content)
 	if err != nil {
@@ -222,6 +230,9 @@ func generate(cfg config, bank []quiz.Problem) error {
 		return err
 	}
 	files := map[string][]byte{"questions.json": payload}
+	if cfg.icon != nil {
+		files["favicon.png"] = cfg.icon
+	}
 	for _, name := range []string{"web/style.css", "web/app.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"} {
 		data, err := os.ReadFile(name)
 		if err != nil {
