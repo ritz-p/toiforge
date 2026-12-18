@@ -36,11 +36,24 @@ const url = new URL(process.env.URL || "http://127.0.0.1:8787/").origin;
       await path("/sets/sums");
       await p.goto(url + "/sets/sums");
       await click("#book summary");
+      await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        configurable: true, value: { writeText: async url => { window.copied = url; } },
+      }));
+      await p.locator("#book .share-question button").press("Enter");
+      await wait("#book .share-question span:not(:empty)");
+      assert.equal(await p.evaluate(() => window.copied), "https://quiz.example.org/questions/1");
       await click("#book .primary");
       await path("/questions/1");
       await click(".option");
       await p.reload();
       await wait(".option[aria-pressed=true]");
+      await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async () => { throw Error("denied"); } },
+      }));
+      await click("#quiz .share-question button");
+      await wait("#quiz .share-question input:focus");
+      assert.equal(await p.inputValue("#quiz .share-question input"), "https://quiz.example.org/questions/1");
+      assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
       await click("#quiz .primary");
       await wait(".feedback");
       const fresh = await p.context().newPage();

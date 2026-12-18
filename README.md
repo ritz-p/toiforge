@@ -12,6 +12,8 @@
 
 末尾のスラッシュを自動追加するリダイレクトは、再読み込み時に履歴エントリを失う場合がある。各パスをそのまま 200 で配信する（Workers Static Assets では `html_handling = "drop-trailing-slash"`）。この構成で `URL=http://127.0.0.1:8787/ node tests/sharing.cjs` を実行できる。
 
+出題画面または問題一覧の「リンクをコピー」で、設定した公開 URL と問題番号だけをコピーできる。クリップボードへの書き込みを許可していない場合は、読み取り専用欄から手動でコピーする。
+
 ## WSL で試す
 
 Docker Engine と Compose が使える WSL のシェルで実行する。Go は Docker イメージに含まれる。初回はイメージと Go モジュールを取得する。ZIP を Windows 経由で展開した場合は `chmod +x toiforge` を実行する。

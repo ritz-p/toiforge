@@ -1376,6 +1376,16 @@ code {
   color: var(--teal);
 }
 .book-card button:focus-visible { outline-offset: -4px; }
+.share-question, .question-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.question-meta { justify-content: space-between; }
+.share-question .link { min-height: 36px; padding: 4px 0; font-size: .9rem; }
+.share-question input { flex: 1 0 100%; min-width: 0; width: 100%; }
 .contents-list { margin-top: 16px; }
 .contents-list > details {
   margin: 0;
