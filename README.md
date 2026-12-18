@@ -545,6 +545,10 @@ answers: [b]
 
 `type: repair` では `situation` に修正前のコードや設定、`question` に満たしたい条件を書きます。例えば `SELECT count(*) FROM t` を「x が NULL の行だけ除外して数える」に直す場合、候補の text に `SELECT count(x) FROM t` のような修正後のコードを書きます。正解は1つです。選ぶたびに修正案をプレビューし、採点後に理由を確認できます。
 
+## グループ分類
+
+`type: grouping` はマッチングと同じ操作で、グループを何度でも選べます。例えば `items: ["2", "3", "4"]` を偶数と奇数に分けるなら、choices に even と odd の2候補を用意し、`answers: [even, odd, even]` とします。全グループに1項目以上を割り当てます。項目ごとに結果を比較し、全項目が合った場合に1問正解とします。
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p

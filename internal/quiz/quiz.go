@@ -127,7 +127,7 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
-	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" {
+	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" || q.Type == "grouping" {
 		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {

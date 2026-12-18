@@ -7,6 +7,7 @@ const examples = [
   {type:"matching", items:["甲","乙","丙"], answers:["c","a","b"]},
   {type:"next_step", situation:"<p>変更あり</p>", answers:["c"]},
   {type:"repair", situation:"<p>修正対象</p>", answers:["b"]},
+  {type:"grouping", items:["1","2","3","4"], answers:["a","b","a","c"]},
 ];
 
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
@@ -85,6 +86,14 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await choose("a");
       await result(false);
       assert.equal(await p.locator(".revision").count(),0);
+      await begin(4);
+      for (const [i,id] of ["a","b","a"].entries()) await fields.nth(i).selectOption(id);
+      await p.reload();
+      await fields.nth(3).selectOption("c");
+      await result(true);
+      await p.reload();
+      await p.waitForSelector(".feedback");
+      assert.equal(await p.locator("dd.right").count(),4);
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }

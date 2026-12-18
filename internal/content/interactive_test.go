@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestGrouping(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "grouping"
+	p.Items = []string{"one", "two", "three"}
+	p.Answers = []string{"a", "b", "a"}
+	if err := validate(p); err != nil {
+		t.Fatal(err)
+	}
+	if !p.Correct(p.Answers) || p.Correct([]string{"a", "a", "b"}) {
+		t.Fatal("group assignments")
+	}
+	p.Answers = []string{"b", "b", "b"}
+	if validate(p) == nil {
+		t.Fatal("unused group")
+	}
+}
+
 func TestMatching(t *testing.T) {
 	p := orderingProblem()
 	p.Type = "matching"
