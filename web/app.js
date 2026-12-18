@@ -1010,6 +1010,7 @@ function browseBook(set, expanded) {
       if (!row.open || row.childElementCount > 1) return;
       const prompt = markdown(q.question, "prompt");
       codeTools(prompt, q);
+      if (q.source) prompt.append(sourceView(q));
       const solve = button("この問題を解く", () => {
         navigate("book", true, q.id);
         start({ filter: { ids: [q.id] }, shuffle: false }, set.title);

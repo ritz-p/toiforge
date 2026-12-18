@@ -159,6 +159,16 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await p.waitForSelector(".feedback .evidence");
       assert.equal(await p.locator(".prompt .evidence code").textContent(),"  <main> connection refused");
       assert.equal(await p.evaluate(()=>events.at(-1).exercise),"ログ診断");
+      await p.getByText("解説を隠して思い出す",{exact:true}).click();
+      assert.equal(await p.locator(".prompt .evidence").count(),0);
+      await p.getByText("答えを確認する",{exact:true}).click();
+      assert.equal(await p.locator(".prompt .evidence").count(),1);
+      for (const id of ["case-7", "case-8"]) {
+        await p.evaluate(id => browseBook({title:"例", ids:[id]}, id), id);
+        await p.waitForSelector("#book .source-view");
+        assert.equal(await p.locator("#book .source-row").count(), id==="case-7" ? 5 : 2);
+        assert.equal(await p.locator("#book .source-view button, #book .evidence").count(),0);
+      }
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }
