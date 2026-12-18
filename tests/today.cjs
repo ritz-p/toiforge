@@ -16,7 +16,44 @@ const assert = require("node:assert/strict");
       const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goto(url);
       await p.waitForSelector("#today button");
-      assert.match(await p.innerText("#today"), /新しい問題 4/);
+      assert.match(await p.innerText("#today"), /復習対象はありません/);
+      assert.equal(await p.innerText("#today button"), "4問を始める →");
+      // Four missed concepts, four unseen peers and more new questions.
+      await p.evaluate(() => {
+        const source = bank[0];
+        bank = Array.from({ length: 16 }, (_, i) => ({
+          ...source, id: "sample-" + i, concept_id: "topic-" + (i < 8 ? i % 4 : i),
+        }));
+        byId = new Map(bank.map(q => [q.id, q]));
+        for (const [i, q] of bank.slice(0, 4).entries()) {
+          historyData[q.id] = { version: q.version, last: i, streak: 0,
+            due: i < 3 ? 0 : Date.now() + 60000 };
+        }
+        showToday();
+      });
+      const counts = p.locator("#today p span");
+      assert.deepEqual(await counts.allTextContents(), ["期限到来 3問", "期限前の誤答 1問", "類題 4問", "新問 2問"]);
+      assert.equal(await p.innerText("#today button"), "10問を始める →");
+      for (const width of [320, 390, 740, 741, 1280]) {
+        await p.setViewportSize({width, height: 820});
+        const mobile = width <= 740;
+        const box = await p.locator("#today").evaluate(card => {
+          const style = getComputedStyle(card);
+          const btn = card.querySelector("button");
+          const rows = new Set([...card.querySelectorAll("span")].map(s => s.offsetTop));
+          return [style.padding, rows.size, card.scrollWidth <= card.clientWidth,
+            btn.offsetWidth === card.clientWidth - 2 * parseFloat(style.paddingLeft)];
+        });
+        assert.deepEqual(box, [mobile ? "16px" : "18px 24px", mobile ? 2 : 1, true, mobile]);
+      }
+      await p.evaluate(() => {
+        for (const q of bank.slice(8)) historyData[q.id] = { version: q.version, last: 5, streak: 1, due: 0 };
+        showToday();
+      });
+      assert.deepEqual(await counts.allTextContents(), ["期限到来 8問", "期限前の誤答 1問", "類題 1問"]);
+      await p.setViewportSize({width: 320, height: 820});
+      await p.reload();
+      await p.waitForSelector("#today button");
       assert.deepEqual(await p.evaluate(() => {
         const now = Date.now();
         for (const q of bank) historyData[q.id] = { version: q.version, streak: 1, due: now + 10000 };
