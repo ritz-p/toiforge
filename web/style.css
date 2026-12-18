@@ -619,6 +619,28 @@ pre {
   font-size: 15px;
   font-weight: 400;
 }
+.context {
+  margin: 14px 0;
+  font-size: 15px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.context summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 600;
+}
+.context p { white-space: pre-wrap; }
+.code-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--dim);
+}
+.code-tools + pre { margin-top: 2px; }
+.prompt pre .keyword { color: #88e1ff; }
+.prompt pre .literal { color: #f6d696; }
 #quiz pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -21,6 +21,8 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Environment    string      `json:"environment,omitempty"`
+	FullCode       string      `yaml:"full_code" json:"full_code,omitempty"`
 	ShuffleChoices *bool       `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
 	Variants       []Variant   `json:"variants,omitempty"`
 	ConceptID      string      `yaml:"concept_id" json:"concept_id,omitempty"`
