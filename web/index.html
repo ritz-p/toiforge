@@ -1,19 +1,20 @@
-<!doctype html>
+{{define "head"}}<!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>{{.Title}} | 技術の問題集</title>
-{{if .Favicon}}<link rel="icon" type="image/png" href="favicon.png">{{else}}<link rel="icon" href="data:,">{{end}}
-<link rel="stylesheet" href="style.css">
-<script defer src="wasm_exec.js"></script>
-<script defer src="app.js"></script>
-</head>
-<body data-blog="{{.Blog}}" data-learning="{{.LearningJSON}}">
+<title>{{.Page.Heading}}</title>
+{{if .SiteURL}}<link rel="canonical" href="{{.SiteURL}}{{.Page.Path}}">{{end}}
+{{if .Favicon}}<link rel="icon" type="image/png" href="{{if .SiteURL}}/{{end}}favicon.png">{{else}}<link rel="icon" href="data:,">{{end}}
+<link rel="stylesheet" href="{{if .SiteURL}}/{{end}}style.css">
+<script defer src="{{if .SiteURL}}/{{end}}wasm_exec.js"></script>
+<script defer src="{{if .SiteURL}}/{{end}}app.js"></script>
+{{end}}{{template "head" .}}</head>
+<body data-site="{{.SiteURL}}" data-categories="{{.CategoryPaths}}" data-blog="{{.Blog}}" data-learning="{{.LearningJSON}}">
 <header><div class="wrap bar">
-<a class="brand" href="./"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="6" width="22" height="26" rx="5" fill="#1e3441" transform="rotate(-12 14 19)"/><rect x="10" y="4" width="23" height="27" rx="5" fill="#0b826e" stroke="white" stroke-width="2" transform="rotate(9 21 17)"/><path d="M16 17l4 5 8-9" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Title}}</a>
+<a class="brand" href="{{if .SiteURL}}/{{else}}./{{end}}"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="6" width="22" height="26" rx="5" fill="#1e3441" transform="rotate(-12 14 19)"/><rect x="10" y="4" width="23" height="27" rx="5" fill="#0b826e" stroke="white" stroke-width="2" transform="rotate(9 21 17)"/><path d="M16 17l4 5 8-9" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Title}}</a>
 <nav><button id="home" disabled class="active">演習</button><button id="records" disabled>学習履歴</button></nav>
 </div></header>
 <main class="wrap">
@@ -51,7 +52,7 @@
 <div id="sets">
 {{range .Sets}}
 <article class="panel book-card">
-<button type="button" class="set" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
+<button type="button" class="set" data-slug="{{.Slug}}" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
 <span class="row">
 {{if .Categories}}
 <span class="set-paths">

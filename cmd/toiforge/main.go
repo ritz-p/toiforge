@@ -25,6 +25,7 @@ type setCategory struct {
 }
 
 type problemSet struct {
+	Slug       string        `toml:"slug"`
 	Title      string        `toml:"title"`
 	Category   string        `toml:"category"`
 	Article    string        `toml:"article"`
@@ -81,13 +82,15 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
-	Favicon  string `toml:"favicon"`
-	icon     []byte
-	Sets     []problemSet  `toml:"sets"`
-	Learning quiz.Settings `toml:"learning"`
-	Title    string        `toml:"title"`
-	Blog     string        `toml:"blog_url"`
-	Content  string        `toml:"content"`
+	SiteURL       string            `toml:"site_url"`
+	CategorySlugs map[string]string `toml:"category_slugs"`
+	Favicon       string            `toml:"favicon"`
+	icon          []byte
+	Sets          []problemSet  `toml:"sets"`
+	Learning      quiz.Settings `toml:"learning"`
+	Title         string        `toml:"title"`
+	Blog          string        `toml:"blog_url"`
+	Content       string        `toml:"content"`
 }
 
 func (c config) LearningJSON() (string, error) {
@@ -162,6 +165,9 @@ func run(args []string) error {
 	if err := validateSets(cfg.Sets, bank); err != nil {
 		return err
 	}
+	if _, _, err := routes(&cfg, bank); err != nil {
+		return err
+	}
 	if cmd == "audit" {
 		out := json.NewEncoder(os.Stdout)
 		out.SetIndent("", "  ")
@@ -225,8 +231,8 @@ func generate(cfg config, bank []quiz.Problem) error {
 	if err != nil {
 		return err
 	}
-	var html bytes.Buffer
-	if err := t.Execute(&html, cfg); err != nil {
+	pages, paths, err := routes(&cfg, bank)
+	if err != nil {
 		return err
 	}
 	files := map[string][]byte{"questions.json": payload}
@@ -248,7 +254,7 @@ func generate(cfg config, bank []quiz.Problem) error {
 			return err
 		}
 	}
-	return write("index.html", html.Bytes())
+	return writePages(t, cfg, pages, paths)
 }
 
 func write(name string, data []byte) error {
@@ -261,5 +267,10 @@ func write(name string, data []byte) error {
 	if err := errors.Join(e, file.Chmod(0644), file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), filepath.Join("dist", name))
+	root, err := os.OpenRoot("dist")
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.Rename(filepath.Base(file.Name()), name)
 }

@@ -1,6 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const defaults = JSON.parse(document.body.dataset.learning);
+const siteURL = document.body.dataset.site;
+const assetRoot = siteURL ? "/" : "";
 const key = "toideck:history:v1";
 const sets = [];
 const childPicks = new Map();
@@ -2406,8 +2408,8 @@ async function init() {
   }
   const go = new Go();
   const [data, wasm] = await Promise.all([
-    fetch("questions.json").then((r) => r.json()),
-    WebAssembly.instantiateStreaming(fetch("quiz.wasm"), go.importObject),
+    fetch(assetRoot + "questions.json").then((r) => r.json()),
+    WebAssembly.instantiateStreaming(fetch(assetRoot + "quiz.wasm"), go.importObject),
   ]);
   go.run(wasm.instance);
   bank = data;
