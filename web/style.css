@@ -1337,6 +1337,7 @@ code {
 .sequence .incoming .arrow {
   transform: rotate(180deg);
 }
+.visual .direction,
 .edge .direction,
 .sequence .direction {
   position: absolute;
