@@ -183,9 +183,53 @@ function studyFigure(code) {
   return figure;
 }
 
+// Diagram source remains readable when a renderer cannot handle it.
+function visualField(tag, value) {
+  const focus = value.startsWith("! ");
+  const field = el(tag, focus ? value.slice(2) : value);
+  if (focus) {
+    field.className = "visual-focus";
+    field.prepend(el("span", "注目：", "direction"));
+  }
+  return field;
+}
+
+function visualArray(rows) {
+  const list = el("ol");
+  list.setAttribute("role", "list");
+  for (const fields of rows) {
+    if (fields.length !== 3) return;
+    const [index, value, note] = fields;
+    const item = el("li");
+    item.append(el("span", index), visualField("strong", value), el("span", note));
+    list.append(item);
+  }
+  return list;
+}
+
+const visualRenderers = {
+  array: visualArray,
+};
+
+function renderVisuals(content) {
+  for (const code of content.querySelectorAll("pre > code")) {
+    const kind = Object.keys(visualRenderers).find(k => code.classList.contains("language-" + k));
+    if (!kind) continue;
+    const [title, ...lines] = code.textContent.trim().split(/\r?\n/);
+    const rows = lines.map(line => line.split(" | ").map(field => field.trim()));
+    if (!title || !rows.length || rows.some(row => row.some(v => !v || v === "!"))) continue;
+    const body = visualRenderers[kind](rows);
+    if (!body) continue;
+    const fig = el("figure", undefined, "visual visual-" + kind);
+    fig.append(el("figcaption", title), body);
+    code.parentElement.replaceWith(fig);
+  }
+}
+
 // Enhance only fenced examples in feedback.
 function explanation(html, cls) {
   const content = markdown(html, cls);
+  renderVisuals(content);
   for (const code of content.querySelectorAll(
     "pre > code:is(.language-flow, .language-parts)",
   )) {

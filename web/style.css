@@ -536,6 +536,60 @@ button.option:not(:disabled):hover,
   background: var(--light);
   color: #006151;
 }
+.visual {
+  margin: 18px 0;
+  padding: clamp(10px, 2vw, 16px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.visual figcaption {
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+.visual :is(ol, ul) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.visual .visual-focus {
+  background: #dbf5eb;
+  color: #005c4c;
+  box-shadow: inset 0 -3px var(--teal);
+  font-weight: 700;
+}
+.visual-focus::before {
+  content: "◆ ";
+  font-size: 0.72em;
+}
+.visual-array ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.visual-array li {
+  flex: 1 1 3.4em;
+  min-width: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.visual-array strong {
+  display: block;
+  border-radius: 6px;
+  background: #edf3f7;
+  padding: 7px 3px;
+  margin: 4px 0;
+  font-size: 16px;
+}
+.visual-array li > span {
+  color: #435664;
+  font-size: 13px;
+}
+
 .flow,
 .parts {
   margin: 18px 0;
