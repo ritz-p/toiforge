@@ -20,12 +20,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 18px 24px;
   margin-bottom: 18px;
   border-left: 4px solid var(--teal);
 }
 #today h2 { font-size: 18px; margin: 0; }
-#today p { margin: 4px 0 0; }
-#today .primary { margin: 0; width: auto; }
+#today p { margin: 4px 0 0; font-size: 14px; }
+#today .today-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+#today .primary { margin: 0; width: auto; padding: 12px 24px; }
+@media (max-width: 740px) {
+  #today:not([hidden]) { padding: 16px; }
+  #today .today-counts {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+  #today .primary { width: 100%; }
+}
 .related-next { display: block; margin-top: 16px; }
 
 :root {
