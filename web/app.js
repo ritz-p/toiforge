@@ -414,9 +414,8 @@ function rememberControls() {
   const view = history.state?.view;
   if (view === "setup" || view === "library") navigate(view, true);
 }
-function newSession() {
-  const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
-  const saved = round.map((q) => ({
+function saveItem(q) {
+  return {
     id: q.id,
     version: q.version,
     variant_id: q.variant_id,
@@ -426,7 +425,11 @@ function newSession() {
     layout: q.layout,
     decoration: q.decoration,
     retrieval: q.retrieval,
-  }));
+  };
+}
+function newSession() {
+  const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  const saved = round.map(saveItem);
   session = {
     id,
     setTitle,
@@ -510,6 +513,8 @@ function display(id, title, subtitle) {
   for (const name of ["library", "setup", "quiz", "history"])
     $(name).hidden = name !== id;
   $("intro").hidden = id === "quiz";
+  $("today").hidden = true;
+  if (id === "library" || (id === "setup" && !sets.length)) showToday();
   $("heading").textContent = title || "";
   $("subtitle").textContent = subtitle || "";
   $("home").classList.toggle("active", id !== "history");
@@ -742,6 +747,51 @@ function initSets() {
     });
   }
   initCategories();
+}
+function todayPlan(now) {
+  const due = [], missed = [], peers = [], fresh = [];
+  const weak = new Set();
+  for (const q of bank) {
+    const r = record(q);
+    if (!r) continue;
+    if (r.due <= now) due.push(q);
+    else if (!r.streak) missed.push(q);
+    if (defaults.concept_review && !r.streak && q.concept_id)
+      weak.add(q.concept_id);
+  }
+  for (const q of bank) {
+    if (!record(q)) (weak.has(q.concept_id) ? peers : fresh).push(q);
+  }
+  const earliest = (a, b) => record(a).due - record(b).due;
+  due.sort(earliest);
+  missed.sort(earliest);
+  // Reserve a place for each available review type before filling from overdue items.
+  const first = [due[0], missed[0], peers[0]].filter(Boolean);
+  const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1), ...fresh].slice(0, 10);
+  return { due, missed, peers, items };
+}
+function showToday() {
+  const panel = $("today");
+  const { due, missed, peers, items } = todayPlan(Date.now());
+  const reviewCount = due.length + missed.length + peers.length;
+  panel.replaceChildren();
+  panel.hidden = false;
+  const summary = el("div");
+  summary.append(el("h2", "今日の復習"));
+  summary.append(el("p", reviewCount
+    ? ["期限到来 " + due.length + " 問", "期限前の誤答 " + missed.length + " 問",
+        ...(defaults.concept_review ? ["苦手な概念の新問 " + peers.length + " 問"] : [])].join(" ・ ")
+    : items.length ? "復習対象はありません。未回答の問題から始めましょう。"
+    : "今日の復習は完了しました。", "muted"));
+  panel.append(summary);
+  if (!items.length) return;
+  const label = reviewCount ? "今日の復習" : "新しい問題";
+  const count = Math.min(reviewCount, items.length);
+  const extra = count && items.length > count ? "（新問 " + (items.length - count) + " 問を含む）" : "";
+  panel.append(button(label + " " + items.length + " 問" + extra, () => {
+    const ids = items.map(q => q.id);
+    start({ filter: {ids}, shuffle: false }, label, ids);
+  }, "primary"));
 }
 function home() {
   if (!leave()) return;
@@ -1011,7 +1061,7 @@ function preview() {
     $("message").hidden = false;
   }
 }
-function start(params, title = "") {
+function deal(params) {
   const settings = {
     ...defaults,
     shuffle_choices: $("choiceShuffle").checked,
@@ -1019,13 +1069,17 @@ function start(params, title = "") {
     shuffle_decoration: $("varyDecoration").checked,
     retrieval_practice: $("retrieval").checked,
   };
-  round = call("start", {
+  return call("start", {
     ...params,
     mode: $("mode").value,
     now: Date.now(),
     settings,
     records: historyData,
   });
+}
+function start(params, title = "", order = null) {
+  round = deal(params);
+  if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   setTitle = title;
   pos = 0;
   newSession();
@@ -1273,6 +1327,30 @@ function question() {
       navigate("quiz");
       if (pos < round.length) question();
       else finish();
+    }
+    // Never move a graded item or replace an in-progress answer on back navigation.
+    if (defaults.concept_review && q.concept_id && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
+      const peers = bank.filter(p => p.concept_id === q.concept_id && p.id !== q.id);
+      const pending = round.findIndex((p, i) => i > pos && p.concept_id === q.concept_id);
+      const extra = peers.filter(p => !round.some(item => item.id === p.id));
+      const candidate = extra.find(p => !record(p)) || extra[0];
+      if (pending >= 0 || candidate) {
+        const existing = pending >= 0;
+        const label = existing ? "関連問題を次に解く" : "関連問題を追加して解く（＋1問）";
+        box.append(button(label, () => {
+          if (existing) {
+            round.splice(pos + 1, 0, round.splice(pending, 1)[0]);
+            session.saved.splice(pos + 1, 0, session.saved.splice(pending, 1)[0]);
+          } else {
+            const [item] = deal({filter: {ids: [candidate.id]}, shuffle: false});
+            const saved = session.saved.slice();
+            saved.splice(pos + 1, 0, saveItem(item));
+            round = call("resume", {saved, settings: defaults});
+            session.saved = saved;
+          }
+          next();
+        }, "related-next"));
+      }
     }
     const actions = el("div", undefined, "study-actions");
     actions.append(
