@@ -70,6 +70,19 @@ func TestNextStep(t *testing.T) {
 	}
 }
 
+func TestHotspot(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "hotspot"
+	p.Answers = []string{"a"}
+	if validate(p) == nil {
+		t.Fatal("missing diagram")
+	}
+	p.Diagram = &quiz.Diagram{Kind: "tree", Title: "選択", Rows: []string{"- root", "-- □", "-- □"}}
+	if err := validate(p); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSpotError(t *testing.T) {
 	p := orderingProblem()
 	p.Type = "spot_error"

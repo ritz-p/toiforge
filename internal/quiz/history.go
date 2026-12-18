@@ -80,6 +80,8 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 		a.Exercise = "間違い修正"
 	} else if p.Type == "grouping" {
 		a.Exercise = "グループ分類"
+	} else if p.Type == "hotspot" {
+		a.Exercise = "図中の直接選択"
 	} else if p.Type == "fill" {
 		a.Exercise = "穴埋め"
 	}

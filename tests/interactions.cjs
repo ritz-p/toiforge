@@ -8,6 +8,7 @@ const examples = [
   {type:"next_step", situation:"<p>変更あり</p>", answers:["c"]},
   {type:"repair", situation:"<p>修正対象</p>", answers:["b"]},
   {type:"grouping", items:["1","2","3","4"], answers:["a","b","a","c"]},
+  {type:"hotspot", answers:["c"], diagram:{kind:"tree",title:"分岐",rows:["- □","-- □","-- □"]}},
 ];
 
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
@@ -94,6 +95,10 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await p.reload();
       await p.waitForSelector(".feedback");
       assert.equal(await p.locator("dd.right").count(),4);
+      await begin(5);
+      await p.locator(".visual-tree .target").last().press("Enter");
+      await result(true);
+      assert.equal(await p.locator(".visual-tree .target.good").count(),1);
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }
