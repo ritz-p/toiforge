@@ -1474,8 +1474,15 @@ function fillFigure(q, ids) {
   const d = q.diagram;
   let number = 0;
   const rows = d.rows.map(row => row.replaceAll("□", () => "□" + ++number));
-  const fig = sequenceFigure(...d.actors, rows.map(row =>
-    /^([^:]+?) -> ([^:]+?): (.+)$/.exec(row)));
+  let fig;
+  if (d.kind === "sequence") {
+    fig = sequenceFigure(...d.actors, rows.map(row =>
+      /^([^:]+?) -> ([^:]+?): (.+)$/.exec(row)));
+  } else {
+    fig = el("figure", undefined, "visual visual-" + d.kind);
+    const body = visualRenderers[d.kind](rows.map(row => row.split(" | ")));
+    fig.append(el("figcaption", d.title), body);
+  }
   // Substitute only after parsing. A choice cannot change a route or inject markup.
   const walker = document.createTreeWalker(fig, NodeFilter.SHOW_TEXT);
   const blanks = [];
@@ -1504,7 +1511,9 @@ function answerFigure(q, ids) {
     });
     return sequenceFigure(left, right, rows);
   }
-  return stepsFor(q, ids);
+  const flow = stepsFor(q, ids);
+  flow.classList.add("procedure");
+  return flow;
 }
 
 function stepsFor(q, ids) {

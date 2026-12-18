@@ -9,6 +9,7 @@ import (
 )
 
 type Diagram struct {
+	Title  string   `json:"title,omitempty"`
 	Rows   []string `json:"rows,omitempty"`
 	Kind   string   `json:"kind"`
 	Actors []string `json:"actors,omitempty"`

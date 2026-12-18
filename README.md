@@ -228,6 +228,27 @@ answers: [ask, book]
 
 メッセージ全体を □ に置き換える。上から空欄順に answers を指定し、同一 ID は1回だけ使用する。1か所なら別の候補を押すと上書き、複数なら選択を解除して修正できる。
 
+### 通信以外の図に空欄を置く
+
+図を指定しない並べ替えは手順を縦につないで表示する。穴埋めには、次のように解説用の state・table・array・tree・graph の行を流用できる。
+
+```yaml
+type: fill
+diagram:
+  kind: table
+  title: 1ずつ増やした値
+  rows:
+    - "入力 | 出力"
+    - "2 | □"
+    - "4 | □"
+choices:
+  - {id: five, text: "5", explanation: 4に1を足す。}
+  - {id: three, text: "3", explanation: 2に1を足す。}
+answers: [three, five]
+```
+
+title は図の見出し。rows のセルや木・グラフのノード全体を □ にする。表や状態の列名に空欄は使えない。空欄番号はソースの上から、同じ行では記述順に振られる。選択肢は図に収まる短い文字列にする。
+
 ### 解説で通信の順序を示す
 
 全体または選択肢の `explanation` で、2者間のやり取りを `sequence` コードブロックに書ける。
