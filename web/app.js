@@ -276,7 +276,37 @@ function visualGraph(rows) {
   return list;
 }
 
+function visualTree(rows) {
+  const root = el("ul");
+  const path = [];
+  for (const fields of rows) {
+    if (fields.length > 2) return;
+    const match = /^(-{1,6}) (.+)$/.exec(fields[0]);
+    if (!match || !match[2].trim() || match[2].trim() === "!") return;
+    const depth = match[1].length;
+    if (depth > path.length + 1 || (depth === 1 && root.children.length)) return;
+    let list = root;
+    if (depth > 1) {
+      const parent = path[depth - 2];
+      list = parent.querySelector(":scope > ul");
+      if (!list) {
+        list = el("ul");
+        parent.append(list);
+      }
+    }
+    list.setAttribute("role", "list");
+    const item = el("li");
+    item.append(visualField("b", match[2].trim()));
+    if (fields.length === 2) item.append(el("div", fields[1], "figure-note"));
+    list.append(item);
+    path.length = depth - 1;
+    path.push(item);
+  }
+  return root;
+}
+
 const visualRenderers = {
+  tree: visualTree,
   graph: visualGraph,
   table: visualTable,
   state: visualState,
