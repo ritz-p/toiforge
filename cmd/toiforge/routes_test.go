@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"github.com/ritz-p/toiforge/internal/quiz"
 	"html/template"
+	"image"
+	"image/png"
 	"os"
 	"strings"
 	"testing"
@@ -43,6 +46,43 @@ func TestRoutes(t *testing.T) {
 	}
 	if _, err := os.Stat("dist/sets/index.html"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestShareMetadata(t *testing.T) {
+	tmpl := template.Must(template.ParseFiles("../../web/index.html"))
+	t.Chdir(t.TempDir())
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 120, 63))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("preview.png", buf.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{Title: "Demo", SiteURL: "https://example.org", ShareImage: "preview.png", ShareImageAlt: "A & B"}
+	if err := cfg.loadPreview("."); err != nil {
+		t.Fatal(err)
+	}
+	pages, paths, e := routes(&cfg, []quiz.Problem{{Title: "<Title>", Number: 8, Categories: []string{"TLS"}, Difficulty: "advanced", Answers: []string{"private"}}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	buf.Reset()
+	if e := tmpl.Execute(&buf, site{cfg, pages[len(pages)-1], paths}); e != nil {
+		t.Fatal(e)
+	}
+	head := strings.Split(buf.String(), "</head>")[0]
+	for _, want := range []string{`property="og:title" content="#8 &lt;Title&gt; | Demo"`, `property="og:url" content="https://example.org/questions/8"`, `property="og:image" content="https://example.org/share.png"`, `property="og:image:width" content="120"`, `property="og:image:height" content="63"`, `name="twitter:card" content="summary_large_image"`, `name="twitter:image:alt" content="A &amp; B"`, "TLSの上級問題"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("missing %s in %s", want, head)
+		}
+	}
+	if strings.Contains(head, "private") {
+		t.Fatal("answer in preview")
+	}
+	cfg.ShareImage = "../preview.png"
+	if cfg.loadPreview(".") == nil {
+		t.Fatal("non-local preview path")
 	}
 }
 

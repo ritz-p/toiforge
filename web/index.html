@@ -6,7 +6,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>{{.Page.Heading}}</title>
-{{if .SiteURL}}<link rel="canonical" href="{{.SiteURL}}{{.Page.Path}}">{{end}}
+{{if .SiteURL}}
+<link rel="canonical" href="{{.SiteURL}}{{.Page.Path}}">
+<meta name="description" content="{{.Page.Summary}}">
+{{if eq .Page.Path "/history"}}<meta name="robots" content="noindex">{{end}}
+<meta property="og:locale" content="ja_JP">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{.Title}}">
+<meta property="og:title" content="{{.Page.Heading}}">
+<meta property="og:description" content="{{.Page.Summary}}">
+<meta property="og:url" content="{{.SiteURL}}{{.Page.Path}}">
+<meta name="twitter:card" content="{{if .ShareImage}}summary_large_image{{else}}summary{{end}}">
+<meta name="twitter:title" content="{{.Page.Heading}}">
+<meta name="twitter:description" content="{{.Page.Summary}}">
+{{if .ImagePath}}
+<meta property="og:image" content="{{.SiteURL}}/{{.ImagePath}}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="{{.ImageWidth}}">
+<meta property="og:image:height" content="{{.ImageHeight}}">
+<meta property="og:image:alt" content="{{.ShareImageAlt}}">
+<meta name="twitter:image" content="{{.SiteURL}}/{{.ImagePath}}">
+<meta name="twitter:image:alt" content="{{.ShareImageAlt}}">
+{{end}}
+{{end}}
 {{if .Favicon}}<link rel="icon" type="image/png" href="{{if .SiteURL}}/{{end}}favicon.png">{{else}}<link rel="icon" href="data:,">{{end}}
 <link rel="stylesheet" href="{{if .SiteURL}}/{{end}}style.css">
 <script defer src="{{if .SiteURL}}/{{end}}wasm_exec.js"></script>

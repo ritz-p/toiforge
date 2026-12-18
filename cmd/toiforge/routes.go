@@ -21,7 +21,7 @@ import (
 )
 
 type page struct {
-	Path, Heading string
+	Path, Heading, Summary string
 }
 
 type site struct {
@@ -45,7 +45,11 @@ func slugFor(slug, name string) (string, error) {
 // A published route contains no session IDs or answers. Only index.html at
 // each path differs; scripts, Wasm and the bank are shared at the origin.
 func routes(cfg *config, bank []quiz.Problem) ([]page, string, error) {
-	pages := []page{{"/", cfg.Title + " | 技術の問題集"}}
+	desc := strings.TrimSpace(cfg.Description)
+	if desc == "" {
+		desc = fmt.Sprintf("%s の全%d問。問題を解いて、解説で理解を深めましょう。", cfg.Title, len(bank))
+	}
+	pages := []page{{"/", cfg.Title + " | 技術の問題集", desc}}
 	if cfg.SiteURL == "" {
 		return pages, "", nil
 	}
@@ -55,21 +59,24 @@ func routes(cfg *config, bank []quiz.Problem) ([]page, string, error) {
 	}
 	cfg.SiteURL = strings.TrimSuffix(cfg.SiteURL, "/")
 	seen := map[string]bool{}
-	add := func(path, title string) error {
+	add := func(path, title, summary string) error {
 		if seen[path] {
 			return fmt.Errorf("duplicate route %s", path)
 		}
 		seen[path] = true
-		pages = append(pages, page{path, title + " | " + cfg.Title})
+		pages = append(pages, page{path, title + " | " + cfg.Title, summary})
 		return nil
 	}
-	for _, item := range []page{{"/history", "学習履歴"}, {"/setup", "出題条件"}} {
-		if err := add(item.Path, item.Heading); err != nil {
+	for _, item := range []page{{"/history", "学習履歴", "このブラウザに保存した学習履歴を振り返れます。"}, {"/setup", "出題条件", "カテゴリや難易度を選んで演習を始められます。"}} {
+		if err := add(item.Path, item.Heading, item.Summary); err != nil {
 			return nil, "", err
 		}
 	}
+	levels := map[string]string{"beginner": "初級", "intermediate": "中級", "advanced": "上級"}
 	for _, q := range bank {
-		if err := add("/questions/"+strconv.Itoa(q.Number), fmt.Sprintf("#%d %s", q.Number, q.Title)); err != nil {
+		// Never include answer keys, rationale, source snippets or hints in previews.
+		summary := fmt.Sprintf("%sの%s問題。まずは自分で解いて、解説で確かめましょう。", strings.Join(q.Categories, "・"), levels[q.Difficulty])
+		if err := add("/questions/"+strconv.Itoa(q.Number), fmt.Sprintf("#%d %s", q.Number, q.Title), summary); err != nil {
 			return nil, "", err
 		}
 	}
@@ -136,7 +143,7 @@ func routes(cfg *config, bank []quiz.Problem) ([]page, string, error) {
 			title += " › " + child
 		}
 		categories = append(categories, [3]string{parent, child, path})
-		return add(path, title)
+		return add(path, title, title+"の問題集を一覧から選んで演習できます。")
 	}
 	for i, s := range cfg.Sets {
 		slug, e := slugFor(s.Slug, s.Title)
@@ -151,7 +158,7 @@ func routes(cfg *config, bank []quiz.Problem) ([]page, string, error) {
 		if len(matched) == 0 {
 			continue
 		}
-		if e = add("/sets/"+slug, s.Title); e != nil {
+		if e = add("/sets/"+slug, s.Title, fmt.Sprintf("「%s」の全%d問。気になる問題を選んで解いてみましょう。", s.Title, len(matched))); e != nil {
 			return nil, "", e
 		}
 		for _, pair := range s.Categories {

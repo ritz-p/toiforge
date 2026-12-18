@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"html/template"
+	"image/png"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -82,6 +83,13 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
+	Description   string `toml:"description"`
+	ShareImage    string `toml:"share_image"`
+	ShareImageAlt string `toml:"share_image_alt"`
+	ImagePath     string `toml:"-"`
+	ImageWidth    int    `toml:"-"`
+	ImageHeight   int    `toml:"-"`
+	preview       []byte
 	SiteURL       string            `toml:"site_url"`
 	CategorySlugs map[string]string `toml:"category_slugs"`
 	Favicon       string            `toml:"favicon"`
@@ -91,6 +99,38 @@ type config struct {
 	Title         string        `toml:"title"`
 	Blog          string        `toml:"blog_url"`
 	Content       string        `toml:"content"`
+}
+
+func (c *config) loadPreview(dir string) error {
+	if c.SiteURL == "" {
+		if c.ShareImage != "" || c.ShareImageAlt != "" || c.Description != "" {
+			return errors.New("共有設定には site_url が必要です")
+		}
+		return nil
+	}
+	data := c.icon
+	if c.ShareImage != "" {
+		var err error
+		c.preview, err = readIcon(dir, c.ShareImage)
+		if err != nil {
+			return fmt.Errorf("share_image: %w", err)
+		}
+		c.ImagePath = "share.png"
+		data = c.preview
+	} else if data != nil {
+		c.ImagePath = "favicon.png"
+	} else {
+		return nil
+	}
+	size, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	c.ImageWidth, c.ImageHeight = size.Width, size.Height
+	if strings.TrimSpace(c.ShareImageAlt) == "" {
+		c.ShareImageAlt = c.Title
+	}
+	return nil
 }
 
 func (c config) LearningJSON() (string, error) {
@@ -157,6 +197,9 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("favicon: %w", err)
 		}
+	}
+	if err := cfg.loadPreview(filepath.Dir(*cfgPath)); err != nil {
+		return err
 	}
 	bank, err := content.Load(cfg.Content)
 	if err != nil {
@@ -236,6 +279,9 @@ func generate(cfg config, bank []quiz.Problem) error {
 		return err
 	}
 	files := map[string][]byte{"questions.json": payload}
+	if cfg.preview != nil {
+		files[cfg.ImagePath] = cfg.preview
+	}
 	if cfg.icon != nil {
 		files["favicon.png"] = cfg.icon
 	}
