@@ -9,6 +9,7 @@ let setTitle = "";
 let bank,
   byId,
   categories,
+  subjectLabels,
   round,
   pos,
   playing = false;
@@ -868,6 +869,10 @@ function initSets() {
 }
 const difficultyRank = { beginner: 0, intermediate: 1, advanced: 2 };
 
+function subjectKey(q) {
+  return subjectLabels[q.categories[0]];
+}
+
 // Up to eight different questions per subject. Repeating a single item
 // cannot by itself promote the learner to the next level.
 function subjectLevels(answers) {
@@ -875,7 +880,7 @@ function subjectLevels(answers) {
   for (const {q, correct} of answers) {
     if (seen.has(q.id)) continue;
     seen.add(q.id);
-    const subject = q.categories[0];
+    const subject = subjectKey(q);
     if (!subjects.has(subject)) subjects.set(subject, []);
     const sample = subjects.get(subject);
     if (sample.length < 8) sample.push({ correct, rank: difficultyRank[q.difficulty] });
@@ -892,7 +897,7 @@ function subjectLevels(answers) {
 }
 
 function distance(q, targets) {
-  const target = targets.get(q.categories[0]) ?? 0;
+  const target = targets.get(subjectKey(q)) ?? 0;
   return Math.abs(target - difficultyRank[q.difficulty]);
 }
 
@@ -903,7 +908,7 @@ function bookPool(ids, count) {
   if (!count || count >= ids.length || $("mode").value !== "standard") return ids;
   const targets = subjectLevels(recentAnswers());
   const pool = ids.map(id => byId.get(id));
-  if (!pool.every(q => targets.has(q.categories[0]))) return ids;
+  if (!pool.every(q => targets.has(subjectKey(q)))) return ids;
   const now = Date.now();
   const score = q => {
     const r = record(q);
@@ -950,7 +955,7 @@ function todayPlan(now) {
   // After review slots, prefer an appropriate next step in a practised
   // subject. A cold start begins with the fundamentals.
   fresh.sort((a, b) => distance(a, targets) - distance(b, targets)
-    || Number(targets.has(b.categories[0])) - Number(targets.has(a.categories[0])));
+    || Number(targets.has(subjectKey(b))) - Number(targets.has(subjectKey(a))));
   const reserved = new Set(peers);
   const first = [due[0], missed[0], peers[0]].filter(Boolean);
   const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1),
@@ -1654,6 +1659,7 @@ async function init() {
   call("load", { bank });
   byId = new Map(bank.map((q) => [q.id, q]));
   categories = [...new Set(bank.flatMap((q) => q.categories))];
+  subjectLabels = categoryLabels(categories);
   initSets();
   $("custom").onclick = showFilters;
   if (sets.length) $("library").querySelector(".amount").oninput = updateSets;
