@@ -154,7 +154,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 			item.Format = "related"
 		}
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
-		item.Retrieval = plan.settings.Retrieval
+		item.Retrieval = plan.settings.Retrieval && item.Type != "spot_error"
 		out = append(out, item)
 	}
 	return out, nil
