@@ -1068,6 +1068,36 @@ function updateSets() {
       start({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
+function shareQuestion(q) {
+  const wrap = el("div", undefined, "share-question");
+  const url = siteURL + questionPath(q);
+  const status = el("span", "", "muted");
+  status.setAttribute("role", "status");
+  const field = el("input");
+  field.readOnly = true;
+  field.hidden = true;
+  field.value = url;
+  field.setAttribute("aria-label", "問題の共有リンク");
+  field.onfocus = () => field.select();
+  let timer;
+  const copy = button("リンクをコピー", async () => {
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(url);
+      field.hidden = true;
+      status.textContent = "コピーしました";
+      timer = setTimeout(() => { status.textContent = ""; }, 3000);
+    } catch {
+      status.textContent = "下のリンクを選択してコピーしてください";
+      field.hidden = false;
+      field.focus();
+      field.select();
+    }
+  }, "link");
+  copy.type = "button";
+  wrap.append(copy, status, field);
+  return wrap;
+}
 function browseBook(set, expanded) {
   if (!set) throw Error("問題集が見つかりません。");
   const selected = $("category-picks").querySelector(":checked")?.value;
@@ -1108,6 +1138,7 @@ function browseBook(set, expanded) {
         start({ filter: { ids: [q.id] }, shuffle: false }, set.title);
       }, "primary");
       row.append(prompt, solve);
+      if (siteURL) row.append(shareQuestion(q));
     };
     list.append(row);
     if (expanded === id) {
@@ -2122,6 +2153,12 @@ function question() {
     instruction,
   );
   if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
+  if (siteURL) {
+    const meta = panel.querySelector(".muted");
+    const row = el("div", undefined, "question-meta");
+    meta.replaceWith(row);
+    row.append(meta, shareQuestion(q));
+  }
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
