@@ -15,6 +15,7 @@ type Diagram struct {
 	Actors []string `json:"actors,omitempty"`
 }
 type Choice struct {
+	ConceptID   string `yaml:"concept_id" json:"concept_id,omitempty"`
 	Formal      string `json:"formal,omitempty"`
 	Stage       int    `json:"stage,omitempty"`
 	Next        int    `json:"next,omitempty"`

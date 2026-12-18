@@ -29,7 +29,8 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
           ...q, id:"case-"+i, number:i+1, variants:[], question:"<p>例</p>",
           choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",explanation:"理由 "+id})),
           ...x,
-          ...(i===1 ? {choices:[..."abc"].map(id=>({id,text:id,formal:"用語"+id,explanation:"理由 "+id}))} : {})
+          concept_id:"topic-"+i,
+          ...(i===1 ? {choices:[..."abc"].map((id,k)=>({id,text:id,concept_id:"topic-"+[2,3,0][k],formal:"用語"+id,explanation:"理由 "+id}))} : {})
         }))});
       });
       await p.goto(process.env.URL);
@@ -84,6 +85,10 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
       await result(false);
       assert.deepEqual(await p.evaluate(() => pairProgress(round[pos]).map(r=>r.weak)),[true,false,true]);
+      assert.deepEqual(await p.evaluate(() => {
+        const topics = conceptProgress(recentAnswers());
+        return [topics.get("topic-3").weak,topics.get("topic-2").practice,topics.has("topic-1")];
+      }),[true,true,false]);
       await begin(1);
       await p.reload();
       await fields.first().waitFor();
