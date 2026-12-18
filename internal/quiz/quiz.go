@@ -89,6 +89,10 @@ func Match(bank []Problem, f Filter) ([]Problem, error) {
 	return result, nil
 }
 
+func (q Problem) canShuffle() bool {
+	return q.Type != "spot_error" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
+}
+
 // Pick takes a random sample without replacement. Zero means all, in number order.
 func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]Problem, error) {
 	if len(pool) == 0 {
@@ -106,7 +110,7 @@ func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]
 	}
 	if shuffleChoices {
 		for i := range ps {
-			if ps[i].ShuffleChoices != nil && !*ps[i].ShuffleChoices {
+			if !ps[i].canShuffle() {
 				continue
 			}
 			choices := slices.Clone(ps[i].Choices)

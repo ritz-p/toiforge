@@ -516,6 +516,23 @@ cd "$tmp/toiforge"
 docker compose run --rm -T --user "$(id -u):$(id -g)" go bash .github/scripts/package.sh
 ```
 
+## 誤り箇所の特定
+
+`type: spot_error` は最初の誤りを1つ選びます。手順は choices の記述順に固定し、図を付ける場合は左上から各 □ に順に埋めて選択可能にします。選択肢は図上で読める短い文にします。以下は共通項目を省いた例です。
+
+```yaml
+type: spot_error
+question: 交互に ping と pong を送る規則です。最初の誤りはどこですか？
+diagram:
+  kind: sequence
+  actors: [A, B]
+  rows: ["A -> B: □", "B -> A: □"]
+choices:
+  - {id: a, text: ping, explanation: 最初は ping です。}
+  - {id: b, text: ping, explanation: 返信は pong です。}
+answers: [b]
+```
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p

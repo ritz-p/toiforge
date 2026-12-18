@@ -683,7 +683,7 @@ function resume(state) {
     if (
       !Array.isArray(ids) ||
       new Set(ids).size !== ids.length ||
-      (q.type === "single" && ids.length > 1) ||
+      (singleChoice(q) && ids.length > 1) ||
       (inOrder(q) && (ids.length > q.answers.length || (grade && ids.length !== q.answers.length))) ||
       !ids.every((id) => q.choices.some((c) => c.id === id)) ||
       (grade && (!ids.length || typeof grade.correct !== "boolean"))
@@ -1453,6 +1453,31 @@ function answerSummary(q) {
   return summary;
 }
 
+function onDiagram(q) {
+  return q.type === "spot_error" && q.diagram;
+}
+
+function singleChoice(q) {
+  return q.type === "single" || q.type === "spot_error";
+}
+
+function targets(q, buttons) {
+  const fig = fillFigure(q, q.choices.map(c => c.id));
+  if (!buttons) return fig;
+  fig.querySelectorAll(".slot").forEach((slot, i) => {
+    const b = buttons[i];
+    b.className = "target";
+    b.textContent = String.fromCharCode(65 + i) + " · " + markdown(q.choices[i].text).textContent.trim();
+    slot.replaceWith(b);
+    const row = b.closest(".sequence li");
+    if (row) {
+      b.setAttribute("aria-label", row.querySelector(".direction").textContent + b.textContent);
+      row.querySelector(".arrow").addEventListener("click", () => b.click());
+    }
+  });
+  return fig;
+}
+
 function inOrder(q) {
   return q.type === "ordering" || q.type === "fill";
 }
@@ -1720,6 +1745,7 @@ function question() {
   );
   const instruction = el(
     "p",
+    q.type === "spot_error" ? "最初に誤っている箇所を1つ選択" :
     q.pick ? q.choices.length + " 個から必要な " + q.pick +
       " 個だけを順に選択。再タップで解除、上下キーやドラッグで移動できます。" :
     q.type === "fill" ? "空欄の番号順に1回ずつ選択。再タップで解除、上下キーで移動できます。" :
@@ -1763,7 +1789,7 @@ function question() {
       () => {
         if (selected.has(c.id)) selected.delete(c.id);
         else {
-          if (q.type === "single" || (ordered && q.answers.length === 1)) selected.clear();
+          if (singleChoice(q) || (ordered && q.answers.length === 1)) selected.clear();
           if (ordered && selected.size >= q.answers.length) {
             plan.full();
             return;
@@ -1780,6 +1806,10 @@ function question() {
     optionsBox.append(b);
     return b;
   });
+  if (onDiagram(q)) {
+    optionsBox.className = "targets";
+    optionsBox.replaceChildren(targets(q, choices));
+  } else if (q.type === "spot_error") optionsBox.className = "choices vertical";
   const plan = ordered ? answerPlan(q, selected, choices, grade, saveSelection) : null;
   if (plan) {
     optionsBox.classList.add("ordered");
@@ -1790,7 +1820,7 @@ function question() {
   const prompt = panel.querySelector(".prompt");
   codeTools(prompt, q);
   prompt.tabIndex = -1;
-  if (q.retrieval && !previous && !session.revealed) {
+  if (q.retrieval && !previous && !session.revealed && q.type !== "spot_error") {
     const reveal = button(
       "選択肢を表示する",
       () => {
@@ -1948,6 +1978,8 @@ function question() {
       }
       if (stage === "prompt") {
         if (q.type === "fill") recall.append(fillFigure(q, []));
+        if (onDiagram(q)) recall.append(targets(q));
+        else if (q.type === "spot_error") recall.append(stepsFor(q, q.choices.map(c => c.id)));
         recall.append(
           el("h2", "答えと理由を思い出してみよう"),
           el("p", "この確認は成績や復習日に影響しません。", "muted"),

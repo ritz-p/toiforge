@@ -95,7 +95,7 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 		item.VariantID = v.ID
 	}
 	item.Variants = nil
-	item.Shuffled = shuffle && (p.ShuffleChoices == nil || *p.ShuffleChoices)
+	item.Shuffled = shuffle && p.canShuffle()
 	if item.Shuffled {
 		item.Choices = slices.Clone(item.Choices)
 		r.Shuffle(len(item.Choices), func(i, j int) { item.Choices[i], item.Choices[j] = item.Choices[j], item.Choices[i] })
