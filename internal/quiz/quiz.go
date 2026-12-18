@@ -112,6 +112,9 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
+	if q.Type == "ordering" {
+		return slices.Equal(ids, q.Answers)
+	}
 	for _, id := range q.Answers {
 		if !slices.Contains(ids, id) {
 			return false

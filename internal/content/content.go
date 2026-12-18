@@ -60,7 +60,8 @@ func validate(p quiz.Problem) error {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
 		ids[c.ID] = true
 	}
-	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2) && validList(p.Answers), "type / answers")
+	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
+		p.Type == "ordering" && len(p.Answers) == len(p.Choices)) && validList(p.Answers), "type / answers")
 	for _, id := range p.Answers {
 		check(ids[id], "answer "+id)
 	}
