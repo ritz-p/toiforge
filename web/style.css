@@ -590,6 +590,35 @@ button.option:not(:disabled):hover,
   font-size: 13px;
 }
 
+.visual-state li + li {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.visual-state dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+.visual-state dl div {
+  flex: 1 1 4.5em;
+  min-width: 0;
+  background: #edf3f7;
+  border-radius: 6px;
+  text-align: center;
+}
+.visual-state dt {
+  font-size: 13px;
+  padding: 5px 4px 0;
+  color: #435664;
+}
+.visual-state dd {
+  margin: 0;
+  padding: 5px;
+  border-radius: 0 0 6px 6px;
+}
+
 .flow,
 .parts {
   margin: 18px 0;

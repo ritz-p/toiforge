@@ -2,6 +2,7 @@
 const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
 const examples = {
+  state: ["変化\n手順 | A | B\n対象 | ! 1 | 2\n編集 | 2 | 3", "例\n手順 | 値\n操作", "dd", 4],
   array: ["添字\n0 | ! B | 対象\n1 | C | 次", "列\n0 | 欠落", "li", 2],
 };
 
