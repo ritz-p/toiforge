@@ -70,6 +70,20 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 		if p.Pick > 0 {
 			a.Exercise = "並べ替え・候補選別"
 		}
+	} else if p.Type == "spot_error" {
+		a.Exercise = "誤り箇所の特定"
+	} else if p.Type == "matching" {
+		a.Exercise = "マッチング"
+	} else if p.Type == "next_step" {
+		a.Exercise = "次の一手"
+	} else if p.Type == "repair" {
+		a.Exercise = "間違い修正"
+	} else if p.Type == "grouping" {
+		a.Exercise = "グループ分類"
+	} else if p.Type == "hotspot" {
+		a.Exercise = "図中の直接選択"
+	} else if p.Type == "staged" {
+		a.Exercise = "段階式"
 	} else if p.Type == "fill" {
 		a.Exercise = "穴埋め"
 	}

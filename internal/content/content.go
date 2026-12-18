@@ -56,6 +56,10 @@ func validate(p quiz.Problem) error {
 	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
+	check(validStages(p), "stages / choice.stage / choice.next")
+	contextual := p.Type == "next_step" || p.Type == "repair"
+	check(contextual && strings.TrimSpace(p.Situation) != "" || !contextual && p.Situation == "", "situation")
+	check(p.Type == "matching" || p.Type == "grouping" || len(p.Items) == 0, "items")
 	ids := map[string]bool{}
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
@@ -67,9 +71,13 @@ func validate(p quiz.Problem) error {
 		check(p.Type == "ordering" && p.Pick >= 2 && p.Pick < len(p.Choices), "pick")
 		count = p.Pick
 	}
-	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
-		p.Type == "ordering" && len(p.Answers) == count ||
-		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers), "type / answers")
+	check(((p.Type == "spot_error" || p.Type == "hotspot") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
+		(p.Type == "single" || contextual) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
+		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
+		p.Type == "staged" || p.Type == "ordering" && len(p.Answers) == count ||
+		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers) ||
+		p.Type == "grouping" && validList(p.Items) && len(p.Items) == len(p.Answers) && len(p.Items) >= 2 &&
+			!slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return !slices.Contains(p.Answers, c.ID) }), "type / answers")
 	for _, id := range p.Answers {
 		check(ids[id], "answer "+id)
 	}
@@ -167,7 +175,7 @@ func Render(bank []quiz.Problem) error {
 	md := goldmark.New()
 	for i := range bank {
 		p := &bank[i]
-		fields := []*string{&p.Question, &p.Explanation}
+		fields := []*string{&p.Question, &p.Explanation, &p.Situation}
 		for j := range p.Choices {
 			fields = append(fields, &p.Choices[j].Text, &p.Choices[j].Explanation)
 		}

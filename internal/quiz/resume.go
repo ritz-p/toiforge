@@ -51,7 +51,7 @@ func Resume(bank []Problem, saved []SavedItem) ([]Item, error) {
 			!slices.Contains([]string{"plain", "indigo", "sand", "slate"}, s.Decoration) {
 			return nil, fmt.Errorf("invalid presentation")
 		}
-		if len(s.Order) != len(p.Choices) || s.Shuffled && p.ShuffleChoices != nil && !*p.ShuffleChoices {
+		if len(s.Order) != len(p.Choices) || s.Shuffled && !p.canShuffle() {
 			return nil, fmt.Errorf("invalid choice order")
 		}
 		choices := map[string]Choice{}

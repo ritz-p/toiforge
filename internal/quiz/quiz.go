@@ -15,6 +15,8 @@ type Diagram struct {
 	Actors []string `json:"actors,omitempty"`
 }
 type Choice struct {
+	Stage       int    `json:"stage,omitempty"`
+	Next        int    `json:"next,omitempty"`
 	From        string `json:"from,omitempty"`
 	ID          string `json:"id"`
 	Text        string `json:"text"`
@@ -28,6 +30,9 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Stages         []string    `json:"stages,omitempty"`
+	Situation      string      `json:"situation,omitempty"`
+	Items          []string    `json:"items,omitempty"`
 	Pick           int         `json:"pick,omitempty"`
 	Diagram        *Diagram    `json:"diagram,omitempty"`
 	Environment    string      `json:"environment,omitempty"`
@@ -89,6 +94,10 @@ func Match(bank []Problem, f Filter) ([]Problem, error) {
 	return result, nil
 }
 
+func (q Problem) canShuffle() bool {
+	return q.Type != "spot_error" && q.Type != "hotspot" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
+}
+
 // Pick takes a random sample without replacement. Zero means all, in number order.
 func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]Problem, error) {
 	if len(pool) == 0 {
@@ -106,7 +115,7 @@ func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]
 	}
 	if shuffleChoices {
 		for i := range ps {
-			if ps[i].ShuffleChoices != nil && !*ps[i].ShuffleChoices {
+			if !ps[i].canShuffle() {
 				continue
 			}
 			choices := slices.Clone(ps[i].Choices)
@@ -121,7 +130,7 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
-	if q.Type == "ordering" || q.Type == "fill" {
+	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" || q.Type == "grouping" || q.Type == "staged" {
 		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {

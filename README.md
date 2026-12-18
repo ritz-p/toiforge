@@ -516,6 +516,61 @@ cd "$tmp/toiforge"
 docker compose run --rm -T --user "$(id -u):$(id -g)" go bash .github/scripts/package.sh
 ```
 
+## 誤り箇所の特定
+
+`type: spot_error` は最初の誤りを1つ選びます。手順は choices の記述順に固定し、図を付ける場合は左上から各 □ に順に埋めて選択可能にします。選択肢は図上で読める短い文にします。以下は共通項目を省いた例です。
+
+```yaml
+type: spot_error
+question: 交互に ping と pong を送る規則です。最初の誤りはどこですか？
+diagram:
+  kind: sequence
+  actors: [A, B]
+  rows: ["A -> B: □", "B -> A: □"]
+choices:
+  - {id: a, text: ping, explanation: 最初は ping です。}
+  - {id: b, text: ping, explanation: 返信は pong です。}
+answers: [b]
+```
+
+## マッチング
+
+`type: matching` は `items: [猫, 犬]` の順に、それぞれに対応する候補の ID を `answers: [b, a]` と指定します。候補 a が dog、b が cat なら猫に cat、犬に dog が正解です。項目名と候補は重複のない短い文字列にし、全候補を1回ずつ使います。候補の表示順は採点に影響しません。
+
+## 次の一手
+
+`type: next_step` では `situation` に現在の状態を Markdown で、`question` に達成したい目的を記述します。状況には解説と同じ図を使えます。例えば「変更はステージ済み」「作業内容を保ってステージを外したい」の組み合わせで、正解の操作を answers に1つだけ指定します。各候補の explanation には実行した場合の結果を書きます。
+
+## 間違い修正
+
+`type: repair` では `situation` に修正前のコードや設定、`question` に満たしたい条件を書きます。例えば `SELECT count(*) FROM t` を「x が NULL の行だけ除外して数える」に直す場合、候補の text に `SELECT count(x) FROM t` のような修正後のコードを書きます。正解は1つです。選ぶたびに修正案をプレビューし、採点後に理由を確認できます。
+
+## グループ分類
+
+`type: grouping` はマッチングと同じ操作で、グループを何度でも選べます。例えば `items: ["2", "3", "4"]` を偶数と奇数に分けるなら、choices に even と odd の2候補を用意し、`answers: [even, odd, even]` とします。全グループに1項目以上を割り当てます。項目ごとに結果を比較し、全項目が合った場合に1問正解とします。
+
+## 図中の直接選択
+
+`type: hotspot` では図が必須です。穴埋めと同じ6種類の図で、各 □ に choices の内容を記述順に固定表示します。例えば `diagram: {kind: tree, title: 二分探索木, rows: ["- 5", "-- □", "-- □"]}` に対して値が 2 と 8 の候補を用意し、8を探すときに根の次に訪問するノードを直接選ばせます。正解の ID を1つ指定します。
+
+## 段階式
+
+`type: staged` は、選択によって次の状況が変わる問題です。stages は1から数え、各候補の stage は表示する場面、next は移動先です。next の省略または0で終了します。移動先は後の場面に限り、すべての場面に到達でき、各場面に2候補以上が必要です。正解は最初から終端までの一意の経路を2手以上で指定します。各手を戻して変更でき、最後に1問として採点します。
+
+```yaml
+type: staged
+question: 先に受付を済ませてから入場してください。
+stages: [入口です, 入場券を受け取りました, 受付が必要と言われました]
+choices:
+  - {id: a, stage: 1, next: 2, text: 受付する, explanation: 入場券を受け取ります。}
+  - {id: b, stage: 1, next: 3, text: 直接入場する, explanation: 受付を飛ばしています。}
+  - {id: c, stage: 2, text: 入場する, explanation: 受付済みです。}
+  - {id: d, stage: 2, text: 帰る, explanation: 入場していません。}
+  - {id: e, stage: 3, text: 待つ, explanation: 受付が必要です。}
+  - {id: f, stage: 3, text: 帰る, explanation: 目的を達成できません。}
+answers: [a, c]
+```
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p

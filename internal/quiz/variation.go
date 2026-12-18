@@ -95,7 +95,7 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 		item.VariantID = v.ID
 	}
 	item.Variants = nil
-	item.Shuffled = shuffle && (p.ShuffleChoices == nil || *p.ShuffleChoices)
+	item.Shuffled = shuffle && p.canShuffle()
 	if item.Shuffled {
 		item.Choices = slices.Clone(item.Choices)
 		r.Shuffle(len(item.Choices), func(i, j int) { item.Choices[i], item.Choices[j] = item.Choices[j], item.Choices[i] })
@@ -154,7 +154,12 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 			item.Format = "related"
 		}
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
-		item.Retrieval = plan.settings.Retrieval
+		// Only the generic choice lists can switch between columns and rows.
+		switch item.Type {
+		case "spot_error", "hotspot", "matching", "grouping", "staged":
+			item.Layout = "vertical"
+		}
+		item.Retrieval = plan.settings.Retrieval && item.Type != "spot_error" && item.Type != "hotspot"
 		out = append(out, item)
 	}
 	return out, nil
