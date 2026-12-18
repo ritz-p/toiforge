@@ -76,6 +76,8 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 		a.Exercise = "マッチング"
 	} else if p.Type == "next_step" {
 		a.Exercise = "次の一手"
+	} else if p.Type == "repair" {
+		a.Exercise = "間違い修正"
 	} else if p.Type == "fill" {
 		a.Exercise = "穴埋め"
 	}

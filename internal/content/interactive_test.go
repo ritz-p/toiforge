@@ -23,6 +23,19 @@ func TestMatching(t *testing.T) {
 	}
 }
 
+func TestRepair(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "repair"
+	p.Answers = []string{"a"}
+	if validate(p) == nil {
+		t.Fatal("missing original")
+	}
+	p.Situation = "before"
+	if err := validate(p); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestNextStep(t *testing.T) {
 	p := orderingProblem()
 	p.Type = "next_step"
