@@ -1464,7 +1464,13 @@ function singleChoice(q) {
 function targets(q, buttons) {
   const fig = fillFigure(q, q.choices.map(c => c.id));
   if (!buttons) return fig;
-  fig.querySelectorAll(".slot").forEach((slot, i) => {
+  // Graph edges also have a hidden text copy. Expose the actual nodes instead.
+  for (const link of fig.querySelectorAll(".visual-link")) {
+    link.removeAttribute("aria-hidden");
+    link.nextElementSibling?.remove();
+  }
+  fig.querySelectorAll(".slot").forEach(slot => {
+    const i = Number(slot.dataset.position) - 1;
     const b = buttons[i];
     b.className = "target";
     b.textContent = String.fromCharCode(65 + i) + " · " + markdown(q.choices[i].text).textContent.trim();
@@ -1520,7 +1526,9 @@ function fillFigure(q, ids) {
       const n = Number(text.slice(1));
       const choice = choiceFor(q, ids[n - 1]);
       const label = choice ? markdown(choice.text).textContent.trim() : "未選択";
-      return el("span", n + " · " + label, choice ? "slot filled" : "slot");
+      const slot = el("span", n + " · " + label, choice ? "slot filled" : "slot");
+      slot.dataset.position = n;
+      return slot;
     }));
   }
   return fig;
@@ -1990,6 +1998,10 @@ function question() {
         return;
       }
       const heading = el("h2", "正解", "right");
+      if (q.type === "spot_error") {
+        const index = q.choices.findIndex(c => c.id === q.answers[0]);
+        heading.textContent += " · " + (index + 1) + " 番目の候補";
+      }
       recall.append(heading);
       if (ordered) recall.append(answerFigure(q, q.answers));
       else for (const c of q.choices) {

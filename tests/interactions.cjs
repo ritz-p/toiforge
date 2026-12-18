@@ -6,6 +6,8 @@ const examples = [
     rows:["A -> B: □","B -> A: □","A -> B: □"]}},
 ];
 
+examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
+
 (async () => {
   for (const engine of [chromium, firefox]) {
     const b = await engine.launch();
@@ -31,6 +33,13 @@ const examples = [
         assert.equal(await p.locator(".feedback h2").innerText(),correct?"正解！":"不正解");
         assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth+1));
       };
+      await begin(examples.length - 1);
+      assert.equal(await p.getByRole("button",{name:/ · [abc]/}).count(),3);
+      await p.locator(".target").first().click();
+      await result(true);
+      await p.getByText("解説を隠して思い出す",{exact:true}).click();
+      await p.getByText("答えを確認する",{exact:true}).click();
+      assert.match(await p.locator(".recall").innerText(),/1 番目/);
       await begin(0);
       await p.locator(".target").first().click();
       await p.locator(".arrow").nth(1).click();
