@@ -461,9 +461,10 @@ function controls(values) {
   }
   return result;
 }
-function navigate(view, replace = false) {
+function navigate(view, replace = false, expanded = null) {
   if (restoring) return;
   const state = { view, fields: controls() };
+  if (view === "book") Object.assign(state, { title: $("book").dataset.title, expanded });
   if (view === "quiz") Object.assign(state, { id: session.id, pos });
   try {
     if (replace || (view !== "quiz" && history.state?.view === view))
@@ -557,6 +558,8 @@ function visit(state) {
         return showHistory();
       case "setup":
         return showFilters();
+      case "book":
+        return browseBook(sets.find(set => set.title === state.title), state.expanded);
       case "library":
         if (sets.length) return home();
         break;
@@ -573,7 +576,7 @@ function visit(state) {
 }
 
 function display(id, title, subtitle) {
-  for (const name of ["library", "setup", "quiz", "history"])
+  for (const name of ["library", "book", "setup", "quiz", "history"])
     $(name).hidden = name !== id;
   $("intro").hidden = id === "quiz";
   $("today").hidden = true;
@@ -691,7 +694,9 @@ function updateSets() {
     const entry = set.categories.get(selected);
     card.hidden =
       selected !== "" && (!entry || (child !== "" && !entry.children.has(child)));
+    card.parentElement.hidden = card.hidden;
     if (card.hidden) continue;
+    set.browse.onclick = () => browseBook(set);
     const ids = selected ? entry.ids : set.ids;
     groups.push(ids);
     const count = countFor(choice, ids.length);
@@ -740,6 +745,55 @@ function updateSets() {
       start({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
+function browseBook(set, expanded) {
+  if (!set) throw Error("問題集が見つかりません。");
+  const selected = $("category-picks").querySelector(":checked")?.value;
+  const ids = selected ? set.categories.get(selected)?.ids : set.ids;
+  if (!ids?.length) throw Error("問題集の対象がありません。");
+  const panel = $("book");
+  panel.dataset.title = set.title;
+  const done = ids.filter(id => record(byId.get(id))).length;
+  display("book", set.title, "全" + ids.length + "問 ・ 回答済み " + done + "問");
+  const back = button("← 問題集に戻る", () => {
+    home();
+    set.browse.focus();
+  }, "link");
+  panel.replaceChildren(back);
+  const list = el("div", undefined, "panel contents-list");
+  panel.append(list);
+  let focus;
+  for (const id of ids) {
+    const q = byId.get(id);
+    const r = record(q);
+    const row = el("details");
+    const summary = el("summary");
+    summary.append(
+      el("span", "#" + q.number, "num"),
+      el("b", q.title),
+      el("span", levels[q.difficulty], "pill"),
+      el("span", !r ? "未回答" : r.streak ? "正解" : "要復習",
+        !r ? "muted" : r.streak ? "right" : "wrong"),
+    );
+    row.append(summary);
+    row.ontoggle = () => {
+      if (!row.open || row.childElementCount > 1) return;
+      const prompt = markdown(q.question, "prompt");
+      codeTools(prompt, q);
+      const solve = button("この問題を解く", () => {
+        navigate("book", true, q.id);
+        start({ filter: { ids: [q.id] }, shuffle: false }, set.title);
+      }, "primary");
+      row.append(prompt, solve);
+    };
+    list.append(row);
+    if (expanded === id) {
+      row.open = true;
+      focus = summary;
+    }
+  }
+  (focus || back).focus();
+  if (focus) focus.scrollIntoView({block: "center"});
+}
 function categoryLabels(names) {
   return call("categoryLabels", { labels: [...new Set(names)] });
 }
@@ -770,7 +824,7 @@ function initSets() {
     const ids = call("match", { filter: { category, article, tag } });
     // A partial CLI build may exclude a configured set entirely.
     if (!ids.length) {
-      card.remove();
+      card.parentElement.remove();
       continue;
     }
     const byCategory = new Map();
@@ -804,6 +858,7 @@ function initSets() {
     }
     sets.push({
       card,
+      browse: card.nextElementSibling,
       ids,
       title: card.querySelector("strong").textContent,
       categories: byCategory,

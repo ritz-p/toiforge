@@ -1035,6 +1035,49 @@ code {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
+.book-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.browse,
+.book-card .set {
+  border: 0;
+  border-radius: 0;
+  width: 100%;
+}
+.book-card .set { flex: 1; }
+.book-card .browse {
+  text-align: left;
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--teal);
+}
+.book-card button:focus-visible { outline-offset: -4px; }
+.contents-list { margin-top: 16px; }
+.contents-list details { padding: 0 18px 16px; }
+.contents-list details:not([open]) { padding-bottom: 0; }
+.contents-list details + details { border-top: 1px solid var(--line); }
+.contents-list summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto 1em;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 16px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.contents-list summary::-webkit-details-marker { display: none; }
+.contents-list summary::after { content: "+"; color: var(--teal); }
+.contents-list details[open] > summary::after { content: "−"; }
+.contents-list .prompt { margin: 8px 0 12px; overflow-wrap: anywhere; }
+.contents-list pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .contents-list summary { grid-template-columns: auto 1fr auto auto; font-size: 14px; }
+  .contents-list summary b { grid-row: 2; grid-column: 1 / -1; font-size: 16px; }
+  .contents-list .pill { justify-self: start; }
+}
 .set {
   display: flex;
   flex-direction: column;
