@@ -8,6 +8,10 @@
 
 各 `[[sets]]` の `slug` と `[category_slugs]` の `"カテゴリ名" = "slug"` には英小文字・数字・区切りのハイフンを使う。省略時は名前から生成するため、改名後も URL を維持したい場合は明示する。公開済みの問題番号は別の問題に再利用しない。
 
+設定例は `example/links.toml`。共有された設問 URL は未回答の1問から始まる。出題順や選択内容・採点結果は URL に入れず、同じタブでの再読み込みや戻る・進むでは、保存できた直近の演習を復元する。履歴ページは開いた人のブラウザ内の記録を表示する。
+
+末尾のスラッシュを自動追加するリダイレクトは、再読み込み時に履歴エントリを失う場合がある。各パスをそのまま 200 で配信する（Workers Static Assets では `html_handling = "drop-trailing-slash"`）。この構成で `URL=http://127.0.0.1:8787/ node tests/sharing.cjs` を実行できる。
+
 ## WSL で試す
 
 Docker Engine と Compose が使える WSL のシェルで実行する。Go は Docker イメージに含まれる。初回はイメージと Go モジュールを取得する。ZIP を Windows 経由で展開した場合は `chmod +x toiforge` を実行する。
