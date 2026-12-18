@@ -537,6 +537,10 @@ answers: [b]
 
 `type: matching` は `items: [猫, 犬]` の順に、それぞれに対応する候補の ID を `answers: [b, a]` と指定します。候補 a が dog、b が cat なら猫に cat、犬に dog が正解です。項目名と候補は重複のない短い文字列にし、全候補を1回ずつ使います。候補の表示順は採点に影響しません。
 
+## 次の一手
+
+`type: next_step` では `situation` に現在の状態を Markdown で、`question` に達成したい目的を記述します。状況には解説と同じ図を使えます。例えば「変更はステージ済み」「作業内容を保ってステージを外したい」の組み合わせで、正解の操作を answers に1つだけ指定します。各候補の explanation には実行した場合の結果を書きます。
+
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p

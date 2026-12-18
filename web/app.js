@@ -1458,7 +1458,7 @@ function onDiagram(q) {
 }
 
 function singleChoice(q) {
-  return q.type === "single" || q.type === "spot_error";
+  return q.type === "single" || q.type === "spot_error" || q.type === "next_step";
 }
 
 function targets(q, buttons) {
@@ -1804,6 +1804,7 @@ function question() {
   const instruction = el(
     "p",
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
+    q.type === "next_step" ? "次に取る行動を1つ選択" :
     q.type === "spot_error" ? "最初に誤っている箇所を1つ選択" :
     q.pick ? q.choices.length + " 個から必要な " + q.pick +
       " 個だけを順に選択。再タップで解除、上下キーやドラッグで移動できます。" :
@@ -1879,6 +1880,11 @@ function question() {
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
     plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
+  if (q.situation) {
+    const scene = explanation(q.situation, "situation");
+    scene.prepend(el("h3", "現在の状況"));
+    prompt.prepend(scene, el("h3", "目的"));
+  }
   codeTools(prompt, q);
   prompt.tabIndex = -1;
   if (q.retrieval && !previous && !session.revealed && q.type !== "spot_error") {
@@ -1939,7 +1945,7 @@ function question() {
       optionsBox.remove();
       box.append(pairs(q, session.grades[pos].selected));
     } else if (!correct) box.append(compareAnswers(q, selected));
-    box.append(answerSummary(q), el("h3", "選択肢ごとの解説"));
+    box.append(answerSummary(q), el("h3", q.type === "next_step" ? "それぞれの行動の結果" : "選択肢ごとの解説"));
     choices.forEach((b, i) => {
       const c = q.choices[i],
         good = q.answers.includes(c.id);
