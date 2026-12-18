@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+func TestDistributions(t *testing.T){
+ bank:=[]quiz.Problem{{ID:"a",Number:1,Type:"matching",Difficulty:"advanced",Categories:[]string{"DB"},Tags:[]string{"a"}},{ID:"b",Number:2,Type:"single",Difficulty:"advanced",Categories:[]string{"DB"}}}
+ r:=audit(bank,problemSet{Title:"all",Category:"db"},problemSet{Title:"one",Category:"DB",Tag:"a"})
+ s:=r.Sets[0]
+ if s.Questions!=2||s.Types["matching"]!=1||s.TopTypePercent!=50||s.TopDifficultyPercent!=100||s.Difficulty["beginner"]!=0||r.Sets[1].Questions!=1||r.Sets[1].TopTypePercent!=100||len(audit(bank).Sets)!=0{t.Fatal(r)}
+}
+
 func TestAudit(t *testing.T) {
 	r := audit([]quiz.Problem{
 		{Number: 9, ConceptID: "a", Question: "x\n y"},

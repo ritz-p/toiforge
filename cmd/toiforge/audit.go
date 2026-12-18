@@ -8,6 +8,7 @@ import (
 
 // Report on authored problems, never counting variants as independent peers.
 type qualityReport struct {
+ Sets []setReport `json:"sets"`
 	Questions    int              `json:"questions"`
 	Missing      []int            `json:"missing_concept"`
 	ConceptCount int              `json:"concept_count"`
@@ -17,9 +18,35 @@ type qualityReport struct {
 	Duplicates   [][]int          `json:"duplicates"`
 }
 
-func audit(bank []quiz.Problem) qualityReport {
+type setReport struct {
+ Title string `json:"title"`
+ Questions int `json:"questions"`
+ Types map[string]int `json:"types"`
+ Difficulty map[string]int `json:"difficulty"`
+ TopTypePercent float64 `json:"top_type_percent"`
+ TopDifficultyPercent float64 `json:"top_difficulty_percent"`
+}
+
+func distribution(title string, problems []quiz.Problem) setReport {
+ s:=setReport{Title:title,Questions:len(problems),Types:map[string]int{},Difficulty:map[string]int{"beginner":0,"intermediate":0,"advanced":0}}
+ for _,q:=range problems{
+ s.Types[q.Type]++
+ s.Difficulty[q.Difficulty]++
+ s.TopTypePercent=max(s.TopTypePercent,100*float64(s.Types[q.Type])/float64(s.Questions))
+ s.TopDifficultyPercent=max(s.TopDifficultyPercent,100*float64(s.Difficulty[q.Difficulty])/float64(s.Questions))
+ }
+ return s
+}
+
+func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r := qualityReport{Questions: len(bank), Missing: []int{}, Concepts: map[string][]int{}, Duplicates: [][]int{}}
-	prompts := map[string][]int{}
+ r.Sets=[]setReport{}
+ for _,set:=range sets {
+ // validateSets already checks the same filters against this bank.
+ problems,_:=quiz.Match(bank,set.filter())
+ r.Sets=append(r.Sets,distribution(set.Title,problems))
+ }
+ prompts := map[string][]int{}
 	for _, p := range bank {
 		if p.ConceptID == "" {
 			r.Missing = append(r.Missing, p.Number)
