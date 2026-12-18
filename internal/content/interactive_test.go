@@ -23,6 +23,23 @@ func TestMatching(t *testing.T) {
 	}
 }
 
+func TestNextStep(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "next_step"
+	p.Answers = []string{"a"}
+	if validate(p) == nil {
+		t.Fatal("missing context")
+	}
+	p.Situation = "context"
+	if err := validate(p); err != nil {
+		t.Fatal(err)
+	}
+	p.Answers = []string{"a", "b"}
+	if validate(p) == nil {
+		t.Fatal("two next steps")
+	}
+}
+
 func TestSpotError(t *testing.T) {
 	p := orderingProblem()
 	p.Type = "spot_error"

@@ -5,6 +5,7 @@ const examples = [
   {type:"spot_error", answers:["b"], diagram:{kind:"sequence", actors:["A","B"],
     rows:["A -> B: □","B -> A: □","A -> B: □"]}},
   {type:"matching", items:["甲","乙","丙"], answers:["c","a","b"]},
+  {type:"next_step", situation:"<p>変更あり</p>", answers:["c"]},
 ];
 
 examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"経路",rows:["□ -> □ | □"]}});
@@ -66,6 +67,16 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
       await result(false);
       assert.equal(await p.locator("dd.wrong").count(),2);
+      await begin(2);
+      assert.match(await p.locator(".situation").innerText(),/変更あり/);
+      const choose = async id => p.locator(".option").nth(await p.evaluate(
+        id => round[pos].choices.findIndex(c => c.id === id), id)).click();
+      await choose("a");
+      await choose("c");
+      await result(true);
+      await p.reload();
+      await p.waitForSelector(".feedback");
+      assert.equal(await p.locator(".feedback h2").innerText(),"正解！");
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "interactions OK");
     } finally { await b.close(); }

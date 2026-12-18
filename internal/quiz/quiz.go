@@ -28,6 +28,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Situation      string      `json:"situation,omitempty"`
 	Items          []string    `json:"items,omitempty"`
 	Pick           int         `json:"pick,omitempty"`
 	Diagram        *Diagram    `json:"diagram,omitempty"`
