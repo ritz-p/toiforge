@@ -706,7 +706,7 @@ function updateSets() {
         : (count || ids.length) + "問を解く";
     card.onclick = () => {
       if (count !== null)
-        start({ filter: { ids }, n: count, shuffle: false }, set.title);
+        start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
     };
   }
   $("mix-hint").hidden = !!selected || !canMix;
@@ -811,10 +811,62 @@ function initSets() {
   }
   initCategories();
 }
+const difficultyRank = { beginner: 0, intermediate: 1, advanced: 2 };
+
+// Up to eight different questions per subject. Repeating a single item
+// cannot by itself promote the learner to the next level.
+function subjectLevels(answers) {
+  const seen = new Set(), subjects = new Map();
+  for (const {q, correct} of answers) {
+    if (seen.has(q.id)) continue;
+    seen.add(q.id);
+    const subject = q.categories[0];
+    if (!subjects.has(subject)) subjects.set(subject, []);
+    const sample = subjects.get(subject);
+    if (sample.length < 8) sample.push({ correct, rank: difficultyRank[q.difficulty] });
+  }
+  const levels = new Map();
+  for (const [subject, sample] of subjects) {
+    if (sample.length < 3) continue;
+    const right = sample.filter(a => a.correct);
+    const strong = right.length / sample.length >= 0.75;
+    const harder = right.filter(a => a.rank >= 1).length;
+    levels.set(subject, strong ? (harder >= 3 ? 2 : 1) : 0);
+  }
+  return levels;
+}
+
+function distance(q, targets) {
+  const target = targets.get(q.categories[0]) ?? 0;
+  return Math.abs(target - difficultyRank[q.difficulty]);
+}
+
+// For ordinary single-book samples keep the existing random draw, but
+// narrow its pool when there is enough evidence. Never narrow explicit
+// filters, a full run, a category mix or a requested presentation mode.
+function bookPool(ids, count) {
+  if (!count || count >= ids.length || $("mode").value !== "standard") return ids;
+  const targets = subjectLevels(recentAnswers());
+  const pool = ids.map(id => byId.get(id));
+  if (!pool.every(q => targets.has(q.categories[0]))) return ids;
+  const now = Date.now();
+  const score = q => {
+    const r = record(q);
+    if (r && r.due <= now) return -1;
+    return distance(q, targets) + (r ? 3 : 0);
+  };
+  return pool.map(q => ({ id: q.id, rank: score(q), draw: Math.random() }))
+    .sort((a, b) => a.rank - b.rank || a.draw - b.draw)
+    .slice(0, count)
+    .map(x => x.id);
+}
+
 function todayPlan(now) {
   const due = [], missed = [], peers = [], fresh = [];
+  const answers = recentAnswers();
+  const targets = subjectLevels(answers);
   const progress = defaults.concept_review
-    ? conceptProgress(recentAnswers()) : new Map();
+    ? conceptProgress(answers) : new Map();
   // A single recent error warrants a first transfer exercise. Reserve a
   // separate slot for repeated difficulty, even after a correct retry.
   const candidates = new Map();
@@ -826,7 +878,10 @@ function todayPlan(now) {
     else if (topic && (topic.weak || topic.recentMiss) &&
       topic.example.id !== q.id && (!r || (topic.weak && r.last < topic.missedAt))) {
       const old = candidates.get(q.concept_id);
-      if (!old || (record(old) && (!r || r.last < record(old).last)))
+      const rank = item => topic.weak ? difficultyRank[item.difficulty] : distance(item, targets);
+      const prior = old && record(old);
+      if (!old || (prior && !r) || (!!r === !!prior &&
+          (rank(q) < rank(old) || (rank(q) === rank(old) && r && r.last < prior.last))))
         candidates.set(q.concept_id, q);
     }
     if (!r) fresh.push(q);
@@ -837,6 +892,10 @@ function todayPlan(now) {
   const earliest = (a, b) => record(a).due - record(b).due;
   due.sort(earliest);
   missed.sort((a, b) => priority(b) - priority(a) || earliest(a, b));
+  // After review slots, prefer an appropriate next step in a practised
+  // subject. A cold start begins with the fundamentals.
+  fresh.sort((a, b) => distance(a, targets) - distance(b, targets)
+    || Number(targets.has(b.categories[0])) - Number(targets.has(a.categories[0])));
   const reserved = new Set(peers);
   const first = [due[0], missed[0], peers[0]].filter(Boolean);
   const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1),
