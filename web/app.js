@@ -286,6 +286,7 @@ function conceptProgress(answers) {
       weak: misses.length >= 2 && !recovered,
       recentMiss: !list[0].correct,
       example: misses[0]?.q,
+      missedAt: misses[0]?.at,
       misses: misses.length,
       total: list.length,
     });
@@ -812,24 +813,34 @@ function initSets() {
 }
 function todayPlan(now) {
   const due = [], missed = [], peers = [], fresh = [];
-  const weak = new Set();
+  const progress = defaults.concept_review
+    ? conceptProgress(recentAnswers()) : new Map();
+  // A single recent error warrants a first transfer exercise. Reserve a
+  // separate slot for repeated difficulty, even after a correct retry.
+  const candidates = new Map();
   for (const q of bank) {
     const r = record(q);
-    if (!r) continue;
-    if (r.due <= now) due.push(q);
-    else if (!r.streak) missed.push(q);
-    if (defaults.concept_review && !r.streak && q.concept_id)
-      weak.add(q.concept_id);
+    const topic = progress.get(q.concept_id);
+    if (r && r.due <= now) due.push(q);
+    else if (r && !r.streak) missed.push(q);
+    else if (topic && (topic.weak || topic.recentMiss) &&
+      topic.example.id !== q.id && (!r || (topic.weak && r.last < topic.missedAt))) {
+      const old = candidates.get(q.concept_id);
+      if (!old || (record(old) && (!r || r.last < record(old).last)))
+        candidates.set(q.concept_id, q);
+    }
+    if (!r) fresh.push(q);
   }
-  for (const q of bank) {
-    if (!record(q)) (weak.has(q.concept_id) ? peers : fresh).push(q);
-  }
+  const priority = q => progress.get(q.concept_id)?.weak ? 1 : 0;
+  peers.push(...candidates.values());
+  peers.sort((a, b) => priority(b) - priority(a) || Number(!!record(a)) - Number(!!record(b)));
   const earliest = (a, b) => record(a).due - record(b).due;
   due.sort(earliest);
-  missed.sort(earliest);
-  // Reserve a place for each available review type before filling from overdue items.
+  missed.sort((a, b) => priority(b) - priority(a) || earliest(a, b));
+  const reserved = new Set(peers);
   const first = [due[0], missed[0], peers[0]].filter(Boolean);
-  const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1), ...fresh].slice(0, 10);
+  const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1),
+    ...fresh.filter(q => !reserved.has(q))].slice(0, 10);
   return { due, missed, peers, items };
 }
 function showToday() {
@@ -842,7 +853,7 @@ function showToday() {
   summary.append(el("h2", "今日の復習"));
   summary.append(el("p", reviewCount
     ? ["期限到来 " + due.length + " 問", "期限前の誤答 " + missed.length + " 問",
-        ...(defaults.concept_review ? ["苦手な概念の新問 " + peers.length + " 問"] : [])].join(" ・ ")
+        ...(defaults.concept_review ? ["復習用の類題 " + peers.length + " 問"] : [])].join(" ・ ")
     : items.length ? "復習対象はありません。未回答の問題から始めましょう。"
     : "今日の復習は完了しました。", "muted"));
   panel.append(summary);
