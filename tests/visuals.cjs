@@ -2,6 +2,7 @@
 const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
 const examples = {
+  graph: ["参照\na + b -> ! F | 対象\nc -> d + e | 分岐", "例\na -> b -> c | 不正", ".visual-link", 2],
   table: ["表\n対象 | 結果\n1 | ! 残る", "例\nA | B\n1 | 2 | 3", "th[scope=col]", 2],
   state: ["変化\n手順 | A | B\n対象 | ! 1 | 2\n編集 | 2 | 3", "例\n手順 | 値\n操作", "dd", 4],
   array: ["添字\n0 | ! B | 対象\n1 | C | 次", "列\n0 | 欠落", "li", 2],

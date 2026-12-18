@@ -244,7 +244,40 @@ function visualTable([headers, ...rows]) {
   return table;
 }
 
+function visualGraph(rows) {
+  const list = el("ul");
+  list.setAttribute("role", "list");
+  for (const row of rows) {
+    if (row.length !== 2) return;
+    const [edge, note] = row;
+    const ends = edge.split(" -> ");
+    if (ends.length !== 2) return;
+    const groups = ends.map(side => side.split(" + ").map(v => v.trim()));
+    if (groups.every(group => group.length > 1) ||
+        groups.some(group => group.some(v => !v || v === "!"))) return;
+    const item = el("li");
+    const link = el("div", undefined, "visual-link");
+    for (const [i, group] of groups.entries()) {
+      if (i) {
+        const arrow = el("span", "→");
+        link.append(arrow);
+      }
+      const column = el("div");
+      for (const name of group) column.append(visualField("span", name));
+      link.append(column);
+    }
+    const label = name => name.replace(/^! /, "注目：");
+    const description = el("span", groups[0].map(label).join("、") + " から " +
+      groups[1].map(label).join("、") + " へ。", "direction");
+    link.setAttribute("aria-hidden", "true");
+    item.append(link, description, el("div", note, "figure-note"));
+    list.append(item);
+  }
+  return list;
+}
+
 const visualRenderers = {
+  graph: visualGraph,
   table: visualTable,
   state: visualState,
   array: visualArray,
