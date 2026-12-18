@@ -22,6 +22,20 @@ func TestGrouping(t *testing.T) {
 	}
 }
 
+func TestMatchingVariantMetadata(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "matching"
+	p.Items = []string{"one", "two"}
+	p.Variants = []quiz.Variant{{ID: "alt", Kind: "application", Question: "alternative", Explanation: "alt", Answers: p.Answers, Choices: append([]quiz.Choice(nil), p.Choices...)}}
+	if err := validate(p); err != nil {
+		t.Fatal(err)
+	}
+	p.Variants[0].Choices[0].ConceptID = "other"
+	if validate(p) == nil {
+		t.Fatal("replacement-only concept")
+	}
+}
+
 func TestMatching(t *testing.T) {
 	p := orderingProblem()
 	p.Type = "matching"

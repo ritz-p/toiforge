@@ -2221,13 +2221,14 @@ function question() {
     // Never move a graded item or replace an in-progress answer on back navigation.
     if (defaults.concept_review && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
       let topics = [q.concept_id].filter(Boolean);
-      if (q.type === "matching" && q.choices.some(c => c.concept_id)) {
+      const perItem = q.type === "matching" && q.choices.some(c => c.concept_id);
+      if (perItem) {
         const picked = gradeState.selected;
         topics = q.answers.filter((id,i) => correct || picked[i] !== id)
           .map(id => choiceFor(q,id).concept_id).filter(Boolean);
       }
       const related = p => topics.includes(p.concept_id) && p.id !== q.id &&
-        (q.type !== "matching" || p.type !== "matching");
+        (!perItem || p.type !== "matching");
       const peers = bank.filter(related);
       const pending = round.findIndex((p, i) => i > pos && related(p));
       const extra = peers.filter(p => !round.some(item => item.id === p.id));

@@ -104,6 +104,9 @@ func validate(p quiz.Problem) error {
 	for _, v := range p.Variants {
 		check(idPattern.MatchString(v.ID) && !seen[v.ID], "variant.id "+v.ID)
 		seen[v.ID] = true
+		check(!slices.ContainsFunc(v.Choices, func(c quiz.Choice) bool {
+			return c.ConceptID != "" || c.Formal != ""
+		}), "variant choice metadata")
 		alt, e := p.WithVariant(v)
 		if e == nil {
 			e = validate(alt)
