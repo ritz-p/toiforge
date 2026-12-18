@@ -72,6 +72,11 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
       await result(false);
       assert.equal(await p.locator("dd.wrong").count(),2);
+      assert.deepEqual(await p.evaluate(() => parseBackup(backup()).events.at(-1).pair_marks),[false,true,false]);
+      await begin(1);
+      for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
+      await result(false);
+      assert.deepEqual(await p.evaluate(() => pairProgress(round[pos]).map(r=>r.weak)),[true,false,true]);
       await begin(2);
       assert.match(await p.locator(".situation").innerText(),/変更あり/);
       const choose = async id => p.locator(".option").nth(await p.evaluate(
