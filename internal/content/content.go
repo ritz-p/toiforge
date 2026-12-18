@@ -58,7 +58,7 @@ func validate(p quiz.Problem) error {
 	check(validDiagram(p), "diagram / choice.from")
 	contextual := p.Type == "next_step" || p.Type == "repair"
 	check(contextual && strings.TrimSpace(p.Situation) != "" || !contextual && p.Situation == "", "situation")
-	check(p.Type == "matching" || len(p.Items) == 0, "items")
+	check(p.Type == "matching" || p.Type == "grouping" || len(p.Items) == 0, "items")
 	ids := map[string]bool{}
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
@@ -74,7 +74,9 @@ func validate(p quiz.Problem) error {
 		(p.Type == "single" || contextual) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
 		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
 		p.Type == "ordering" && len(p.Answers) == count ||
-		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers), "type / answers")
+		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers) ||
+		p.Type == "grouping" && validList(p.Items) && len(p.Items) == len(p.Answers) && len(p.Items) >= 2 &&
+			!slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return !slices.Contains(p.Answers, c.ID) }), "type / answers")
 	for _, id := range p.Answers {
 		check(ids[id], "answer "+id)
 	}

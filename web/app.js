@@ -1740,7 +1740,7 @@ function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
   return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
-    new Set(filled).size === filled.length;
+    (q.type === "grouping" || new Set(filled).size === filled.length);
 }
 
 function pairFields(q, ids, grade, box) {
@@ -1765,7 +1765,7 @@ function pairFields(q, ids, grade, box) {
     const taken = new Set(fields.map(f => f.value));
     for (const field of fields) {
       for (const o of field.options)
-        o.disabled = !!o.value && o.value !== field.value && taken.has(o.value);
+        o.disabled = q.type === "matching" && !!o.value && o.value !== field.value && taken.has(o.value);
     }
     grade.disabled = taken.has("");
   }
@@ -1811,6 +1811,7 @@ function question() {
   );
   const instruction = el(
     "p",
+    q.type === "grouping" ? "各項目のグループを選択。同じグループを何度でも使えます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
     q.type === "repair" ? "修正後の内容を1つ選択" :
     q.type === "next_step" ? "次に取る行動を1つ選択" :
