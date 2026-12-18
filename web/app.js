@@ -445,6 +445,48 @@ function conceptProgress(answers) {
   return progress;
 }
 
+// Pair marks follow the author's item order, independent of the order of options.
+function pairProgress(q) {
+  const rows = q.items.map((name, index) => ({name, index, total:0, misses:0, streak:0}));
+  let remaining = 5;
+  for (let i = events.length - 1; i >= 0 && remaining; i--) {
+    const a = events[i];
+    if (a.id !== q.id || a.version !== q.version || a.pair_marks?.length !== rows.length) continue;
+    remaining--;
+    rows.forEach(row => {
+      if (!a.pair_marks[row.index]) row.misses++;
+      else if (!row.misses) row.streak++;
+      row.total++;
+    });
+  }
+  for (const row of rows) row.weak = row.misses >= 2 && row.streak < 2;
+  return rows;
+}
+
+function appendPairHistory(panel) {
+  const section = el("details", undefined, "weak-topics");
+  const list = el("ul");
+  let weak = 0;
+  for (const q of bank) {
+    if (q.type !== "matching" || !record(q)) continue;
+    for (const row of pairProgress(q)) {
+      if (!row.total) continue;
+      const item = el("li");
+      const label = "#" + q.number + " " + row.name + "　" + (row.total - row.misses) + " / " + row.total;
+      item.append(button(label, () => start({filter:{ids:[q.id]}}), "link"));
+      if (row.weak) {
+        weak++;
+        item.append(el("b"," 要復習","wrong"));
+        list.prepend(item);
+      } else list.append(item);
+    }
+  }
+  if (!list.childElementCount) return;
+  section.append(el("summary","マッチングの項目別成績（要復習 " + weak + " 件）"),
+    el("p","直近5回の正答数 / 回答数。2回誤ると要復習、連続2回正解で解除。項目を押すとその問題を解けます。","muted"),list);
+  panel.append(section);
+}
+
 function appendWeakTopics(panel) {
   if (!defaults.concept_review) return;
   const weak = [...conceptProgress(recentAnswers()).values()].filter(x => x.weak);
@@ -514,6 +556,8 @@ function parseBackup(raw) {
       ) ||
       (a.variant_id !== undefined && typeof a.variant_id !== "string") ||
       (a.shuffled !== undefined && typeof a.shuffled !== "boolean") ||
+      (a.pair_marks !== undefined && (!Array.isArray(a.pair_marks) ||
+        !a.pair_marks.every(mark => typeof mark === "boolean"))) ||
       !a.version ||
       ![a.version, a.at, a.duration_ms, a.elapsed_ms ?? 0].every(
         (v) => Number.isSafeInteger(v) && v >= 0,
@@ -1262,6 +1306,7 @@ function showHistory() {
     actions,
   );
   appendWeakTopics(panel);
+  appendPairHistory(panel);
   const stats = call("stats", { events });
   panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
   const file = el("input");
