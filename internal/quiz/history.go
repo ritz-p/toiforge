@@ -13,6 +13,7 @@ type Record struct {
 }
 
 type Attempt struct {
+	Exercise   string   `json:"exercise,omitempty"`
 	VariantID  string   `json:"variant_id"`
 	Shuffled   bool     `json:"shuffled"`
 	ID         string   `json:"id"`
@@ -64,6 +65,9 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 	a.First = r.Attempts == 0
 	a.Related = a.First && HasPeer(bank, p, records)
 	a.Correct = p.Correct(selected)
+	if p.Type == "ordering" {
+		a.Exercise = "並べ替え"
+	}
 	a.Elapsed = nil
 	if !a.First && a.At >= r.Last {
 		gap := a.At - r.Last
@@ -117,7 +121,11 @@ func Summarize(events []Attempt) Stats {
 	}
 	previous := map[key][]string{}
 	for _, a := range events {
-		s.Formats.add(formats[a.Format], a.Correct)
+		format := formats[a.Format]
+		if a.Exercise != "" {
+			format = a.Exercise + "（" + format + "）"
+		}
+		s.Formats.add(format, a.Correct)
 		s.Layouts.add(layouts[a.Layout], a.Correct)
 		if a.Retrieval {
 			s.Retrieval.add("想起あり", a.Correct)

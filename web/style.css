@@ -903,6 +903,38 @@ code {
     padding: 22px;
   }
 }
+.ordered .option::after { display: none; }
+.ordered .rank {
+  margin-inline-start: auto;
+  flex: 0 0 2.6em;
+  text-align: center;
+  color: #194f98;
+  font-weight: 700;
+}
+.ordered .option[draggable="true"] { cursor: grab; }
+.answer-plan {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--light);
+}
+.plan-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.plan-tools b { margin-right: auto; }
+.plan-tools button { margin: 0; padding: 8px 12px; }
+.answer-steps {
+  padding-inline-start: 1.8em;
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.answer-steps li { padding: 4px; }
+.answer-steps li::marker { font-weight: 700; }
+.answer-steps p { margin: 0; }
+.order-comparison .comparison > :only-child { grid-column: 1 / -1; }
 @media (max-width: 540px) {
   .bar {
     height: 63px;

@@ -680,6 +680,7 @@ function resume(state) {
       !Array.isArray(ids) ||
       new Set(ids).size !== ids.length ||
       (q.type === "single" && ids.length > 1) ||
+      (inOrder(q) && (ids.length > q.answers.length || (grade && ids.length !== q.answers.length))) ||
       !ids.every((id) => q.choices.some((c) => c.id === id)) ||
       (grade && (!ids.length || typeof grade.correct !== "boolean"))
     )
@@ -1447,6 +1448,115 @@ function answerSummary(q) {
   return summary;
 }
 
+function inOrder(q) {
+  return q.type === "ordering";
+}
+
+function choiceFor(q, id) {
+  return q.choices.find(c => c.id === id);
+}
+
+function stepsFor(q, ids) {
+  const list = el("ol", undefined, "answer-steps");
+  for (const id of ids) {
+    const step = el("li");
+    step.append(markdown(choiceFor(q, id).text));
+    list.append(step);
+  }
+  return list;
+}
+
+function answerPlan(q, selected, choices, grade, saveSelection) {
+  const panel = el("section", undefined, "answer-plan");
+  const count = el("b");
+  count.setAttribute("role", "status");
+  const preview = el("div");
+  const undo = button("1つ戻す", () => change([...selected].slice(0, -1)));
+  const reset = button("やり直す", () => change([]));
+  const tools = el("div", undefined, "plan-tools");
+  tools.append(count, undo, reset);
+  panel.append(tools, preview);
+
+  function change(ids) {
+    if (!grade.isConnected || choices[0].disabled) return;
+    selected.clear();
+    for (const id of ids) selected.add(id);
+    saveSelection();
+  }
+  function move(from, to) {
+    const ids = [...selected];
+    if (Math.min(from, to) < 0 || Math.max(from, to) >= ids.length || from === to) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    change(ids);
+  }
+  let dragged;
+  choices.forEach((node, i) => {
+    const index = () => [...selected].indexOf(q.choices[i].id);
+    node.addEventListener("keydown", e => {
+      if (index() < 0 || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      move(index(), index() + (e.key === "ArrowUp" ? -1 : 1));
+    });
+    node.ondragstart = e => {
+      if (index() < 0) return e.preventDefault();
+      dragged = index();
+      e.dataTransfer.setData("text/plain", String(dragged));
+    };
+    node.ondragend = () => { dragged = undefined; };
+    node.ondragover = e => {
+      if (dragged !== undefined && index() >= 0) e.preventDefault();
+    };
+    node.ondrop = e => {
+      if (dragged === undefined) return;
+      e.preventDefault();
+      move(dragged, index());
+      dragged = undefined;
+    };
+  });
+
+  function render() {
+    const ids = [...selected];
+    count.textContent = "選択順 " + ids.length + " / " + q.answers.length;
+    grade.disabled = ids.length !== q.answers.length;
+    undo.disabled = reset.disabled = !ids.length;
+    choices.forEach((node, i) => {
+      const rank = ids.indexOf(q.choices[i].id) + 1;
+      node.draggable = rank > 0;
+      node.querySelector(".rank").textContent = rank ? rank + "番" : "";
+    });
+    preview.replaceChildren(stepsFor(q, ids));
+  }
+  return { panel, render };
+}
+
+function compareOrder(q, selected) {
+  const ids = [...selected];
+  const box = el("section", undefined, "order-comparison");
+  const first = q.answers.findIndex((id, i) => id !== ids[i]);
+  if (first >= 0) {
+    box.append(el("h3", "最初の違いは " + (first + 1) + " 番目", "wrong"));
+    box.append(explanation(choiceFor(q, q.answers[first]).explanation));
+  }
+  const columns = el("div", undefined, "comparison");
+  for (const [title, order, cls] of [
+    ["あなたの回答", ids, "mine"], ["正しい順番", q.answers, "expected"],
+  ]) {
+    if (first < 0 && cls === "mine") continue;
+    const column = el("div", undefined, cls);
+    const list = stepsFor(q, order);
+    order.forEach((id, i) => {
+      if (ids[i] !== q.answers[i]) {
+        const mark = cls === "mine" ? "相違" : "正解";
+        list.children[i].prepend(el("b", mark, cls === "mine" ? "wrong" : "right"));
+      }
+    });
+    column.append(el("h3", title), list);
+    columns.append(column);
+  }
+  box.append(columns);
+  return box;
+}
+
 function compareAnswers(q, selected) {
   const comparison = el("section", undefined, "comparison");
   const mine = el("div", undefined, "mine");
@@ -1534,6 +1644,7 @@ function question() {
   );
   const instruction = el(
     "p",
+    inOrder(q) ? "順に選択。再タップで解除、選択済みの項目は上下キーやドラッグで移動できます。" :
     q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
     "muted",
   );
@@ -1557,6 +1668,15 @@ function question() {
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
   const grade = button("答え合わせ", evaluate, "primary");
+  const ordered = inOrder(q);
+  function saveSelection() {
+    choices.forEach((node, j) =>
+      node.setAttribute("aria-pressed", String(selected.has(q.choices[j].id))));
+    grade.disabled = !selected.size;
+    plan?.render();
+    session.selected = [...selected];
+    saveSessions();
+  }
   grade.disabled = !selected.size;
   const choices = q.choices.map((c, i) => {
     const b = button(
@@ -1567,23 +1687,22 @@ function question() {
           if (q.type === "single") selected.clear();
           selected.add(c.id);
         }
-        choices.forEach((node, j) =>
-          node.setAttribute(
-            "aria-pressed",
-            String(selected.has(q.choices[j].id)),
-          ),
-        );
-        grade.disabled = !selected.size;
-        session.selected = [...selected];
-        saveSessions();
+        saveSelection();
       },
       "option",
     );
     b.setAttribute("aria-pressed", String(selected.has(c.id)));
     b.append(el("span", String.fromCharCode(65 + i)), markdown(c.text));
+    if (ordered) b.append(el("small", "", "rank"));
     optionsBox.append(b);
     return b;
   });
+  const plan = ordered ? answerPlan(q, selected, choices, grade, saveSelection) : null;
+  if (plan) {
+    optionsBox.classList.add("ordered");
+    plan.render();
+  }
+  const controls = plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
   codeTools(prompt, q);
   prompt.tabIndex = -1;
@@ -1593,13 +1712,13 @@ function question() {
       () => {
         session.revealed = true;
         saveSessions();
-        reveal.replaceWith(optionsBox, grade);
+        reveal.replaceWith(...controls);
         choices[0].focus({ preventScroll: true });
       },
       "primary",
     );
     panel.append(reveal);
-  } else panel.append(optionsBox, grade);
+  } else panel.append(...controls);
   prompt.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   if (previous) feedback(previous.correct);
@@ -1625,14 +1744,20 @@ function question() {
       correct ? "right" : "wrong",
     );
     box.append(result);
-    if (!correct) box.append(compareAnswers(q, selected));
+    if (plan) {
+      plan.panel.remove();
+      box.append(compareOrder(q, selected));
+    } else if (!correct) box.append(compareAnswers(q, selected));
     box.append(answerSummary(q), el("h3", "選択肢ごとの解説"));
     choices.forEach((b, i) => {
       const c = q.choices[i],
         good = q.answers.includes(c.id);
       b.disabled = true;
-      if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
-      const label =
+      if (ordered) {
+        b.draggable = false;
+        b.classList.toggle("bad", [...selected].indexOf(c.id) !== q.answers.indexOf(c.id));
+      } else if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
+      const label = ordered ? String.fromCharCode(65 + i) + " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" :
         String.fromCharCode(65 + i) +
         (good ? "　正解" : "　不正解") +
         (selected.has(c.id) ? " ・ 選択済み" : "");
@@ -1740,7 +1865,8 @@ function question() {
       }
       const heading = el("h2", "正解", "right");
       recall.append(heading);
-      for (const c of q.choices) {
+      if (ordered) recall.append(stepsFor(q, q.answers));
+      else for (const c of q.choices) {
         if (q.answers.includes(c.id))
           recall.append(markdown(c.text, "recalled-answer"));
       }

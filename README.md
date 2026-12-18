@@ -125,7 +125,7 @@ content = "content"
 | number | 範囲指定用の一意の正整数。最大 999999999 |
 | version | 1 以上。問題を差し替えて過去の成績を対象外にするときだけ増やす |
 | title / question / explanation | 一覧用タイトル、問題文、解説。問題文と解説は Markdown |
-| type / answers | single は正解 ID が 1 つ、multiple は 2 つ以上。順不同の完全一致で正解 |
+| type / answers | single は正解 ID が 1 つ、multiple は 2 つ以上で順不同。ordering は全候補を answers の順に選ぶ |
 | choices | 2 件以上。各選択肢に id、text、explanation が必要 |
 | categories / tags | カテゴリは 1 つ以上。タグは任意 |
 | difficulty | beginner、intermediate、advanced |
@@ -177,6 +177,23 @@ explanation: |
 「思い出せた」で次へ進む。選択は任意で、直接次の問題にも進める。
 この操作は回答回数、正答率、復習日を変えない。再読み込み時は通常の演習と同じ条件で確認中の画面を復元する。
 既定の例題を配信して `node tests/recall.cjs` で確認できる。
+
+### 操作やメッセージを並べ替える
+
+既存の設問の type・choices・answers を次のように指定する。選択肢は ID で照合し、出題時の表示順とは独立して採点する。
+
+```yaml
+type: ordering
+choices:
+  - {id: end, text: 到着, explanation: 移動の後に到着する。}
+  - {id: start, text: 出発, explanation: 移動するにはまず出発する。}
+  - {id: move, text: 移動, explanation: 出発後、到着するまでが移動。}
+answers: [start, move, end]
+```
+
+順序が一意になる条件を設問に書く。各選択肢の説明は、その位置になる理由を書く。出題の配置が固定の場合にも答えを示さないよう、候補は正解と異なる順に記述する。
+タップまたはボタンのキーボード操作で追加・解除し、選択済みの候補間では上下キーやドラッグでも順序を変更できる。
+学習履歴では形式別に集計し、同じ concept_id の問題と苦手判定・類題・難易度調整を共有する。
 
 ### 解説で通信の順序を示す
 
