@@ -65,6 +65,10 @@ func validate(p quiz.Problem) error {
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
 		check(c.Formal == "" || p.Type == "matching" && plainLine(c.Formal), "choice.formal")
+		check(c.ConceptID == "" || p.Type == "matching" && idPattern.MatchString(c.ConceptID), "choice.concept_id")
+		if c.ConceptID != "" || c.Formal != "" {
+			check(!slices.ContainsFunc(p.Variants, func(v quiz.Variant) bool { return len(v.Choices) > 0 }), "item metadata with replacement choices")
+		}
 		ids[c.ID] = true
 	}
 	// A shorter key must be intentional and match the stated number of steps.
@@ -100,6 +104,9 @@ func validate(p quiz.Problem) error {
 	for _, v := range p.Variants {
 		check(idPattern.MatchString(v.ID) && !seen[v.ID], "variant.id "+v.ID)
 		seen[v.ID] = true
+		check(!slices.ContainsFunc(v.Choices, func(c quiz.Choice) bool {
+			return c.ConceptID != "" || c.Formal != ""
+		}), "variant choice metadata")
 		alt, e := p.WithVariant(v)
 		if e == nil {
 			e = validate(alt)

@@ -410,7 +410,7 @@ function recentAnswers() {
     const q = byId.get(a.id);
     if (!q || q.version !== a.version || !record(q)) continue;
     seen.add(a.id);
-    answers.push({ q, correct: a.correct, at: a.at });
+    answers.push({ q, correct: a.correct, at: a.at, marks:a.pair_marks });
   }
   for (const q of bank) {
     const r = record(q);
@@ -420,14 +420,32 @@ function recentAnswers() {
   return answers.sort((a, b) => b.at - a.at);
 }
 
+// Do not attribute a whole matching failure to the question's first concept.
+// A concept represented by several rows gets a single observation per attempt.
+function topicAnswers(answer) {
+  const {q, marks} = answer;
+  if (q.type !== "matching" || !q.choices.some(c => c.concept_id))
+    return [[q.concept_id, answer]];
+  if (marks?.length !== q.items.length) return [];
+  const groups = new Map();
+  q.answers.forEach((id,i) => {
+    const concept = choiceFor(q,id).concept_id;
+    if (!concept) return;
+    if (!groups.has(concept) || !marks[i])
+      groups.set(concept, {...answer, correct:marks[i], term:q.items[i]});
+  });
+  return groups;
+}
+
 function conceptProgress(answers) {
   const groups = new Map();
   for (const answer of answers) {
-    const id = answer.q.concept_id;
-    if (!id) continue;
-    if (!groups.has(id)) groups.set(id, []);
-    const list = groups.get(id);
-    if (list.length < 5) list.push(answer);
+    for (const [id, entry] of topicAnswers(answer)) {
+      if (!id) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      const list = groups.get(id);
+      if (list.length < 5) list.push(entry);
+    }
   }
   const progress = new Map();
   for (const [id, list] of groups) {
@@ -436,6 +454,8 @@ function conceptProgress(answers) {
     progress.set(id, {
       weak: misses.length >= 2 && !recovered,
       recentMiss: !list[0].correct,
+      term: misses[0]?.term,
+      practice: recovered && !!list[0].term,
       example: misses[0]?.q,
       missedAt: misses[0]?.at,
       misses: misses.length,
@@ -497,8 +517,8 @@ function appendWeakTopics(panel) {
     el("p", "同じテーマで直近5回までに2回以上誤答。2回連続で正解すると対象から外れます。", "muted"),
   );
   const list = el("ul");
-  for (const { example, misses, total } of weak) {
-    list.append(el("li", example.categories[0] + " ・ " + example.title +
+  for (const { example, term, misses, total } of weak) {
+    list.append(el("li", example.categories[0] + " ・ " + (term || example.title) +
       "　直近" + total + "回中" + misses + "回誤答"));
   }
   section.append(list);
@@ -1145,7 +1165,11 @@ function todayPlan(now) {
     const topic = progress.get(q.concept_id);
     if (r && r.due <= now) due.push(q);
     else if (r && !r.streak) missed.push(q);
-    else if (topic && (topic.weak || topic.recentMiss) &&
+    else if (topic?.practice && !r && q.type !== "matching") {
+      const old = candidates.get(q.concept_id);
+      if (!old || distance(q,targets) < distance(old,targets)) candidates.set(q.concept_id,q);
+    }
+    else if (!(q.type === "matching" && q.choices.some(c => c.concept_id)) && topic && (topic.weak || topic.recentMiss) &&
       topic.example.id !== q.id && (!r || (topic.weak && r.last < topic.missedAt))) {
       const old = candidates.get(q.concept_id);
       const rank = item => topic.weak ? difficultyRank[item.difficulty] : distance(item, targets);
@@ -2195,9 +2219,18 @@ function question() {
       else finish();
     }
     // Never move a graded item or replace an in-progress answer on back navigation.
-    if (defaults.concept_review && q.concept_id && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
-      const peers = bank.filter(p => p.concept_id === q.concept_id && p.id !== q.id);
-      const pending = round.findIndex((p, i) => i > pos && p.concept_id === q.concept_id);
+    if (defaults.concept_review && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
+      let topics = [q.concept_id].filter(Boolean);
+      const perItem = q.type === "matching" && q.choices.some(c => c.concept_id);
+      if (perItem) {
+        const picked = gradeState.selected;
+        topics = q.answers.filter((id,i) => correct || picked[i] !== id)
+          .map(id => choiceFor(q,id).concept_id).filter(Boolean);
+      }
+      const related = p => topics.includes(p.concept_id) && p.id !== q.id &&
+        (!perItem || p.type !== "matching");
+      const peers = bank.filter(related);
+      const pending = round.findIndex((p, i) => i > pos && related(p));
       const extra = peers.filter(p => !round.some(item => item.id === p.id));
       const candidate = extra.find(p => !record(p)) || extra[0];
       if (pending >= 0 || candidate) {
