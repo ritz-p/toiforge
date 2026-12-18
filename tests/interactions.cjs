@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const examples = [
   {type:"spot_error", answers:["b"], diagram:{kind:"sequence", actors:["A","B"],
     rows:["A -> B: □","B -> A: □","A -> B: □"]}},
-  {type:"matching", items:["甲","乙","丙"], answers:["c","a","b"]},
+  {type:"matching", bidirectional:true, items:["甲","乙","丙"], answers:["c","a","b"]},
   {type:"next_step", situation:"<p>変更あり</p>", answers:["c"]},
   {type:"repair", situation:"<p>修正対象</p>", answers:["b"]},
   {type:"grouping", items:["1","2","3","4"], answers:["a","b","a","c"]},
@@ -69,9 +69,13 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       await fields.last().selectOption("b");
       await result(true);
       await begin(1);
+      await p.reload();
+      assert.equal(await fields.first().locator('[value="c"]').textContent(),"甲");
+      assert.equal(await p.locator(".pair-fields label span").first().innerText(),"c");
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
       await result(false);
       assert.equal(await p.locator("dd.wrong").count(),2);
+      assert.ok(await p.evaluate(() => events.at(-1).flipped));
       assert.deepEqual(await p.evaluate(() => parseBackup(backup()).events.at(-1).pair_marks),[false,true,false]);
       await begin(1);
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);

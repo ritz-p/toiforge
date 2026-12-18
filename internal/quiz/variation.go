@@ -17,6 +17,7 @@ type Variant struct {
 }
 
 type Item struct {
+	Flipped    bool   `json:"flipped,omitempty"`
 	Layout     string `json:"layout"`
 	Decoration string `json:"decoration"`
 	Retrieval  bool   `json:"retrieval"`
@@ -153,6 +154,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		if plan.mode == "related" {
 			item.Format = "related"
 		}
+		item.Flipped = p.Bidirectional && Current(s.Records, p).Attempts%2 == 1
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch item.Type {

@@ -30,6 +30,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Bidirectional  bool        `json:"bidirectional,omitempty"`
 	Stages         []string    `json:"stages,omitempty"`
 	Situation      string      `json:"situation,omitempty"`
 	Items          []string    `json:"items,omitempty"`

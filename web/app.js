@@ -556,6 +556,7 @@ function parseBackup(raw) {
       ) ||
       (a.variant_id !== undefined && typeof a.variant_id !== "string") ||
       (a.shuffled !== undefined && typeof a.shuffled !== "boolean") ||
+      (a.flipped !== undefined && typeof a.flipped !== "boolean") ||
       (a.pair_marks !== undefined && (!Array.isArray(a.pair_marks) ||
         !a.pair_marks.every(mark => typeof mark === "boolean"))) ||
       !a.version ||
@@ -598,6 +599,7 @@ function update(q, answers) {
         : q.layout,
       decoration: q.decoration,
       retrieval: q.retrieval,
+      flipped: q.flipped,
       order: q.choices.map((c) => c.id),
     },
   });
@@ -684,6 +686,7 @@ function saveItem(q) {
     layout: q.layout,
     decoration: q.decoration,
     retrieval: q.retrieval,
+    flipped: q.flipped,
   };
 }
 function newSession() {
@@ -1889,10 +1892,21 @@ function pairs(q, ids) {
   return list;
 }
 
+// Keep the same IDs and item indexes in either direction. Only the visible
+// labels change. In particular, never parse a plain item as author HTML.
+function matchingView(q) {
+  if (!q.flipped) return q;
+  const items = q.answers.map(id => markdown(choiceFor(q,id).text).textContent.trim());
+  const choices = q.choices.map(c => ({
+    ...c, text:el("p", q.items[q.answers.indexOf(c.id)]).outerHTML
+  }));
+  return {...q, items, choices};
+}
+
 function question() {
   playing = true;
   const panel = $("quiz"),
-    q = round[pos],
+    q = matchingView(round[pos]),
     previous = session.grades[pos],
     selected = new Set(previous ? previous.selected : session.selected);
   const top = el("div", undefined, "row"),
@@ -1907,6 +1921,7 @@ function question() {
   const instruction = el(
     "p",
     q.type === "grouping" ? "各項目のグループを選択。同じグループを何度でも使えます。" :
+    q.flipped ? "説明に合う用語を選択。変更時は「選んでください」で解除できます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
     q.stages ? "選んだ行動で次の状況が変わります。最後にまとめて採点します。" :
     q.type === "repair" ? "修正後の内容を1つ選択" :
