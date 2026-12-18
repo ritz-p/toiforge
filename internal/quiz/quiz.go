@@ -28,6 +28,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Pick           int         `json:"pick,omitempty"`
 	Diagram        *Diagram    `json:"diagram,omitempty"`
 	Environment    string      `json:"environment,omitempty"`
 	FullCode       string      `yaml:"full_code" json:"full_code,omitempty"`

@@ -61,8 +61,14 @@ func validate(p quiz.Problem) error {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
 		ids[c.ID] = true
 	}
+	// A shorter key must be intentional and match the stated number of steps.
+	count := len(p.Choices)
+	if p.Pick != 0 {
+		check(p.Type == "ordering" && p.Pick >= 2 && p.Pick < len(p.Choices), "pick")
+		count = p.Pick
+	}
 	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
-		p.Type == "ordering" && len(p.Answers) == len(p.Choices) ||
+		p.Type == "ordering" && len(p.Answers) == count ||
 		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers), "type / answers")
 	for _, id := range p.Answers {
 		check(ids[id], "answer "+id)
