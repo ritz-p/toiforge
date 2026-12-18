@@ -4,6 +4,16 @@
 [hidden] {
   display: none !important;
 }
+.weak-topics {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--light);
+  overflow-wrap: anywhere;
+}
+.weak-topics summary { cursor: pointer; font-weight: 700; }
+.weak-topics ul { padding-left: 1.25em; margin-bottom: 0; }
+
 #today:not([hidden]) {
   display: flex;
   flex-wrap: wrap;

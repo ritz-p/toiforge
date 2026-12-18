@@ -249,6 +249,68 @@ function record(q) {
   const r = historyData[q.id];
   return r?.version === q.version ? r : null;
 }
+// History from older backups may have counters but no individual attempts.
+// Use only the last known outcome in that case, never reconstruct a sequence.
+function recentAnswers() {
+  const answers = [];
+  const seen = new Set();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const a = events[i];
+    const q = byId.get(a.id);
+    if (!q || q.version !== a.version || !record(q)) continue;
+    seen.add(a.id);
+    answers.push({ q, correct: a.correct, at: a.at });
+  }
+  for (const q of bank) {
+    const r = record(q);
+    if (r && !seen.has(q.id))
+      answers.push({ q, correct: r.streak > 0, at: r.last });
+  }
+  return answers.sort((a, b) => b.at - a.at);
+}
+
+function conceptProgress(answers) {
+  const groups = new Map();
+  for (const answer of answers) {
+    const id = answer.q.concept_id;
+    if (!id) continue;
+    if (!groups.has(id)) groups.set(id, []);
+    const list = groups.get(id);
+    if (list.length < 5) list.push(answer);
+  }
+  const progress = new Map();
+  for (const [id, list] of groups) {
+    const misses = list.filter(a => !a.correct);
+    const recovered = list[0].correct && list[1]?.correct;
+    progress.set(id, {
+      weak: misses.length >= 2 && !recovered,
+      recentMiss: !list[0].correct,
+      example: misses[0]?.q,
+      misses: misses.length,
+      total: list.length,
+    });
+  }
+  return progress;
+}
+
+function appendWeakTopics(panel) {
+  if (!defaults.concept_review) return;
+  const weak = [...conceptProgress(recentAnswers()).values()].filter(x => x.weak);
+  if (!weak.length) return;
+  const section = el("details", undefined, "weak-topics");
+  section.append(
+    el("summary", "重点的に復習するテーマ（" + weak.length + "）"),
+    el("p", "同じテーマで直近5回までに2回以上誤答。2回連続で正解すると対象から外れます。", "muted"),
+  );
+  const list = el("ul");
+  for (const { example, misses, total } of weak) {
+    list.append(el("li", example.categories[0] + " ・ " + example.title +
+      "　直近" + total + "回中" + misses + "回誤答"));
+  }
+  section.append(list);
+  panel.append(section);
+}
+
 function parseBackup(raw) {
   const data = JSON.parse(raw);
   if (
@@ -907,6 +969,7 @@ function showHistory() {
     ),
     actions,
   );
+  appendWeakTopics(panel);
   const stats = call("stats", { events });
   panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
   const file = el("input");
