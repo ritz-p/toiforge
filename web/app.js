@@ -965,22 +965,31 @@ function todayPlan(now) {
 function showToday() {
   const panel = $("today");
   const { due, missed, peers, items } = todayPlan(Date.now());
-  const reviewCount = due.length + missed.length + peers.length;
+  // Count only the questions in this round, not the entire review queue.
+  const selected = new Set(items);
+  const count = group => group.filter(q => selected.has(q)).length;
+  const counts = [["期限到来", count(due)], ["期限前の誤答", count(missed)], ["類題", count(peers)]];
+  const reviewCount = counts.reduce((sum, [, n]) => sum + n, 0);
   panel.replaceChildren();
   panel.hidden = false;
   const summary = el("div");
   summary.append(el("h2", "今日の復習"));
-  summary.append(el("p", reviewCount
-    ? ["期限到来 " + due.length + " 問", "期限前の誤答 " + missed.length + " 問",
-        ...(defaults.concept_review ? ["復習用の類題 " + peers.length + " 問"] : [])].join(" ・ ")
-    : items.length ? "復習対象はありません。未回答の問題から始めましょう。"
-    : "今日の復習は完了しました。", "muted"));
+  if (reviewCount) {
+    counts.push(["新問", items.length - reviewCount]);
+    const breakdown = el("p", undefined, "muted today-counts");
+    for (const [name, n] of counts) {
+      if (n) breakdown.append(el("span", name + " " + n + "問"));
+    }
+    summary.append(breakdown);
+  } else {
+    summary.append(el("p", items.length
+      ? "復習対象はありません。未回答の問題から始めましょう。"
+      : "今日の復習は完了しました。", "muted"));
+  }
   panel.append(summary);
   if (!items.length) return;
   const label = reviewCount ? "今日の復習" : "新しい問題";
-  const count = Math.min(reviewCount, items.length);
-  const extra = count && items.length > count ? "（新問 " + (items.length - count) + " 問を含む）" : "";
-  panel.append(button(label + " " + items.length + " 問" + extra, () => {
+  panel.append(button(items.length + "問を始める →", () => {
     const ids = items.map(q => q.id);
     start({ filter: {ids}, shuffle: false }, label, ids);
   }, "primary"));
