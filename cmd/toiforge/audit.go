@@ -8,17 +8,54 @@ import (
 
 // Report on authored problems, never counting variants as independent peers.
 type qualityReport struct {
-	Questions    int              `json:"questions"`
-	Missing      []int            `json:"missing_concept"`
-	ConceptCount int              `json:"concept_count"`
-	WithPeers    int              `json:"concepts_with_peers"`
-	Coverage     float64          `json:"coverage_percent"`
-	Concepts     map[string][]int `json:"concepts"`
-	Duplicates   [][]int          `json:"duplicates"`
+	WithoutPeers         map[string]int   `json:"without_peers"`
+	ItemsWithoutPractice map[string][]int `json:"items_without_practice"`
+	Sets                 []setReport      `json:"sets"`
+	Questions            int              `json:"questions"`
+	Missing              []int            `json:"missing_concept"`
+	ConceptCount         int              `json:"concept_count"`
+	WithPeers            int              `json:"concepts_with_peers"`
+	Coverage             float64          `json:"coverage_percent"`
+	Concepts             map[string][]int `json:"concepts"`
+	Duplicates           [][]int          `json:"duplicates"`
 }
 
-func audit(bank []quiz.Problem) qualityReport {
+type setReport struct {
+	Title                string         `json:"title"`
+	Questions            int            `json:"questions"`
+	Types                map[string]int `json:"types"`
+	Difficulty           map[string]int `json:"difficulty"`
+	TopTypePercent       float64        `json:"top_type_percent"`
+	TopDifficultyPercent float64        `json:"top_difficulty_percent"`
+}
+
+func distribution(title string, problems []quiz.Problem) setReport {
+	s := setReport{Title: title, Questions: len(problems), Types: map[string]int{}, Difficulty: map[string]int{"beginner": 0, "intermediate": 0, "advanced": 0}}
+	for _, q := range problems {
+		s.Types[q.Type]++
+		s.Difficulty[q.Difficulty]++
+		s.TopTypePercent = max(s.TopTypePercent, 100*float64(s.Types[q.Type])/float64(s.Questions))
+		s.TopDifficultyPercent = max(s.TopDifficultyPercent, 100*float64(s.Difficulty[q.Difficulty])/float64(s.Questions))
+	}
+	return s
+}
+
+func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r := qualityReport{Questions: len(bank), Missing: []int{}, Concepts: map[string][]int{}, Duplicates: [][]int{}}
+	r.Sets = []setReport{}
+	for _, set := range sets {
+		// validateSets already checks the same filters against this bank.
+		problems, _ := quiz.Match(bank, set.filter())
+		r.Sets = append(r.Sets, distribution(set.Title, problems))
+	}
+	r.WithoutPeers = map[string]int{}
+	r.ItemsWithoutPractice = map[string][]int{}
+	practice := map[string]bool{}
+	for _, q := range bank {
+		if q.Type != "matching" && q.ConceptID != "" {
+			practice[q.ConceptID] = true
+		}
+	}
 	prompts := map[string][]int{}
 	for _, p := range bank {
 		if p.ConceptID == "" {
@@ -26,13 +63,27 @@ func audit(bank []quiz.Problem) qualityReport {
 		} else {
 			r.Concepts[p.ConceptID] = append(r.Concepts[p.ConceptID], p.Number)
 		}
+		seen := map[string]bool{}
+		for _, c := range p.Choices {
+			id := c.ConceptID
+			if id != "" && !practice[id] && !seen[id] {
+				r.ItemsWithoutPractice[id] = append(r.ItemsWithoutPractice[id], p.Number)
+				seen[id] = true
+			}
+		}
 		// Preserve whitespace inside code, including significant indentation.
 		key := strings.TrimSpace(p.Question)
 		prompts[key] = append(prompts[key], p.Number)
 	}
 	slices.Sort(r.Missing)
 	r.ConceptCount = len(r.Concepts)
-	for _, numbers := range r.Concepts {
+	for _, numbers := range r.ItemsWithoutPractice {
+		slices.Sort(numbers)
+	}
+	for id, numbers := range r.Concepts {
+		if len(numbers) == 1 {
+			r.WithoutPeers[id] = numbers[0]
+		}
 		slices.Sort(numbers)
 		if len(numbers) > 1 {
 			r.WithPeers++

@@ -15,6 +15,7 @@ type Diagram struct {
 	Actors []string `json:"actors,omitempty"`
 }
 type Choice struct {
+	Line        int    `json:"line,omitempty"`
 	ConceptID   string `yaml:"concept_id" json:"concept_id,omitempty"`
 	Formal      string `json:"formal,omitempty"`
 	Stage       int    `json:"stage,omitempty"`
@@ -32,6 +33,8 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Problem struct {
+	Evidence       []int       `json:"evidence,omitempty"`
+	Source         string      `json:"source,omitempty"`
 	Bidirectional  bool        `json:"bidirectional,omitempty"`
 	Stages         []string    `json:"stages,omitempty"`
 	Situation      string      `json:"situation,omitempty"`
@@ -98,7 +101,7 @@ func Match(bank []Problem, f Filter) ([]Problem, error) {
 }
 
 func (q Problem) canShuffle() bool {
-	return q.Type != "spot_error" && q.Type != "hotspot" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
+	return q.Type != "line_select" && q.Type != "spot_error" && q.Type != "hotspot" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
 }
 
 // Pick takes a random sample without replacement. Zero means all, in number order.

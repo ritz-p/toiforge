@@ -165,7 +165,7 @@ func run(args []string) error {
 	if cmd == "audit" {
 		out := json.NewEncoder(os.Stdout)
 		out.SetIndent("", "  ")
-		return out.Encode(audit(bank))
+		return out.Encode(audit(bank, cfg.Sets...))
 	}
 	if cmd == "validate" {
 		fmt.Printf("OK: %d 問\n", len(bank))

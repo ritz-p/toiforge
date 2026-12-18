@@ -425,13 +425,52 @@ enabled = ["vertical", "grid", "horizontal"]
 
 設問のコードブロックは個別にコピーできる。言語名 go、rust、sql、bash、sh、hcl、terraform、lean を指定すると主なキーワード・文字列を簡易強調する。全文には最初のブロックの言語を使う。コピーや表示によってコードは実行されない。
 
+## 行を選ぶ問題（line_select）
+
+`source` は Markdown を解釈しない原文。空行を含めて先頭を1行目とし、選択可能な行だけを行番号の昇順に choices に指定する。インデントを含めた原文を表示し、採点後は text を使って解説する。正答は1つ。候補のシャッフルは行わない。共通項目に次のような内容を加える。
+
+```yaml
+type: line_select
+question: 目標の Pod 数を変更する行を選んでください。
+source: |-
+  spec:
+    replicas: 2
+    minReadySeconds: 5
+choices:
+  - {id: a, line: 2, text: replicas, explanation: 目標の個数です。}
+  - {id: b, line: 3, text: minReadySeconds, explanation: 利用可能とみなすまでの秒数です。}
+answers: [a]
+```
+
+## ログ診断（log_diagnosis）
+
+一つの原因を判断するためのログを `source` に書き、採点後に強調する根拠の行番号を `evidence` に昇順・重複なしで指定する。空行も数えるが根拠には指定できない。ログには個人情報・秘密情報を含めず、再現条件を示す。
+
+```yaml
+type: log_diagnosis
+question: 開発用サーバーの起動に失敗した直接の原因は？
+source: |-
+  INFO start
+  ERROR listen tcp :8080: bind: address already in use
+evidence: [2]
+choices:
+  - {id: a, text: 待ち受けアドレスの競合, explanation: 同じアドレスを確保できません。}
+  - {id: b, text: DNS 検索の失敗, explanation: 失敗したのは待ち受け操作です。}
+answers: [a]
+```
+
 ## 問題の品質を調べる
+
+`audit` の `sets` には設定順に各問題集の総数（questions）、形式別件数（types、未使用の形式は省略）、難易度別件数（difficulty）を出力する。最も多い形式・難易度の割合がそれぞれ `top_type_percent`、`top_difficulty_percent` になる。例えば `jq '.sets[] | select(.top_type_percent >= 80)' report.json` で1形式に8割以上が集中した問題集を抽出できる。重複所属は各問題集で1回ずつ数える。問題集の指定がないときは空の配列を返す。
 
 `./toiforge audit -config toiforge.toml > report.json` で全問を検証し、成功時に JSON を出力する。解説や選択肢の解説が空なら validate と同様にエラーで終了する。
 
 - `concepts` は概念ごとの問題番号。番号が一つの概念には類題がない。未設定の問題は `missing_concept` にまとめる。
 - `coverage_percent` は設定済みの異なる概念数のうち、別の問題がある概念数の割合（%）。概念がないときは 0。設問内の variants は別問題に数えない。
 - `duplicates` は前後の空白を除いた設問 Markdown が一致する番号の組。コード内の空白は区別する。選択肢や条件が異なる場合もあるため、重複候補として確認する。
+
+- `without_peers` は、問題本体に同じ concept_id を持つ別問題が存在しない場合に、概念から問題番号を引ける一覧。各項目や variants は独立した問題として数えない。
+- `items_without_practice` は、マッチングの項目に指定した concept_id に対応するマッチング以外の問題が全体にない場合に、概念ごとに該当するマッチングの問題番号を返す。同じ問題の複数行が同じ概念なら1回だけ数える。
 
 ## 苦手なテーマの判定
 
