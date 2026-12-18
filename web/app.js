@@ -1788,6 +1788,12 @@ function question() {
       },
       "primary",
     );
+    if (q.type === "fill") {
+      // The diagram is part of the prompt. Only gate the candidates.
+      const empty = fillFigure(q, []);
+      panel.append(empty);
+      reveal.addEventListener("click", () => empty.remove(), { once: true });
+    }
     panel.append(reveal);
   } else panel.append(...controls);
   prompt.focus({ preventScroll: true });
@@ -1928,6 +1934,7 @@ function question() {
         return;
       }
       if (stage === "prompt") {
+        if (q.type === "fill") recall.append(fillFigure(q, []));
         recall.append(
           el("h2", "答えと理由を思い出してみよう"),
           el("p", "この確認は成績や復習日に影響しません。", "muted"),
