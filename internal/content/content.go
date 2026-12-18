@@ -64,6 +64,7 @@ func validate(p quiz.Problem) error {
 	ids := map[string]bool{}
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
+		check(c.Formal == "" || p.Type == "matching" && plainLine(c.Formal), "choice.formal")
 		ids[c.ID] = true
 	}
 	// A shorter key must be intentional and match the stated number of steps.

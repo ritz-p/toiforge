@@ -15,6 +15,7 @@ type Diagram struct {
 	Actors []string `json:"actors,omitempty"`
 }
 type Choice struct {
+	Formal      string `json:"formal,omitempty"`
 	Stage       int    `json:"stage,omitempty"`
 	Next        int    `json:"next,omitempty"`
 	From        string `json:"from,omitempty"`

@@ -28,7 +28,8 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
         await r.fulfill({json:examples.map((x,i) => ({
           ...q, id:"case-"+i, number:i+1, variants:[], question:"<p>例</p>",
           choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",explanation:"理由 "+id})),
-          ...x
+          ...x,
+          ...(i===1 ? {choices:[..."abc"].map(id=>({id,text:id,formal:"用語"+id,explanation:"理由 "+id}))} : {})
         }))});
       });
       await p.goto(process.env.URL);
@@ -83,6 +84,10 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
       await result(false);
       assert.deepEqual(await p.evaluate(() => pairProgress(round[pos]).map(r=>r.weak)),[true,false,true]);
+      await begin(1);
+      await p.reload();
+      await fields.first().waitFor();
+      assert.deepEqual(await p.locator(".pair-fields label span").allTextContents(),["c","用語a","b"]);
       await begin(2);
       assert.match(await p.locator(".situation").innerText(),/変更あり/);
       const choose = async id => p.locator(".option").nth(await p.evaluate(

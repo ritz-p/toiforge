@@ -687,7 +687,18 @@ function saveItem(q) {
     decoration: q.decoration,
     retrieval: q.retrieval,
     flipped: q.flipped,
+    formal_ids: q.formal_ids,
   };
+}
+function resumeItems(saved) {
+  const items = call("resume", {saved, settings: defaults});
+  items.forEach((q,i) => {
+    const ids = saved[i].formal_ids;
+    if (ids === undefined) return;
+    if (!Array.isArray(ids) || !ids.every(id => choiceFor(q,id)?.formal)) throw Error();
+    q.formal_ids = ids;
+  });
+  return items;
 }
 function newSession() {
   const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
@@ -722,7 +733,7 @@ function resume(state) {
     data.elapsed < 0
   )
     throw Error();
-  const items = call("resume", { saved: data.saved, settings: defaults });
+  const items = resumeItems(data.saved);
   for (const [i, q] of items.entries()) {
     if (i > data.grades.length) break;
     const grade = data.grades[i];
@@ -1472,13 +1483,22 @@ function deal(params) {
     shuffle_decoration: $("varyDecoration").checked,
     retrieval_practice: $("retrieval").checked,
   };
-  return call("start", {
+  const items = call("start", {
     ...params,
     mode: $("mode").value,
     now: Date.now(),
     settings,
     records: historyData,
   });
+  // Freeze wording when dealing the round, even when revisiting graded questions.
+  for (const q of items) {
+    if (q.type !== "matching" || !q.choices.some(c => c.formal)) continue;
+    q.formal_ids = pairProgress(q)
+      .filter(r => r.streak >= 2)
+      .map(r => q.answers[r.index])
+      .filter(id => choiceFor(q,id).formal);
+  }
+  return items;
 }
 function start(params, title = "", order = null) {
   round = deal(params);
@@ -1905,6 +1925,11 @@ function pairs(q, ids) {
 // Keep the same IDs and item indexes in either direction. Only the visible
 // labels change. In particular, never parse a plain item as author HTML.
 function matchingView(q) {
+  if (q.formal_ids?.length) {
+    const choices = q.choices.map(c => q.formal_ids.includes(c.id)
+      ? {...c, text:el("p",c.formal).outerHTML} : c);
+    q = {...q, choices};
+  }
   if (!q.flipped) return q;
   const items = q.answers.map(id => markdown(choiceFor(q,id).text).textContent.trim());
   const choices = q.choices.map(c => ({
@@ -2186,7 +2211,7 @@ function question() {
             const [item] = deal({filter: {ids: [candidate.id]}, shuffle: false});
             const saved = session.saved.slice();
             saved.splice(pos + 1, 0, saveItem(item));
-            round = call("resume", {saved, settings: defaults});
+            round = resumeItems(saved);
             session.saved = saved;
           }
           next();
