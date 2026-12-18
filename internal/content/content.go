@@ -62,7 +62,8 @@ func validate(p quiz.Problem) error {
 		ids[c.ID] = true
 	}
 	check((p.Type == "single" && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
-		p.Type == "ordering" && len(p.Answers) == len(p.Choices)) && validList(p.Answers), "type / answers")
+		p.Type == "ordering" && len(p.Answers) == len(p.Choices) ||
+		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers), "type / answers")
 	for _, id := range p.Answers {
 		check(ids[id], "answer "+id)
 	}

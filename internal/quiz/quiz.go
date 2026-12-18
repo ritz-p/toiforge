@@ -9,6 +9,7 @@ import (
 )
 
 type Diagram struct {
+	Rows   []string `json:"rows,omitempty"`
 	Kind   string   `json:"kind"`
 	Actors []string `json:"actors,omitempty"`
 }
@@ -118,7 +119,7 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
-	if q.Type == "ordering" {
+	if q.Type == "ordering" || q.Type == "fill" {
 		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {
