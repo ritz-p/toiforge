@@ -1887,6 +1887,16 @@ function pairs(q, ids) {
       answer.append(markdown(choiceFor(q,q.answers[i]).text));
       row.append(answer);
     }
+    if (q.type === "matching") {
+      const expected = choiceFor(q, q.answers[i]);
+      const note = el("dd", undefined, "pair-note");
+      if (ids && ids[i] !== expected.id) {
+        const other = q.answers.indexOf(ids[i]);
+        note.append(el("b", "選んだ答えが対応するのは「" + q.items[other] + "」です。"));
+      }
+      note.append(explanation(expected.explanation));
+      row.append(note);
+    }
     list.append(row);
   });
   return list;
@@ -2096,8 +2106,11 @@ function question() {
       optionsBox.remove();
       box.append(pairs(q, session.grades[pos].selected));
     } else if (!correct) box.append(compareAnswers(q, selected));
-    box.append(answerSummary(q), el("h3", q.type === "next_step" ? "それぞれの行動の結果" : "選択肢ごとの解説"));
+    box.append(answerSummary(q));
+    if (q.type !== "matching")
+      box.append(el("h3", q.type === "next_step" ? "それぞれの行動の結果" : "選択肢ごとの解説"));
     choices.forEach((b, i) => {
+      if (q.type === "matching") return;
       const c = q.choices[i],
         good = q.answers.includes(c.id);
       b.disabled = true;

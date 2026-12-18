@@ -75,6 +75,8 @@ examples.push({type:"spot_error", answers:["a"], diagram:{kind:"graph",title:"�
       for (const [i,id] of ["b","a","c"].entries()) await fields.nth(i).selectOption(id);
       await result(false);
       assert.equal(await p.locator("dd.wrong").count(),2);
+      assert.equal(await p.locator(".pair-note").count(),3);
+      assert.match(await p.locator(".pair-note").first().innerText(),/「b」[\s\S]*理由 c/);
       assert.ok(await p.evaluate(() => events.at(-1).flipped));
       assert.deepEqual(await p.evaluate(() => parseBackup(backup()).events.at(-1).pair_marks),[false,true,false]);
       await begin(1);
