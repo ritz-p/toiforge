@@ -425,6 +425,23 @@ enabled = ["vertical", "grid", "horizontal"]
 
 設問のコードブロックは個別にコピーできる。言語名 go、rust、sql、bash、sh、hcl、terraform、lean を指定すると主なキーワード・文字列を簡易強調する。全文には最初のブロックの言語を使う。コピーや表示によってコードは実行されない。
 
+## 行を選ぶ問題（line_select）
+
+`source` は Markdown を解釈しない原文。空行を含めて先頭を1行目とし、選択可能な行だけを行番号の昇順に choices に指定する。インデントを含めた原文を表示し、採点後は text を使って解説する。正答は1つ。候補のシャッフルは行わない。共通項目に次のような内容を加える。
+
+```yaml
+type: line_select
+question: 目標の Pod 数を変更する行を選んでください。
+source: |-
+  spec:
+    replicas: 2
+    minReadySeconds: 5
+choices:
+  - {id: a, line: 2, text: replicas, explanation: 目標の個数です。}
+  - {id: b, line: 3, text: minReadySeconds, explanation: 利用可能とみなすまでの秒数です。}
+answers: [a]
+```
+
 ## 問題の品質を調べる
 
 `audit` の `sets` には設定順に各問題集の総数（questions）、形式別件数（types、未使用の形式は省略）、難易度別件数（difficulty）を出力する。最も多い形式・難易度の割合がそれぞれ `top_type_percent`、`top_difficulty_percent` になる。例えば `jq '.sets[] | select(.top_type_percent >= 80)' report.json` で1形式に8割以上が集中した問題集を抽出できる。重複所属は各問題集で1回ずつ数える。問題集の指定がないときは空の配列を返す。
