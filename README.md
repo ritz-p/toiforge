@@ -427,6 +427,8 @@ enabled = ["vertical", "grid", "horizontal"]
 
 ## 問題の品質を調べる
 
+`audit` の `sets` には設定順に各問題集の総数（questions）、形式別件数（types、未使用の形式は省略）、難易度別件数（difficulty）を出力する。最も多い形式・難易度の割合がそれぞれ `top_type_percent`、`top_difficulty_percent` になる。例えば `jq '.sets[] | select(.top_type_percent >= 80)' report.json` で1形式に8割以上が集中した問題集を抽出できる。重複所属は各問題集で1回ずつ数える。問題集の指定がないときは空の配列を返す。
+
 `./toiforge audit -config toiforge.toml > report.json` で全問を検証し、成功時に JSON を出力する。解説や選択肢の解説が空なら validate と同様にエラーで終了する。
 
 - `concepts` は概念ごとの問題番号。番号が一つの概念には類題がない。未設定の問題は `missing_concept` にまとめる。
