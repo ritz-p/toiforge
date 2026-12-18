@@ -53,6 +53,7 @@ const examples = [
       await p.reload();
       await p.waitForSelector(".feedback");
       assert.equal(await p.evaluate(()=>events.length),1);
+      assert.match(await p.evaluate(()=>analysisPanel(call("stats",{events})).textContent),/並べ替え/);
       for (const [i,spec] of examples.entries()) {
         await start(i);
         for (const id of spec.answers) await pick(id);
