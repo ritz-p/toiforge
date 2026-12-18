@@ -4,6 +4,20 @@
 [hidden] {
   display: none !important;
 }
+#today:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  border-left: 4px solid var(--teal);
+}
+#today h2 { font-size: 18px; margin: 0; }
+#today p { margin: 4px 0 0; }
+#today .primary { margin: 0; width: auto; }
+.related-next { display: block; margin-top: 16px; }
+
 :root {
   --ink: #1b303c;
   --dim: #5d6d76;
@@ -619,6 +633,28 @@ pre {
   font-size: 15px;
   font-weight: 400;
 }
+.context {
+  margin: 14px 0;
+  font-size: 15px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.context summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 600;
+}
+.context p { white-space: pre-wrap; }
+.code-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--dim);
+}
+.code-tools + pre { margin-top: 2px; }
+.prompt pre .keyword { color: #88e1ff; }
+.prompt pre .literal { color: #f6d696; }
 #quiz pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
