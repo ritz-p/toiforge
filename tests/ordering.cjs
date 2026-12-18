@@ -2,12 +2,21 @@
 const { chromium, firefox } = require("playwright");
 const assert = require("node:assert/strict");
 const messages = {kind:"sequence",actors:["端末","受付"],rows:["端末 -> 受付: □","受付 -> 端末: 応答","端末 -> 受付: □"]};
+const templates = {
+  state: ["操作 | 値", "前 | 1", "後 | □"],
+  table: ["名前 | 値", "x | □"],
+  tree: ["- root", "-- □"],
+  graph: ["A + B -> □ | 共有"],
+  array: ["0 | □ | 最初"],
+};
 const examples = [
   {type: "ordering", answers: ["c","a","b"]},
   {type: "ordering", answers: ["a","b","c"], diagram:{kind:"sequence",actors:["端末","受付"]},
     choices:["a","b","c"].map(id => ({id,text:"<p>"+id+"</p>",from:id==="b"?"受付":"端末",explanation:id}))},
   {type:"fill", answers:["c","a"],diagram:messages},
   {type:"fill", answers:["b"],diagram:{...messages,rows:messages.rows.slice(0,2)}},
+  ...Object.entries(templates).map(([kind,rows]) =>
+    ({type:"fill", answers:["b"],diagram:{kind,rows,title:"練習"}})),
 ];
 
 (async () => {
@@ -62,6 +71,9 @@ const examples = [
       for (const [i,spec] of examples.entries()) {
         await start(i);
         for (const id of spec.answers) await pick(id);
+        if (spec.type==="fill") {
+          assert.match(await p.locator(".answer-plan .slot").first().innerText(),/1 · [bc]/);
+        }
         assert.equal(await p.locator(".feedback").count(),0);
         await grade.click();
         assert.equal(await p.locator(".feedback h2").innerText(),"正解！");

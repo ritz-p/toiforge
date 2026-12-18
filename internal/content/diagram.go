@@ -25,7 +25,7 @@ func validDiagram(p quiz.Problem) bool {
 		}
 		return blanks == len(p.Answers) && validTemplate(*d)
 	}
-	if len(d.Rows) > 0 || d.Kind != "sequence" || p.Type != "ordering" || !actorsOK(d.Actors) {
+	if d.Title != "" || len(d.Rows) > 0 || d.Kind != "sequence" || p.Type != "ordering" || !actorsOK(d.Actors) {
 		return false
 	}
 	for _, c := range p.Choices {
@@ -47,7 +47,10 @@ func actorsOK(a []string) bool {
 }
 
 func validTemplate(d quiz.Diagram) bool {
-	if d.Kind != "sequence" || !actorsOK(d.Actors) {
+	if d.Kind != "sequence" {
+		return validFields(d)
+	}
+	if d.Title != "" || !actorsOK(d.Actors) {
 		return false
 	}
 	for _, s := range d.Rows {
