@@ -117,6 +117,7 @@ func reviewHints(base quiz.Problem) []hint {
 			hints = append(hints, hint{Number: q.Number, Variant: label, Rule: rule, Reason: reason})
 		})
 		hints = append(hints, choiceBias(q, label)...)
+		hints = append(hints, inspectDetails(q, label)...)
 		key := fingerprint(q)
 		g := grams(key)
 		for i, previous := range keys {

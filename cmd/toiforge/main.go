@@ -162,7 +162,9 @@ func run(args []string) error {
 	cfgPath := flags.String("config", "toiforge.toml", "設定ファイル")
 	input := flags.String("content", "", "問題ディレクトリを上書き")
 	var links bool
+	var baseline string
 	if cmd == "audit" {
+		flags.StringVar(&baseline, "link-baseline", "", "前回の audit -check-links JSON")
 		flags.BoolVar(&links, "check-links", false, "公開 HTTPS 参照先のページ到達性を確認する")
 	}
 	var f quiz.Filter
@@ -229,8 +231,27 @@ func run(args []string) error {
 		out := json.NewEncoder(os.Stdout)
 		out.SetIndent("", "  ")
 		report := audit(bank, cfg.Sets...)
+		if baseline != "" && !links {
+			return fmt.Errorf("-link-baseline requires -check-links")
+		}
 		if links {
+			var prev struct {
+				Links []linkResult `json:"links"`
+			}
+			if baseline != "" {
+				data, err := os.ReadFile(baseline)
+				if err != nil {
+					return err
+				}
+				if err := json.Unmarshal(data, &prev); err != nil {
+					return err
+				}
+				if prev.Links == nil {
+					return fmt.Errorf("missing links in baseline")
+				}
+			}
 			report.Links = references(bank)
+			compareReferences(report.Links, prev.Links)
 		}
 		return out.Encode(report)
 	}
