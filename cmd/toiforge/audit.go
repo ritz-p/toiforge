@@ -8,6 +8,7 @@ import (
 
 // Report on authored problems, never counting variants as independent peers.
 type qualityReport struct {
+	Related              reachability     `json:"related"`
 	Links                []linkResult     `json:"links,omitzero"`
 	Overall              setReport        `json:"overall"`
 	ReviewHints          []hint           `json:"review_hints"`
@@ -24,6 +25,7 @@ type qualityReport struct {
 }
 
 type setReport struct {
+	Bias                 []string                  `json:"bias"`
 	Presentations        int                       `json:"presentations"`
 	PatternTypes         map[string]int            `json:"pattern_types"`
 	ConceptFrequency     map[string]int            `json:"concept_frequency"`
@@ -72,13 +74,27 @@ func distribution(title string, problems []quiz.Problem) setReport {
 		s.TopTypePercent = max(s.TopTypePercent, 100*float64(s.Types[q.Type])/float64(s.Questions))
 		s.TopDifficultyPercent = max(s.TopDifficultyPercent, 100*float64(s.Difficulty[q.Difficulty])/float64(s.Questions))
 	}
+	s.Bias = []string{}
+	if s.Presentations > 0 {
+		for _, count := range s.PatternTypes {
+			if count*5 >= s.Presentations*3 {
+				s.Bias = append(s.Bias, "dominant_type")
+			}
+		}
+		if len(s.PatternDifficulty) == 1 {
+			s.Bias = append(s.Bias, "single_level")
+		}
+	}
 	return s
 }
 
 func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r := qualityReport{Questions: len(bank), Missing: []int{}, Concepts: map[string][]int{}, Duplicates: [][]int{}}
 	r.Overall = distribution("全体", bank)
+	var similar []hint
+	r.Related, similar = inspectPeers(bank)
 	r.ReviewHints = append(semanticHints(bank), itemTopics(bank)...)
+	r.ReviewHints = append(r.ReviewHints, similar...)
 	if r.ReviewHints == nil {
 		r.ReviewHints = []hint{}
 	}
