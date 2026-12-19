@@ -6,7 +6,7 @@ const accountSync = (() => {
   const options = ["shuffle", "choiceShuffle", "varyLayout", "varyDecoration", "retrieval"];
   const names = {google:"Google", github:"GitHub"};
   const result = new URLSearchParams(location.search).get("account");
-  let recent = false;
+  let proof;
   let account, providers = [], linked = [], paused = false, unavailable = false;
   let generation, preferences, timer, running, status, ready = false;
   const empty = () => ({schema:2, records:Object.create(null), archived:[], events:[]});
@@ -52,7 +52,7 @@ const accountSync = (() => {
       const previous = localStorage.getItem(marker);
       if (info.account) localStorage.setItem(marker, info.account);
       else if (previous) localStorage.removeItem(marker);
-      ({providers, linked, account, recent} = info);
+      ({providers, linked, account, proof} = info);
       if (previous && previous !== account) {
         // Keep only unsent answers for the next sign-in by the same user.
         const prior = guest + ":" + previous;
@@ -170,14 +170,14 @@ const accountSync = (() => {
     return running;
   }
   function requireVerification() {
-    recent = false;
+    proof = null;
     message("本人確認の後に、もう一度操作してください。");
     if (!$("history").hidden) showHistory();
   }
-  async function login(provider, verify = false) {
+  async function login(provider, verify = null) {
     if (account && !verify && !confirm(names[provider] + " でもこの履歴にログインできるようにしますか？")) return;
     try {
-      const headers = verify ? {"X-Verify":"1"} : account ? {"X-Link":"1"} : {};
+      const headers = verify ? {"X-Verify":"1","X-Purpose":verify} : account ? {"X-Link":"1"} : {};
       const response = await api("auth/" + provider, "POST", headers);
       const {url} = await response.json();
       location.assign(url);
@@ -186,12 +186,15 @@ const accountSync = (() => {
       message("ログインを開始できません。再読み込みしてください。");
     }
   }
+  async function allowLogout() {
+    if (!paused) await flush();
+    let unsent = true;
+    try { unsent = !writable || cached().dirty; } catch {}
+    return !unsent || confirm("未送信の変更が失われます。JSON を保存せずにログアウトしますか？");
+  }
   async function logout() {
     try {
-      if (!paused) await flush();
-      let unsent = true;
-      try { unsent = !writable || cached().dirty; } catch {}
-      if (unsent && !confirm("未送信の変更が失われます。JSON を保存せずにログアウトしますか？")) return;
+      if (!await allowLogout()) return;
       await api("logout", "POST");
       clearTimeout(timer);
       clearSessions();
@@ -236,6 +239,47 @@ const accountSync = (() => {
       showHistory();
     } else refresh();
   }
+  function protect(purpose, label, action, style) {
+    return button((proof === purpose ? "" : "本人確認して") + label, () => {
+      if (proof === purpose) return action();
+      const via = linked.find(p => providers.includes(p) && purpose !== "unlink-" + p);
+      if (!via) return message("操作を確認できるログイン方法がありません。");
+      if (confirm(names[via] + " で「" + label + "」の本人確認をします。戻ったらもう一度操作してください。"))
+        login(via, purpose);
+    }, style);
+  }
+  async function revoke(path) {
+    if (path === "devices" && !await allowLogout()) return;
+    if (!confirm("選択した操作を実行しますか？")) return;
+    try {
+      await api(path, "DELETE");
+      if (path === "devices") {
+        clearSessions();
+        localStorage.removeItem(key);
+        localStorage.removeItem(marker);
+      }
+      location.replace("/history");
+    } catch (error) {
+      if (error.status === 403) return requireVerification();
+      message("操作を完了できませんでした。再読み込みしてください。");
+    }
+  }
+  async function devices(box) {
+    try {
+      const data = await (await api("devices")).json();
+      if (!own()) return;
+      const when = at => new Date(at).toLocaleString("ja-JP");
+      for (const item of data.devices) {
+        const row = el("p", (item.active ? "この端末 ・ " : "") + item.agent + " ・ " + when(item.last_seen));
+        if (!item.active) row.append(protect("sessions","このログインを終了",()=>revoke("devices/"+item.handle)));
+        box.append(row);
+      }
+      const actions = {login:"ログイン",verify:"本人確認",link:"連携",unlink:"連携解除"};
+      box.append(el("h4","最近の操作"));
+      for (const event of data.log)
+        box.append(el("p", when(event.at)+" ・ "+names[event.provider]+" ・ "+actions[event.kind]));
+    } catch { message("端末情報を取得できませんでした。"); }
+  }
   function render(panel) {
     const box = el("section", undefined, "weak-topics");
     box.id = "account-sync";
@@ -256,17 +300,26 @@ const accountSync = (() => {
       actions.append(button(paused ? "同期を再開" : "同期を停止", toggle));
       if (localStorage.getItem(guest)) actions.append(button("ゲスト履歴を取り込む", importGuest));
     }
-    if (account && !recent) {
-      box.append(el("p", "ログイン方法の追加やクラウド履歴の削除には、連携済みのアカウントで本人確認が必要です。"));
-      for (const provider of linked.filter(p => providers.includes(p)))
-        actions.append(button(names[provider] + " で本人確認", () => login(provider, true)));
-    }
     for (const provider of providers) {
-      if ((!account || recent) && !linked.includes(provider)) actions.append(button(
-        names[provider] + (account ? " を連携" : " でログイン"), () => login(provider)));
+      if (!account) actions.append(button(names[provider]+" でログイン", () => login(provider)));
+      else if (!linked.includes(provider))
+        actions.append(protect("link", names[provider]+" を連携", () => login(provider)));
     }
-    if (account) actions.append(button("ログアウト", logout));
-    if (account && recent) actions.append(button("クラウド履歴を削除", erase, "wrong"));
+    if (account) {
+      actions.append(button("ログアウト", logout));
+      const controls = el("details");
+      controls.append(el("summary","端末・ログイン履歴とアカウント管理"));
+      const list = el("div");
+      controls.addEventListener("toggle", () => {
+        if (controls.open && !list.childElementCount) devices(list);
+      });
+      controls.append(list,protect("sessions","全端末でログアウト",()=>revoke("devices")));
+      for (const p of linked) if (linked.some(q=>q!==p && providers.includes(q)))
+        controls.append(protect("unlink-"+p,names[p]+" の連携を解除",()=>revoke("identities/"+p)));
+      controls.append(protect("history","クラウド履歴を削除",erase,"wrong"));
+      if (proof) controls.open = true;
+      box.append(controls);
+    }
     panel.prepend(box);
   }
   function bind() {
