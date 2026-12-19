@@ -97,7 +97,20 @@ async function run(engine) {
     const tab = await a.context().newPage();
     await tab.goto(site + "/history");
     await wait(tab);
+    let unblock, entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    const gate = new Promise(resolve => { unblock = resolve; });
+    await a.route("**/api/history",async route => {
+      entered();
+      await gate;
+      await route.continue();
+    },{times:1});
+    const pending = a.evaluate(() => sync.flush());
+    await started;
     await Promise.all([answer(a),answer(tab)]);
+    await a.waitForFunction(() => JSON.parse(localStorage.getItem(key)).events.length === 7);
+    unblock();
+    await pending;
     await Promise.all([a,tab].map(p => p.evaluate(() => sync.flush())));
     await a.reload();
     await wait(a);
