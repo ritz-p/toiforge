@@ -186,12 +186,15 @@ const accountSync = (() => {
       message("ログインを開始できません。再読み込みしてください。");
     }
   }
+  async function allowLogout() {
+    if (!paused) await flush();
+    let unsent = true;
+    try { unsent = !writable || cached().dirty; } catch {}
+    return !unsent || confirm("未送信の変更が失われます。JSON を保存せずにログアウトしますか？");
+  }
   async function logout() {
     try {
-      if (!paused) await flush();
-      let unsent = true;
-      try { unsent = !writable || cached().dirty; } catch {}
-      if (unsent && !confirm("未送信の変更が失われます。JSON を保存せずにログアウトしますか？")) return;
+      if (!await allowLogout()) return;
       await api("logout", "POST");
       clearTimeout(timer);
       clearSessions();
@@ -246,6 +249,7 @@ const accountSync = (() => {
     }, style);
   }
   async function revoke(path) {
+    if (path === "devices" && !await allowLogout()) return;
     if (!confirm("選択した操作を実行しますか？")) return;
     try {
       await api(path, "DELETE");
