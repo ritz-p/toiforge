@@ -3628,9 +3628,10 @@ function libraryGuide(area,selected,model) {
   shelf.append(el("summary","初級からの学習順・前提知識"));
   const foundations = JSON.parse(document.body.dataset.prerequisites || "null") || {};
   const paths = new Map();
-  for (const q of bank) if (q.concept_id) {
-    const first = paths.get(q.concept_id);
-    if (!first || difficultyRank[first.difficulty]>difficultyRank[q.difficulty]) paths.set(q.concept_id,q);
+  const topics = q => [q.concept_id, ...(q.type === "matching" ? q.choices.map(c=>c.concept_id) : [])].filter(Boolean);
+  for (const q of bank) for (const topic of topics(q)) {
+    const first = paths.get(topic);
+    if (!first || difficultyRank[first.difficulty]>difficultyRank[q.difficulty]) paths.set(topic,q);
   }
   const recent = recentBooks().filter(s=>active.includes(s));
   if (recent.length) {
@@ -3653,8 +3654,8 @@ function libraryGuide(area,selected,model) {
       const line = el("li");
       line.append(button(s.title,()=>browseBook(s),"link"));
       const questions=scope(s).map(id=>byId.get(id));
-      const prerequisites = [...new Set(questions.flatMap(q=>Object.hasOwn(foundations,q.concept_id)?foundations[q.concept_id]:[]))]
-        .map(k=>paths.get(k)).filter(Boolean);
+      const required = questions.flatMap(topics).flatMap(k=>Object.hasOwn(foundations,k)?foundations[k]:[]);
+      const prerequisites = [...new Set(required.map(k=>paths.get(k)).filter(Boolean))];
       if (prerequisites.length) {
         const links=el("details");
         links.append(el("summary","先に確認する基礎 "+prerequisites.length+"問"));
