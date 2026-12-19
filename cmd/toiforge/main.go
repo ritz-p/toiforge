@@ -354,6 +354,11 @@ func generate(cfg config, bank []quiz.Problem) error {
 		if err := splitBank(&cfg, bank, files); err != nil {
 			return err
 		}
+		var home bytes.Buffer
+		if err := t.Execute(&home, site{cfg, pages[0], paths}); err != nil {
+			return err
+		}
+		offlineAssets(files, home.Bytes())
 	}
 	if err := os.MkdirAll("dist", 0755); err != nil {
 		return err

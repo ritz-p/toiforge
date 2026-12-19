@@ -2111,7 +2111,7 @@ function preview() {
     $("message").hidden = false;
   }
 }
-function deal(params) {
+function roundRequest(params) {
   const settings = {
     ...defaults,
     shuffle_choices: $("choiceShuffle").checked,
@@ -2125,11 +2125,14 @@ function deal(params) {
   const preferred = (focus || defaults.rotate_variants) && ["standard","adaptive"].includes(mode)
     ? study.suggestions(params.filter?.ids || Object.keys(historyData), study.profile(), now, focus)
     : undefined;
-  const items = call("start", {
+  return {
     ...request, preferred:params.preferred ?? preferred, mode, now,
     settings,
     records: historyData,
-  });
+  };
+}
+function deal(params, request=roundRequest(params)) {
+  const items = call("start",request);
   // Freeze wording when dealing the round, even when revisiting graded questions.
   for (const q of items) {
     if (q.type !== "matching" || !q.choices.some(c => c.formal) ||
@@ -2142,10 +2145,17 @@ function deal(params) {
   return items;
 }
 function start(params, title = "", order = null, exam = false) {
-  if (document.body.dataset.catalog && pendingStudy(params.filter?.ids ?? call("match",{filter:params.filter||{}}),()=>start(params,title,order,exam))) return;
+  const request = roundRequest(params);
+  if (document.body.dataset.catalog) {
+    request.selected = call("prepare",request);
+    if (pendingStudy(request.selected,()=>beginRound(params,title,order,exam,request))) return;
+  }
+  beginRound(params,title,order,exam,request);
+}
+function beginRound(params,title,order,exam,request) {
   const book = sets.find(s=>s.title===title);
   if (book) rememberBook(book);
-  round = deal(params);
+  round = deal(params, request);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   setTitle = title;
   pos = 0;
@@ -3533,10 +3543,14 @@ async function hydrate(ids) {
       Object.assign(q,p);
     }
   }
-  await Promise.all(names.map(name=>{
-    if(!inFlight.has(name)) inFlight.set(name,load(name).finally(()=>inFlight.delete(name)));
-    return inFlight.get(name);
-  }));
+  async function next() {
+    while(names.length) {
+      const name=names.pop();
+      if(!inFlight.has(name)) inFlight.set(name,load(name).finally(()=>inFlight.delete(name)));
+      await inFlight.get(name);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(6,names.length)},next));
   if(ids.some(id=>byId.get(id)?.chunk)) throw Error("教材が不足しています");
 }
 function pendingStudy(ids,run) {
@@ -3563,14 +3577,14 @@ function offlineControls() {
       const worker=reg.installing || reg.waiting;
       if(worker) await new Promise((resolve,reject)=>{
         const check=()=>{
-          if(worker.state==="activated") resolve();
+          if(worker.state==="activated" || (worker.state==="installed" && reg.active)) resolve();
           if(worker.state==="redundant") reject();
         };
         worker.addEventListener("statechange",check);
         check();
       });
       if(!reg.active) throw Error();
-      status.textContent="保存しました。オフライン時はトップページから学習できます。";
+      status.textContent=reg.waiting ? "更新分を保存しました。このサイトのタブをすべて閉じ、開き直すと切り替わります。" : "保存しました。オフライン時はトップページから学習できます。";
     } catch {status.textContent="保存できませんでした。接続と空き容量をご確認ください。";}
     finally {enable.disabled=false;}
   });
@@ -3583,7 +3597,7 @@ function offlineControls() {
     } catch {status.textContent="教材を削除できませんでした。";}
   });
   panel.append(el("summary","オフライン学習"),el("p","全問を端末にダウンロードします。アカウント操作と同期には通信が必要です。"),enable,remove,status);
-  $("library").append(panel);
+  $(sets.length?"library":"setup").append(panel);
 }
 init().catch((err) => {
   console.error(err);

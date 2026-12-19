@@ -187,19 +187,19 @@ type Session struct {
 	Records   map[string]Record
 }
 
-func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error) {
+func (s Session) selectRound(bank, pool []Problem, n int, r *rand.Rand) ([]Problem, map[string]plan, error) {
 	if s.Mode == "adaptive" {
 		if err := s.Settings.Review.Validate(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if n < 0 || n > len(pool) {
-		return nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
+		return nil, nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
 	}
 	// Rank the filtered pool before taking N. Each problem can appear at most once.
 	ps, err := Pick(pool, 0, s.Shuffle || n > 0 || len(s.Groups) > 0, false, r)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	plans := s.plans(bank, ps)
 	if n > 0 {
@@ -210,7 +210,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 	if len(s.Groups) > 0 {
 		ps, err = balanced(ps, s.Groups, n, r)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	} else if n > 0 {
 		ps = ps[:n]
@@ -218,6 +218,50 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 			slices.SortFunc(ps, func(a, b Problem) int { return a.Number - b.Number })
 		}
 	}
+	return ps, plans, nil
+}
+
+// SelectIDs schedules against the complete catalog without needing question bodies.
+func (s Session) SelectIDs(bank, pool []Problem, n int, r *rand.Rand) ([]string, error) {
+	ps, _, err := s.selectRound(bank, pool, n, r)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(ps))
+	for i, p := range ps {
+		ids[i] = p.ID
+	}
+	return ids, nil
+}
+
+// DealSelected keeps the scheduled order after loading the requested bodies.
+// Adaptive targets depend on the original pool, including unselected peers.
+func (s Session) DealSelected(bank, pool []Problem, ids []string, r *rand.Rand) ([]Item, error) {
+	byID := make(map[string]Problem, len(pool))
+	for _, p := range pool {
+		byID[p.ID] = p
+	}
+	ps := make([]Problem, len(ids))
+	for i, id := range ids {
+		p, ok := byID[id]
+		if !ok || p.Question == "" {
+			return nil, fmt.Errorf("missing or duplicate question %q", id)
+		}
+		ps[i] = p
+		delete(byID, id)
+	}
+	return s.presentRound(ps, s.plans(bank, pool), r)
+}
+
+func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error) {
+	ps, plans, err := s.selectRound(bank, pool, n, r)
+	if err != nil {
+		return nil, err
+	}
+	return s.presentRound(ps, plans, r)
+}
+
+func (s Session) presentRound(ps []Problem, plans map[string]plan, r *rand.Rand) ([]Item, error) {
 	out := make([]Item, 0, len(ps))
 	for _, p := range ps {
 		plan := plans[p.ID]

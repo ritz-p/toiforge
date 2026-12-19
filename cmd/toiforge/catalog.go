@@ -135,21 +135,25 @@ func splitBank(cfg *config, bank []quiz.Problem, files map[string][]byte) error 
 	if err != nil {
 		return err
 	}
+	return nil
+}
+
+func offlineAssets(files map[string][]byte, home []byte) {
 	names := []string{"/"}
 	for name := range files {
-		if name != "questions.json" && (strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".wasm") || name == "favicon.png") {
+		if name != "offline.js" && name != "questions.json" && (strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".wasm") || name == "favicon.png") {
 			names = append(names, "/"+name)
 		}
 	}
 	sort.Strings(names)
 	h := sha256.New()
+	h.Write(home)
 	for _, name := range names {
 		fmt.Fprint(h, name)
 		h.Write(files[strings.TrimPrefix(name, "/")])
 	}
 	manifest, _ := json.Marshal(names)
 	files["offline.js"] = []byte(fmt.Sprintf("const version='toiforge-%x', paths=%s;\n", h.Sum(nil)[:12], manifest) + offlineWorker)
-	return nil
 }
 
 // Only public generated assets are eligible. No cookies, APIs, redirects,
@@ -160,7 +164,7 @@ self.addEventListener("install", event=>event.waitUntil((async()=>{
  for (let i=0;i<paths.length;i+=6) {
    await cache.addAll(paths.slice(i,i+6).map(p=>new Request(p,{credentials:"omit",cache:"reload",redirect:"error"})));
  }
- await self.skipWaiting();
+ // Keep the previous cache available until all its tabs have closed.
 })()));
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
  for (const key of await caches.keys()) if(key.startsWith("toiforge-") && key!==version) await caches.delete(key);

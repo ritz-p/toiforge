@@ -25,6 +25,16 @@ func TestPracticeCatalog(t *testing.T) {
 	if err := splitBank(&cfg, bank, files); err != nil {
 		t.Fatal(err)
 	}
+	offlineAssets(files, []byte("original"))
+	first := string(files["offline.js"])
+	offlineAssets(files, []byte("original"))
+	if string(files["offline.js"]) != first {
+		t.Fatal("unstable cache key")
+	}
+	offlineAssets(files, []byte("updated glossary"))
+	if string(files["offline.js"]) == first {
+		t.Fatal("stale cache key")
+	}
 	var data struct {
 		Search string
 		Bank   []struct{ Chunk, Question string }
