@@ -1297,13 +1297,14 @@ function appendRelated(box,q) {
   const origin = byId.get(q.id);
   const concepts = p=>new Set([p.concept_id,...p.choices.map(c=>c.concept_id)].filter(Boolean));
   const keys = concepts(origin);
-  const peers = [], alternatives = [];
+  const direct = [], itemMatches = [], alternatives = [];
   for (const p of bank) {
     if (p.id === q.id) continue;
-    if ([...concepts(p)].some(k=>keys.has(k))) peers.push(p);
+    if (origin.concept_id && p.concept_id === origin.concept_id) direct.push(p);
+    else if ([...concepts(p)].some(k=>keys.has(k))) itemMatches.push(p);
     else if (p.tags?.some(t=>origin.tags?.includes(t))) alternatives.push(p);
   }
-  const links = [...peers,...alternatives].slice(0,3);
+  const links = [...direct,...itemMatches,...alternatives].slice(0,3);
   if (!links.length) return;
   const list = el("nav",undefined,"related-links");
   list.setAttribute("aria-label","関連問題");
