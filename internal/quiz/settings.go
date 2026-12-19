@@ -9,6 +9,7 @@ import (
 )
 
 type Settings struct {
+	RotateVariants    bool           `toml:"rotate_variants" json:"rotate_variants"`
 	Review            Schedule       `toml:"review" json:"review"`
 	Adaptive          bool           `toml:"adaptive_review" json:"adaptive_review"`
 	ShuffleQuestions  bool           `toml:"shuffle_questions" json:"shuffle_questions"`
