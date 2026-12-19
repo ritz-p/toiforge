@@ -12,6 +12,7 @@ func TestPresentation(t *testing.T) {
 	}{
 		{"- ```go\n  x\n  ```", false}, {"次の図 ![図](https://example.org/a.png)", false}, {"```table\n表\na | b\n1  |  A\n```", false}, {"`x", true}, {"```go\nx", true}, {"```\n\n```", true}, {"```go\n`x\n```", false},
 		{"> ```yaml\n> x: 1\n> ```", false}, {"次の図を見てください", true},
+		{"次の図を見てください。\n\n    A -> B\n    B -> C", false},
 		{"```sequence\nA -> B: data\nC -> A: ok\n```", true}, {"```table\n表\nx | y\na | b\n```", false},
 	} {
 		flag := false
