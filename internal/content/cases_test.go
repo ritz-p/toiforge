@@ -39,3 +39,16 @@ func TestCases(t *testing.T) {
 		t.Fatal("panel on non-case")
 	}
 }
+
+func TestTraceDistractors(t *testing.T) {
+	q := quiz.Problem{Type: "state_trace", Choices: []quiz.Choice{{ID: "a"}, {ID: "b"}, {ID: "c"}}, Answers: []string{"a", "b", "a"}}
+	v := quiz.Variant{Kind: "distractors", Choices: []quiz.Choice{{ID: "other"}}}
+	got, err := q.WithVariant(v)
+	if err != nil || got.Choices[2].ID != "other" || !got.Correct(q.Answers) {
+		t.Fatal(got, err)
+	}
+	v.Choices = append(v.Choices, quiz.Choice{ID: "extra"})
+	if _, err = q.WithVariant(v); err == nil {
+		t.Fatal("extra choice accepted")
+	}
+}
