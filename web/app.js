@@ -639,6 +639,8 @@ function parseBackup(raw) {
       (a.variant_id !== undefined && typeof a.variant_id !== "string") ||
       (a.shuffled !== undefined && typeof a.shuffled !== "boolean") ||
       (a.flipped !== undefined && typeof a.flipped !== "boolean") ||
+      (a.selected_ids !== undefined && (!Array.isArray(a.selected_ids) ||
+        !a.selected_ids.every(id => typeof id === "string"))) ||
       (a.pair_marks !== undefined && (!Array.isArray(a.pair_marks) ||
         !a.pair_marks.every(mark => typeof mark === "boolean"))) ||
       !a.version ||
@@ -694,6 +696,7 @@ function update(q, answers) {
   const old = historyData[q.id];
   if (old && old.version !== q.version) archived.push({ id: q.id, ...old });
   historyData[q.id] = next;
+  if (q.type === "matching" || q.type === "single") event.selected_ids = [...answers];
   events.push(event);
   save();
   return event.correct;
@@ -1293,6 +1296,67 @@ function initSearch() {
   };
 }
 
+// Track at most one observation per source concept per attempt. A different
+// task may reuse the same choice IDs, so never project it onto the base.
+function confusions() {
+  const windows = new Map(), result = new Map();
+  if (!defaults.concept_review) return result;
+  for (let i=events.length-1; i>=0; i--) {
+    const e=events[i], p=byId.get(e.id);
+    if (!p || p.version!==e.version || !record(p)) continue;
+    const v=e.variant_id && p.variants?.find(v=>v.id===e.variant_id);
+    if (e.variant_id && !v) continue;
+    const q=v?.task || p;
+    const rows=new Map();
+    if (q.type==="matching" && q.choices.some(c=>c.concept_id)) {
+      if (e.selected_ids?.length!==q.answers.length) continue;
+      for (const [j,id] of q.answers.entries()) {
+        const a=choiceFor(q,id), b=q.choices.find(c=>c.id===e.selected_ids[j]);
+        if (!a.concept_id || !b) continue;
+        const other=b.concept_id;
+        if (id===b.id) {
+          if (!rows.has(a.concept_id)) rows.set(a.concept_id,true);
+        } else rows.set(a.concept_id,other && other!==a.concept_id ?
+          {other, term:q.items[j], contrast:q.items[q.answers.indexOf(b.id)], a,b} : false);
+      }
+    } else if (p.concept_id) {
+      const b=q.type==="single" && !v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
+      const a=q.choices.find(c=>c.id===q.answers[0]);
+      rows.set(p.concept_id,e.correct || (b?.confused_with ? {other:b.confused_with,a,b} : false));
+    }
+    for (const [id,value] of rows) {
+      if (!windows.has(id)) windows.set(id,[]);
+      const recent=windows.get(id);
+      if (recent.length<5) recent.push(value);
+    }
+  }
+  for (const [id,recent] of windows) {
+    for (const [i,x] of recent.entries()) {
+      if (x===true && recent[i+1]===true) break;
+      if (x?.other && recent.slice(0,i).some(y=>y?.other===x.other)) {
+        result.set(id,recent.find(y=>y?.other===x.other));
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+function compareConcepts(box,q) {
+  const pairs=confusions(), ids=new Set([q.concept_id,...q.choices.map(c=>c.concept_id)]);
+  const found=[...ids].find(id=>pairs.has(id));
+  if (!found) return;
+  const {a,b,term,contrast}=pairs.get(found);
+  const section=el("section",undefined,"worked-example");
+  section.append(el("h3","混同しやすい組み合わせ"));
+  for (const [choice,label] of [[a,term],[b,contrast]]) {
+    if (label) section.append(el("strong",label));
+    section.append(markdown(choice.text));
+    if (!label) section.append(markdown(choice.explanation));
+  }
+  box.append(section);
+}
+
 function appendRelated(box,q) {
   const origin = byId.get(q.id);
   const concepts = p=>new Set([p.concept_id,...p.choices.map(c=>c.concept_id)].filter(Boolean));
@@ -1567,7 +1631,8 @@ function todayPlan(now) {
     }
     if (!r) fresh.push(q);
   }
-  const priority = q => progress.get(q.concept_id)?.weak ? 1 : 0;
+  const pairs=confusions();
+  const priority = q => pairs.has(q.concept_id) ? 2 : progress.get(q.concept_id)?.weak ? 1 : 0;
   peers.push(...candidates.values());
   peers.sort((a, b) => priority(b) - priority(a) || Number(!!record(a)) - Number(!!record(b)));
   const earliest = (a, b) => record(a).due - record(b).due;
@@ -1967,6 +2032,10 @@ function magnify(target, label) {
     node.removeAttribute("tabindex");
     if (node.matches("button,input,select")) node.disabled=true;
   }
+  if (copy.querySelector(".sequence-controls")) {
+    copy.querySelector(".sequence-controls").remove();
+    sequenceControls(copy);
+  }
   view.append(copy);
   dialog.append(tools,view);
   document.body.append(dialog);
@@ -1974,10 +2043,34 @@ function magnify(target, label) {
   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
   dialog.showModal();
 }
+function sequenceControls(figure) {
+  const steps=[...figure.querySelectorAll("ol > li")];
+  if (steps.length<2 || figure.querySelector("button,input,select")) return;
+  let at=steps.findIndex(step=>step.hidden);
+  const tools=el("div",undefined,"sequence-controls");
+  const status=el("output");
+  status.setAttribute("aria-live","polite");
+  const back=button("前の手順",()=>show(at-1));
+  const next=button("",()=>show(at<0 ? 1 : at+1));
+  const all=button("全体を表示",()=>show(-1));
+  function show(n) {
+    at=n;
+    steps.forEach((step,i)=>{step.hidden=n>=0 && i>=n;});
+    back.disabled=n<=1;
+    next.textContent=n<0 ? "1手順ずつ見る" : "次の手順";
+    next.disabled=n===steps.length;
+    all.disabled=n<0;
+    status.textContent=n<0 ? "全"+steps.length+"手順" : n+" / "+steps.length+"　"+steps[n-1].textContent;
+  }
+  tools.append(back,next,all,status);
+  figure.append(tools);
+  show(at);
+}
 function readingTools(root) {
   for (const target of root.querySelectorAll("figure,pre,.source-view")) {
     if (target.closest("button,figure figure") || target.parentElement.closest("figure") || target.dataset.reader) continue;
     target.dataset.reader = "ready";
+    if (target.matches(".sequence")) sequenceControls(target);
     const label = target.matches("figure") ? "図を拡大" : "コード・ログを拡大";
     const tool=button(label,()=>magnify(target,label),"link expand-material");
     if (target.previousElementSibling?.matches(".code-tools")) target.previousElementSibling.append(tool);
@@ -2879,6 +2972,7 @@ function question() {
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
     termsFor(q,box);
+    compareConcepts(box,q);
     readingTools(box);
     appendRelated(box,q);
     const gradeState = session.grades[pos];
@@ -2900,6 +2994,8 @@ function question() {
         topics = q.answers.filter((id,i) => correct || picked[i] !== id)
           .map(id => choiceFor(q,id).concept_id).filter(Boolean);
       }
+      const pairs=confusions();
+      for (const id of [...topics]) if (pairs.has(id)) topics.push(pairs.get(id).other);
       const related = p => topics.includes(p.concept_id) && p.id !== q.id &&
         (!perItem || p.type !== "matching");
       const peers = bank.filter(related);

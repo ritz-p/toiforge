@@ -99,7 +99,8 @@ func validate(p quiz.Problem) error {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
 		check(c.Formal == "" || p.Type == "matching" && plainLine(c.Formal), "choice.formal")
 		check(c.ConceptID == "" || p.Type == "matching" && idPattern.MatchString(c.ConceptID), "choice.concept_id")
-		if c.ConceptID != "" || c.Formal != "" {
+		check(c.ConfusedWith == "" || p.Type == "single" && p.ConceptID != "" && p.ConceptID != c.ConfusedWith && !slices.Contains(p.Answers, c.ID) && idPattern.MatchString(c.ConfusedWith), "choice.confused_with")
+		if c.ConceptID != "" || c.Formal != "" || c.ConfusedWith != "" {
 			check(!slices.ContainsFunc(p.Variants, func(v quiz.Variant) bool { return len(v.Choices) > 0 }), "item metadata with replacement choices")
 		}
 		ids[c.ID] = true
