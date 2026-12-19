@@ -10,7 +10,7 @@ func TestPresentation(t *testing.T) {
 		s    string
 		flag bool
 	}{
-		{"`x", true}, {"```go\nx", true}, {"```\n\n```", true}, {"```go\n`x\n```", false},
+		{"- ```go\n  x\n  ```", false}, {"次の図 ![図](https://example.org/a.png)", false}, {"```table\n表\na | b\n1  |  A\n```", false}, {"`x", true}, {"```go\nx", true}, {"```\n\n```", true}, {"```go\n`x\n```", false},
 		{"> ```yaml\n> x: 1\n> ```", false}, {"次の図を見てください", true},
 		{"```sequence\nA -> B: data\nC -> A: ok\n```", true}, {"```table\n表\nx | y\na | b\n```", false},
 	} {
@@ -26,4 +26,9 @@ func TestPresentation(t *testing.T) {
 	if count != 1 {
 		t.Fatal(count)
 	}
+}
+
+func TestActorCountIsNotBlankCount(t *testing.T) {
+	q := quiz.Problem{Type: "ordering", Question: "図の2つの登場人物", Diagram: &quiz.Diagram{Kind: "sequence", Actors: []string{"A", "B"}}}
+	PresentationWarnings(q, func(_, msg string) { t.Error(msg) })
 }
