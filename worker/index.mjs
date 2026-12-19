@@ -1,3 +1,4 @@
+import {manage,purposes} from "./sessions.mjs";
 import {enabled, fresh, start, callback, logout, session} from "./auth.mjs";
 import {history} from "./history.mjs";
 
@@ -19,11 +20,12 @@ async function route(req, env, send) {
     if (!(await env.ACCOUNT_LIMIT.limit({key:oauth[1] + ":" + client})).success) return fail(429);
   }
   const user = await session(req, env.DB);
+  const allowed = purpose => !!fresh(user) && user.proof === purpose;
   if (returning && req.method === "GET") return callback(req, env, oauth[2], user, send);
   if (path === "/api/session" && req.method === "GET") {
     const linked = user ? (await env.DB.prepare("SELECT provider FROM identities WHERE user_id=?")
       .bind(user.user_id).all()).results.map(row => row.provider) : [];
-    return Response.json({providers, linked, account:user?.user_id ?? null, recent:!!fresh(user)});
+    return Response.json({providers, linked, account:user?.user_id ?? null, recent:!!fresh(user), proof:fresh(user) ? user.proof : null});
   }
   if ((req.headers.get("X-Account") || null) !== (user?.user_id ?? null)) return fail(401);
   if (oauth?.[1] === "auth" && req.method === "POST") {
@@ -34,13 +36,17 @@ async function route(req, env, send) {
     const linked = await env.DB.prepare("SELECT 1 FROM identities WHERE user_id=? AND provider=?")
       .bind(user.user_id, oauth[2]).first();
     if (verify !== !!linked) return fail(409);
-    if (link && !fresh(user)) return fail(403);
-    return start(env, oauth[2], user, verify ? "verify" : "link");
+    if (link && !allowed("link")) return fail(403);
+    const purpose = req.headers.get("X-Purpose");
+    if (verify && (!purposes.includes(purpose) || purpose === "unlink-" + oauth[2])) return fail(403);
+    return start(env, oauth[2], user, verify ? "verify" : "link", verify ? purpose : null);
   }
   if (!user) return fail(401);
+  if (/^\/api\/(devices|identities)(\/|$)/.test(path))
+    return manage(req,path,env,user,allowed,providers);
   if (path === "/api/logout" && req.method === "POST") return logout(req, env.DB, user);
   if (path === "/api/history") {
-    if (req.method === "DELETE" && !fresh(user)) return fail(403);
+    if (req.method === "DELETE" && !allowed("history")) return fail(403);
     if (req.method !== "GET" && !(await env.ACCOUNT_LIMIT.limit({key:"write:" + user.user_id})).success)
       return fail(429);
     return history(req, env.HISTORY, user.user_id);

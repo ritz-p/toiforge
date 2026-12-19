@@ -68,7 +68,7 @@ async function run(engine) {
     await wait(a);
     assert.equal(await a.getByRole("button",{name:"クラウド履歴を削除"}).count(),0);
     await a.unroute("**/api/session");
-    await auth(a,"Google で本人確認");
+    await auth(a,"本人確認してGitHub を連携");
     assert.equal(await count(a),1);
     await auth(a,"GitHub を連携");
     assert.match(await a.locator("#account-sync h3").innerText(), /GitHub.*Google|Google.*GitHub/);
@@ -105,12 +105,19 @@ async function run(engine) {
     await tab.close();
     await click(b,"同期を停止");
     await answer(b);
+    await a.locator("#account-sync summary").click();
+    await auth(a,"本人確認してクラウド履歴を削除");
     await Promise.all([a.waitForEvent("load"),click(a,"クラウド履歴を削除")]);
     await wait(a);
     assert.equal(await count(a),0);
     await Promise.all([b.waitForEvent("load"),click(b,"同期を再開")]);
     await wait(b);
     assert.equal(await count(b),0);
+    await auth(a,"本人確認してGitHub の連携を解除");
+    await Promise.all([a.waitForEvent("load"),click(a,"GitHub の連携を解除")]);
+    await wait(a);
+    await a.getByRole("button",{name:"本人確認してGitHub を連携",exact:true}).waitFor();
+    assert.equal(await b.evaluate(() => sync.flush()),false);
     await Promise.all([a.waitForEvent("load"),click(a,"ログアウト")]);
     await wait(a);
     assert.equal(await count(a),1);
@@ -118,7 +125,7 @@ async function run(engine) {
     console.log(engine.name(), "guest, login, explicit import, link, offline, pause, concurrency, delete, logout passed");
   } catch (err) {
     for (const context of browser.contexts()) {
-      for (const p of context.pages()) console.error(p.url(),await p.locator("#account-sync").allTextContents(),errors);
+      for (const p of context.pages()) console.error(new URL(p.url()).pathname,await p.locator("#account-sync").allTextContents(),errors);
     }
     throw err;
   } finally { await browser.close(); }

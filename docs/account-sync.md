@@ -38,3 +38,9 @@ npx wrangler@4.174.0 dev --local --config wrangler.sync.toml --ip 127.0.0.1 --po
 `wrangler.sync.toml` はローカル専用。公開用の設定、実ドメイン、実リソースの作成は含まない。公開時は HTTPS の固定オリジン、正確なコールバック URI、非公開 R2、D1、レート制限、Worker Secrets を別途設定する。認証開始・コールバックの制限は接続元ごと、履歴更新はアカウントごとに各30回/分を設定している。これは利用料金の上限を保証しない。
 
 実際のシークレット、認証コード、Cookie、回答履歴、ローカル DB は Git や公開アセットに入れない。ログ収集の対象から認証コールバックのクエリとリクエスト本文を除く。参考となる公式資料は [Workers Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)、[Google OAuth](https://developers.google.com/identity/protocols/oauth2/resources/best-practices)、[GitHub OAuth](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)。
+
+## 端末とログイン管理
+
+端末一覧は Cookie ごとのログインを表示する。ブラウザの種類と概算の最終利用時刻だけを記録し、IP、完全な User-Agent、メールは保持しない。30日で満了、最終利用から7日で失効。時刻更新は最大1時間に1回、同時ログインは5件まで。履歴にはログイン・連携・解除・確認を直近20件表示する。
+
+連携追加、解除、端末の失効、クラウド履歴の削除は対象操作ごとに連携先を再確認する。確認後10分以内に操作を再選択する。連携解除では残すプロバイダーで確認し、他のセッションを失効する。アカウント選択はパスワードや多要素認証の再入力を保証しない。

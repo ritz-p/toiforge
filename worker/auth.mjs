@@ -1,3 +1,4 @@
+import {idle,track} from "./sessions.mjs";
 const providers = {
   google: {
     authorize: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -44,19 +45,23 @@ function read(req, name) {
 export async function session(req, db) {
   const token = read(req, "toi_session");
   if (!token) return null;
-  return db.prepare("SELECT user_id, token_hash, authenticated_at FROM sessions WHERE token_hash=? AND expires>?")
-    .bind(await hash(token), Date.now()).first();
+  const now = Date.now();
+  const user = await db.prepare("SELECT user_id,token_hash,authenticated_at,proof,handle,last_seen FROM sessions WHERE token_hash=? AND expires>? AND last_seen>?")
+    .bind(await hash(token), now, now-idle).first();
+  if (user && user.last_seen < now - 3600000)
+    await db.prepare("UPDATE sessions SET last_seen=? WHERE token_hash=? AND last_seen<?").bind(now,user.token_hash,now).run();
+  return user;
 }
 
-export async function start(env, provider, current, intent) {
+export async function start(env, provider, current, intent, purpose = null) {
   const state = random(), verifier = random(), now = Date.now();
   const challenge = await hash(verifier);
   // The public PKCE challenge must never suffice as the browser cookie.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM challenges WHERE expires<=?").bind(now),
     env.DB.prepare("DELETE FROM sessions WHERE expires<=?").bind(now),
-    env.DB.prepare("INSERT INTO challenges(state_hash,browser_hash,provider,session_hash,expires,intent) VALUES(?,?,?,?,?,?)")
-      .bind(await hash(state), challenge, provider, current?.token_hash ?? null, now + proofWindow, intent),
+    env.DB.prepare("INSERT INTO challenges(state_hash,browser_hash,provider,session_hash,expires,intent,purpose) VALUES(?,?,?,?,?,?,?)")
+      .bind(await hash(state), challenge, provider, current?.token_hash ?? null, now + proofWindow, intent, purpose),
   ]);
   const dest = new URL(providers[provider].authorize);
   dest.search = new URLSearchParams({
@@ -106,12 +111,12 @@ export async function callback(req, env, provider, current, send) {
   const verifier = read(req, "toi_pkce"), db = env.DB;
   if (!state || !verifier || !code) return redirect("failed");
   const match = await db.prepare(
-    "DELETE FROM challenges WHERE state_hash=? AND browser_hash=? AND provider=? AND expires>? RETURNING session_hash,intent"
+    "DELETE FROM challenges WHERE state_hash=? AND browser_hash=? AND provider=? AND expires>? RETURNING session_hash,intent,purpose"
   ).bind(await hash(state), await hash(verifier), provider, Date.now()).first();
   if (!match || match.session_hash !== (current?.token_hash ?? null)) return redirect("failed");
   if (current ? !["link","verify"].includes(match.intent) : match.intent !== "login")
     return redirect("failed");
-  if (match.intent === "link" && !fresh(current)) return redirect("verify-required");
+  if (match.intent === "link" && (!fresh(current) || current.proof !== "link")) return redirect("verify-required");
 
   try {
     const subject = await identify(env, provider, code, verifier, send);
@@ -137,6 +142,7 @@ export async function callback(req, env, provider, current, send) {
       batch.push(db.prepare("INSERT INTO sessions(token_hash,user_id,expires,authenticated_at) VALUES(?,?,?,?)").bind(digest, uid, now + lifetime * 1000, now));
     }
     if (!known) batch.push(db.prepare("INSERT INTO identities VALUES(?,?,?)").bind(provider, subject, uid));
+    batch.push(...track(req, db, uid, digest, match.intent === "verify" ? match.purpose : null, match.intent, provider, now));
     await db.batch(batch);
     const states = {login:"signed-in", link:"linked", verify:"verified"};
     return redirect(states[match.intent], token);

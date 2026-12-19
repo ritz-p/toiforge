@@ -29,7 +29,7 @@ for (const [method,path,status] of [
   assert.equal(response.status,status);
 }
 // A link must still be authorized after the external round trip.
-const current = {token_hash:"session",user_id:account,authenticated_at:Date.now()};
+const current = {proof:"link",token_hash:"session",user_id:account,authenticated_at:Date.now()};
 const linkDB = {prepare(sql) {
   return {bind:() => ({first:async() => sql.includes("FROM challenges") ?
     {session_hash:current.token_hash,intent:"link"} : null})};

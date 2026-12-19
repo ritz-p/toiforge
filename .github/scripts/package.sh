@@ -20,7 +20,7 @@ cp LICENSE "$root/"
 cp web/{index.html,style.css,app.js,learning.js,history-merge.js,sync.js} "$root/web/"
 # Allowlist only reusable Worker source and the local template. Never ship dev credentials or test identities.
 mkdir -p "$root"/{worker,migrations}
-cp worker/{index,auth,history}.mjs "$root/worker/"
+cp worker/{index,auth,history,sessions}.mjs "$root/worker/"
 cp migrations/*.sql "$root/migrations/"
 cp wrangler.sync.toml .dev.vars.example "$root/"
 bundle="$PWD/artifact/toiforge-linux-amd64.tar.gz"
