@@ -1197,8 +1197,7 @@ function browseBook(set, expanded) {
     row.ontoggle = () => {
       if (!row.open || row.childElementCount > 1) return;
       const prompt = markdown(q.question, "prompt");
-      if (q.panels) prompt.append(casePanels(q));
-  codeTools(prompt, q);
+      codeTools(prompt, q);
       if (q.source) prompt.append(sourceView(q));
       const solve = button("この問題を解く", () => {
         navigate("book", true, q.id);
@@ -2012,6 +2011,7 @@ function compareAnswers(q, selected) {
 
 // Use text nodes for both authored examples and highlighted tokens.
 function codeTools(prompt, q) {
+  if (q.panels) prompt.append(casePanels(q));
   const details = (label, node) => {
     const d = el("details", undefined, "context");
     d.append(el("summary", label), node);
@@ -2422,7 +2422,7 @@ function question() {
         b.classList.toggle("bad", [...selected].indexOf(c.id) !== q.answers.indexOf(c.id));
       } else if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
       const label = q.stages ? q.stages[c.stage - 1] + (good ? " ・ 正解の手順" : " ・ 別の選択") :
-        fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") :
+        fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") || "該当なし" :
         ordered ? String.fromCharCode(65 + i) +
         (good ? " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" : " ・ 対象外") :
         (c.line ? c.line + "行目" : String.fromCharCode(65 + i)) +
