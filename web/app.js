@@ -1927,7 +1927,7 @@ function start(params, title = "", order = null, exam = false) {
 const dictionary = Object.entries(JSON.parse(document.body.dataset.glossary || "null") || {});
 function termsFor(q, box) {
   const text = [q.question,q.situation,q.explanation,
-    ...q.choices.flatMap(c=>[c.text,c.explanation])].filter(Boolean).map(s=>markdown(s).textContent).concat(q.source||"",...(q.panels||[]).map(p=>p.body),...(q.items||[]),...(q.stages||[])).join("\n");
+    ...q.choices.flatMap(c=>[c.text,c.explanation])].filter(Boolean).map(s=>markdown(s).textContent).concat(q.source||"",q.full_code||"",q.environment||"",...(q.diagram?.rows||[]),...(q.diagram?.actors||[]),q.diagram?.title||"",...(q.panels||[]).map(p=>p.body),...(q.items||[]),...(q.stages||[])).join("\n");
   const panel = el("section",undefined,"glossary");
   for (const [word, meaning] of dictionary) {
     let hit = text.indexOf(word);
@@ -1986,7 +1986,10 @@ function readingTools(root) {
 
 function workedExample(q, summary) {
   const sample = [...summary.children].find(c=>c.matches("figure,pre,blockquote,table"));
-  if (sample) { sample.before(el("h3","実例"));return; }
+  if (sample) {
+    sample.before(el("h3","実例"));
+    if (!q.panels?.some(p=>p.focus?.length) && !q.evidence && q.type!=="line_select") return;
+  }
   const material = el("div",undefined,"worked-example");
   if (q.panels) {
     for (const p of q.panels) {
@@ -2018,7 +2021,7 @@ function workedExample(q, summary) {
   }
   const details=el("details",undefined,"worked");
   details.open=!!(q.panels?.some(p=>p.focus?.length) || q.evidence || q.type==="line_select");
-  details.append(el("summary","実例"),material);
+  details.append(el("summary",sample ? "根拠の行" : "実例"),material);
   summary.append(details);
 }
 

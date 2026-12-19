@@ -9,9 +9,9 @@ const assert = require("node:assert/strict");
    await p.goto(process.env.URL || "http://127.0.0.1:8080/");
    await p.waitForSelector("#find");
    await p.evaluate(() => {
-    const q = {type:"diff", question:"<p>TTL</p>", answers:["a"], choices:[],
-      panels:[{title:"log",body:"first\n<sample>",focus:[2]}],explanation:"<p>理由です。</p>"};
-    dictionary.push(["TTL","例の保持期限"]);
+    const q = {type:"diff", question:"<p>Example</p>",environment:"TTL",full_code:"zulu42", answers:["a"], choices:[],
+      panels:[{title:"log",body:"first\n<sample>",focus:[2]}],explanation:"<p>理由です。</p><pre><code>test</code></pre>"};
+    dictionary.push(["TTL","例の保持期限"],["zulu42","補足"]);
     const box=answerSummary(q);
     termsFor(q,box);
     readingTools(box);
@@ -20,7 +20,8 @@ const assert = require("node:assert/strict");
    assert.equal(await p.innerText(".worked-example mark"),"<sample>");
    await p.locator(".glossary summary").first().click();
    assert.ok(await p.locator(".glossary details[open] p").isVisible());
-   await p.click(".expand-material");
+   assert.equal(await p.locator(".glossary summary").count(),2);
+   await p.click(".worked .expand-material");
    assert.equal(await p.textContent("dialog code"),"first\n<sample>");
    await p.click("dialog button:nth-of-type(2)");
    assert.equal(await p.innerText("dialog output"),"160%");
