@@ -697,3 +697,7 @@ audit は通常の問題と各パターンについて、設問、状況、解�
 
 audit の overall と sets は問題番号単位の types、difficulty、concept_frequency（概念未設定を除く）に加え、通常問題を含む presentations、pattern_types、pattern_difficulty、形式×難易度の type_levels を返します。複数冊に所属する問題も全体では1問です。
 単一正答の3択以上の設問では、正答の文字数が誤答すべてに対して2倍以上または半分以下で10文字以上違う場合は choice_length、断定表現の有無が正答と全誤答で分かれる場合は choice_wording に記録します。正当な数値差や仕様の断定もあるため、編集時の参考にしてください。
+
+### 参照ページの点検
+
+信頼できる教材でのみ `toiforge audit -check-links` を実行してください。明示したときだけ references に記載した外部ページへ接続します。公開 HTTPS の標準ポートを対象に、フラグメントを除いたページ単位でまとめます。リンク先の本文やページ内の見出しは検証しません。links には URL・対象番号・応答コード・結果を記録し、404/410 を GET で再確認した場合は broken、2xx は ok、制限・一時障害などは unconfirmed、対象外は skipped とします。通常の audit・validate・build は外部接続しません。
