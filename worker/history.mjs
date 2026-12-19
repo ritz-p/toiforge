@@ -1,7 +1,7 @@
 const MAX = 4 * 1024 * 1024;
 const natural = n => Number.isSafeInteger(n) && n >= 0;
-const string = v => typeof v === "string";
-const strings = v => Array.isArray(v) && v.every(string);
+const string = v => typeof v === "string" && v.length <= 512;
+const strings = v => Array.isArray(v) && v.length <= 256 && v.every(string);
 const id = v => string(v) && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v);
 
 const only = (obj, keys) => Object.keys(obj).every(key => keys.includes(key));
@@ -25,7 +25,7 @@ function attempt(e) {
       .every(v => typeof v === "boolean")
     && [e.event_id, e.variant_id, e.exercise].every(v => v === undefined || string(v))
     && strings(e.order) && (e.selected_ids === undefined || strings(e.selected_ids))
-    && (e.pair_marks === undefined || (Array.isArray(e.pair_marks)
+    && (e.pair_marks === undefined || (Array.isArray(e.pair_marks) && e.pair_marks.length <= 256
       && e.pair_marks.every(v => typeof v === "boolean")));
 }
 export function valid(data) {
@@ -33,9 +33,9 @@ export function valid(data) {
     && /^(0|[a-f0-9-]{36})$/.test(data.generation)
     && Object.keys(data).every(k => ["schema","records","events","archived","generation","preferences"].includes(k))
     && data.records && typeof data.records === "object" && !Array.isArray(data.records)
-    && Object.entries(data.records).every(([k, r]) => id(k) && record(r))
-    && Array.isArray(data.events) && data.events.every(attempt)
-    && Array.isArray(data.archived) && data.archived.every(r => id(r?.id) && record(r,true))
+    && Object.keys(data.records).length <= 20000 && Object.entries(data.records).every(([k, r]) => id(k) && record(r))
+    && Array.isArray(data.events) && data.events.length <= 20000 && data.events.every(attempt)
+    && Array.isArray(data.archived) && data.archived.length <= 20000 && data.archived.every(r => id(r?.id) && record(r,true))
     && (data.preferences === undefined || (natural(data.preferences?.at)
       && only(data.preferences, ["at","values"]) && Array.isArray(data.preferences.values) && data.preferences.values.length === 5
       && data.preferences.values.every(v => typeof v === "boolean")));

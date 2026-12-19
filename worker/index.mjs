@@ -1,3 +1,4 @@
+import {closeAccount,cleanup} from "./privacy.mjs";
 import {manage,purposes} from "./sessions.mjs";
 import {enabled, fresh, start, callback, logout, session} from "./auth.mjs";
 import {history} from "./history.mjs";
@@ -44,12 +45,20 @@ async function route(req, env, send) {
   if (!user) return fail(401);
   if (/^\/api\/(devices|identities)(\/|$)/.test(path))
     return manage(req,path,env,user,allowed,providers);
+  if (path === "/api/account" && req.method === "DELETE")
+    return allowed("account") ? closeAccount(env,user) : fail(403);
   if (path === "/api/logout" && req.method === "POST") return logout(req, env.DB, user);
   if (path === "/api/history") {
     if (req.method === "DELETE" && !allowed("history")) return fail(403);
     if (req.method !== "GET" && !(await env.ACCOUNT_LIMIT.limit({key:"write:" + user.user_id})).success)
       return fail(429);
-    return history(req, env.HISTORY, user.user_id);
+    const result = await history(req, env.HISTORY, user.user_id);
+    if (req.method !== "GET" && result.ok &&
+        !await env.DB.prepare("SELECT 1 FROM users WHERE id=?").bind(user.user_id).first()) {
+      await env.HISTORY.delete("v1/"+user.user_id+".json");
+      return fail(401);
+    }
+    return result;
   }
   return fail(404);
 }
@@ -67,4 +76,4 @@ export async function handle(req, env, send = fetch) {
   return response;
 }
 
-export default {fetch(req, env) { return handle(req, env); }};
+export default {scheduled(_event,env) { return cleanup(env); }, fetch(req, env) { return handle(req, env); }};

@@ -105,7 +105,7 @@ async function run(engine) {
     await tab.close();
     await click(b,"同期を停止");
     await answer(b);
-    await a.locator("#account-sync summary").click();
+    await a.locator("#account-sync details:first-of-type summary").click();
     await auth(a,"本人確認してクラウド履歴を削除");
     await Promise.all([a.waitForEvent("load"),click(a,"クラウド履歴を削除")]);
     await wait(a);
@@ -119,6 +119,16 @@ async function run(engine) {
     await a.getByRole("button",{name:"本人確認してGitHub を連携",exact:true}).waitFor();
     assert.equal(await b.evaluate(() => sync.flush()),false);
     await Promise.all([a.waitForEvent("load"),click(a,"ログアウト")]);
+    await wait(a);
+    assert.equal(await count(a),1);
+    await click(a,"共有端末モードで開始");
+    await a.getByText("共有端末モードを終了").waitFor();
+    assert.equal(await count(a),0);
+    await answer(a);
+    await a.reload();
+    await a.getByText("共有端末モードを終了").waitFor();
+    assert.equal(await count(a),0);
+    await click(a,"共有端末モードを終了");
     await wait(a);
     assert.equal(await count(a),1);
     assert.deepEqual(errors,[]);

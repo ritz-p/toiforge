@@ -5,6 +5,10 @@ const siteURL = document.body.dataset.site;
 const assetRoot = siteURL ? "/" : "";
 const sync = typeof accountSync === "undefined" ? null : accountSync;
 let key = "toideck:history:v1";
+const temporary = (() => {
+  try { return sessionStorage.getItem("toideck:temporary") === "1"; }
+  catch { return false; }
+})();
 const sets = [];
 const childPicks = new Map();
 let canMix = false;
@@ -693,6 +697,7 @@ function backup() {
   return JSON.stringify({ schema: 2, records: historyData, events, archived });
 }
 function save() {
+  if (temporary) return;
   if (!writable) return;
   try {
     if (sync?.active) sync.save();
@@ -735,6 +740,7 @@ let sessions = new Map(),
   session,
   restoring = false;
 function loadSessions() {
+  if (temporary) return;
   try {
     const saved = JSON.parse(sessionStorage.getItem(roundsKey));
     sessions = new Map(Array.isArray(saved) ? saved.slice(-8) : []);
@@ -743,6 +749,7 @@ function loadSessions() {
   }
 }
 function saveSessions() {
+  if (temporary) return;
   try {
     sessionStorage.setItem(roundsKey, JSON.stringify([...sessions]));
   } catch {
@@ -1831,7 +1838,7 @@ function showHistory() {
   display(
     "history",
     "学習履歴",
-    sync?.active ? "ログイン中のアカウントの記録です。" : "このブラウザに保存された、現在の問題の記録です。",
+    temporary ? "共有端末モード ・ 再読み込みすると今回の記録は消えます。" : sync?.active ? "ログイン中のアカウントの記録です。" : "このブラウザに保存された、現在の問題の記録です。",
   );
   const panel = $("history"),
     actions = el("div", undefined, "actions");
@@ -1848,7 +1855,12 @@ function showHistory() {
     ),
     actions,
   );
-  sync?.render(panel);
+  if (!temporary) sync?.render(panel);
+  if (!sync?.active) actions.append(button(temporary ? "共有端末モードを終了" : "共有端末モードで開始", () => {
+    if (temporary) sessionStorage.removeItem("toideck:temporary");
+    else sessionStorage.setItem("toideck:temporary","1");
+    location.replace(location.pathname);
+  }));
   const model = study.profile();
   appendWeakTopics(panel, model);
   study.report(panel, model);
@@ -1901,7 +1913,7 @@ function showHistory() {
     }),
     button(sync?.active ? "JSON を統合" : "読み込む", () => file.click()),
   );
-  if (!sync?.active) actions.append(
+  if (!temporary && !sync?.active) actions.append(
     button(
       "履歴を全削除",
       () => {
@@ -3211,9 +3223,9 @@ function finish() {
   window.scrollTo(0, 0);
 }
 async function init() {
-  await sync?.open();
+  if (!temporary) await sync?.open();
   try {
-    const raw = localStorage.getItem(key);
+    const raw = temporary ? null : localStorage.getItem(key);
     if (raw) restore(parseBackup(raw));
   } catch {
     writable = false;
@@ -3279,7 +3291,7 @@ async function init() {
   $("records").disabled = false;
   $("home").onclick = home;
   $("records").onclick = showHistory;
-  sync?.bind();
+  if (!temporary) sync?.bind();
   $("loading").hidden = true;
   loadSessions();
   history.scrollRestoration = "manual";
@@ -3288,7 +3300,7 @@ async function init() {
   window.addEventListener("pagehide", pauseTimer);
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) {
-      if (sync) return location.reload();
+      if (sync || temporary) return location.reload();
       loadSessions();
       visit(history.state);
     }

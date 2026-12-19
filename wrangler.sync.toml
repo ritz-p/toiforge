@@ -27,3 +27,6 @@ bucket_name = "toiforge-history-local"
 name = "ACCOUNT_LIMIT"
 namespace_id = "1001"
 simple = { limit = 30, period = 60 }
+
+[triggers]
+crons = ["17 * * * *"]
