@@ -58,3 +58,28 @@ func TestLineSelectionUsesVisibleRows(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestChoiceAndDistribution(t *testing.T) {
+	q := quiz.Problem{Type: "single", ConceptID: "term", Difficulty: "advanced", Number: 2, Answers: []string{"x"}, Choices: []quiz.Choice{
+		{ID: "x", Text: "起動直後にログを表示してから接続を終了する"}, {ID: "a", Text: "必ず開始"}, {ID: "b", Text: "常に停止"}}}
+	q.Variants = []quiz.Variant{{Kind: "application", ID: "compare", Task: &quiz.Task{Type: "diff"}}}
+	h := choiceBias(q, "")
+	if len(h) != 2 || h[0].Rule != "choice_length" || h[1].Rule != "choice_wording" {
+		t.Fatal(h)
+	}
+	d := audit([]quiz.Problem{q}).Overall
+	if d.Presentations != 2 || d.PatternTypes["diff"] != 1 || d.Difficulty["advanced"] != 1 || d.PatternDifficulty["advanced"] != 2 || d.ConceptFrequency["term"] != 1 || d.TypeLevels["single"]["advanced"] != 1 {
+		t.Fatal(d)
+	}
+	q.Type = "line_select"
+	if choiceBias(q, "") != nil {
+		t.Fatal("hidden choices")
+	}
+}
+
+func TestDifferentStatementsCanReportTheSameResult(t *testing.T) {
+	q := quiz.Problem{Type: "spot_error", Answers: []string{"b"}, Choices: []quiz.Choice{{ID: "a", Text: "1+1=2", Explanation: "結果は「2」"}, {ID: "b", Text: "2+0=1", Explanation: "結果は「2」"}}}
+	if h := reviewHints(q); len(h) != 0 {
+		t.Fatal(h)
+	}
+}
