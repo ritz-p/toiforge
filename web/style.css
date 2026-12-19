@@ -1937,3 +1937,33 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .concept-line small { display: block; margin: 4px 0 0 18px; }
 .concept-line button { margin: 6px 8px 0 0; }
 .study-timeline { padding-left: 22px; font-size: 14px; }
+
+/* Practice materials remain readable without changing the copied source. */
+.prompt .patch-line { display:inline-block; min-width:100%; padding-inline:.35rem }
+.prompt .addition { color:#d5ffe5; background:#124e36 }
+.prompt .deletion { color:#ffe1de; background:#6b2633 }
+.prompt .hunk { color:#c1dbff; background:#223d5c }
+.stage-view.terminal .answer-steps small { white-space:pre-wrap; overflow-wrap:anywhere }
+.console-output { padding:1rem; border-radius:.75rem; background:#12232f; color:#edf7ff; overflow:auto }
+.console-output samp { color:#80e5be }
+.case-panels.design_choice { grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)) }
+.sequence li[aria-current] { outline:2px solid #127665; outline-offset:.25rem; border-radius:.3rem }
+.pinned-review { margin-bottom:.8rem; border:1px solid #c6dad6; border-radius:.75rem; background:#f5fbfa }
+.pinned-review summary { padding:.65rem .9rem; cursor:pointer; font-weight:650; color:#115e54 }
+.pinned-review[open] { position:sticky; top:.3rem; z-index:3; box-shadow:0 3px 14px #13243214 }
+.pinned-review>div { padding-inline:1rem; max-height:32dvh; overflow:auto; overscroll-behavior:contain }
+.pinned-review .answer-line { display:flex; flex-wrap:wrap; gap:.5rem; align-items:baseline }
+.pinned-review .answer-line p { margin:.1rem 0 }
+#quiz pre { max-width:100%; overflow:auto; tab-size:4 }
+#quiz :is(.option,.prompt,.feedback,.answer-line) { min-width:0; overflow-wrap:anywhere }
+#quiz :focus-visible { outline:3px solid #17628e; outline-offset:3px }
+@media(max-width:680px) {
+  #quiz .option { min-height:46px; padding:.65rem }
+  #quiz .prompt pre { max-height:42dvh; line-height:1.6 }
+  #quiz .choices { grid-template-columns:minmax(0,1fr) }
+  .pinned-review>div { max-height:26dvh }
+}
+
+.prompt mark.patch-line,.linked-note { background:#fff1ae; color:#352d14; box-shadow:inset 3px 0 #bf8c19 }
+.sequence .linked-steps li { padding:.35rem .7rem; margin:0; width:auto; text-align:left }
+.sequence .linked-steps li::before { display:none }

@@ -45,7 +45,7 @@ func Interaction(kind string) string {
 	switch kind {
 	case "code_trace", "dependency", "placement", "shared_fill", "triage":
 		return "state_trace"
-	case "diff_review", "test_case":
+	case "diff_review", "test_case", "design_choice":
 		return "single"
 	case "packet_path", "pipeline", "timeline":
 		return "ordering"
@@ -55,7 +55,7 @@ func Interaction(kind string) string {
 		return "ordering"
 	case "state_compare":
 		return "state_trace"
-	case "investigation":
+	case "investigation", "terminal":
 		return "staged"
 	case "diagram_map":
 		return "matching"
@@ -95,6 +95,10 @@ func CaseName(kind string) string {
 		return "コマンド組み立て"
 	case "state_compare":
 		return "前後比較"
+	case "terminal":
+		return "仮想ターミナル"
+	case "design_choice":
+		return "設計比較"
 	case "investigation":
 		return "障害調査"
 	case "diagram_map":

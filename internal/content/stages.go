@@ -28,6 +28,9 @@ func validStages(p quiz.Problem) bool {
 		if c.Stage < 1 || c.Stage > n || (c.Next != 0 && (c.Next <= c.Stage || c.Next > n)) {
 			return false
 		}
+		if p.Type == "terminal" && c.Stage == 1 && c.Next == 0 {
+			return false
+		}
 		if p.Type == "case_series" {
 			expected := c.Stage + 1
 			if c.Stage == n {
@@ -53,6 +56,21 @@ func validStages(p quiz.Problem) bool {
 			return false
 		}
 		stage = c.Next
+	}
+	if p.Type == "terminal" {
+		outputs := map[string]bool{}
+		for _, c := range p.Choices {
+			if c.Stage == 1 {
+				output, prompt, ok := strings.Cut(p.Stages[c.Next-1], "\n")
+				if !ok || strings.TrimSpace(prompt) == "" || strings.TrimSpace(output) == "" {
+					return false
+				}
+				outputs[p.Stages[c.Next-1]] = true
+			}
+		}
+		if len(outputs) < 2 {
+			return false
+		}
 	}
 	return stage == 0
 }
