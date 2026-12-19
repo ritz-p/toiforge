@@ -8,6 +8,7 @@ import (
 
 // Report on authored problems, never counting variants as independent peers.
 type qualityReport struct {
+	Overall              setReport        `json:"overall"`
 	ReviewHints          []hint           `json:"review_hints"`
 	WithoutPeers         map[string]int   `json:"without_peers"`
 	ItemsWithoutPractice map[string][]int `json:"items_without_practice"`
@@ -22,17 +23,46 @@ type qualityReport struct {
 }
 
 type setReport struct {
-	Title                string         `json:"title"`
-	Questions            int            `json:"questions"`
-	Types                map[string]int `json:"types"`
-	Difficulty           map[string]int `json:"difficulty"`
-	TopTypePercent       float64        `json:"top_type_percent"`
-	TopDifficultyPercent float64        `json:"top_difficulty_percent"`
+	Presentations        int                       `json:"presentations"`
+	PatternTypes         map[string]int            `json:"pattern_types"`
+	ConceptFrequency     map[string]int            `json:"concept_frequency"`
+	PatternDifficulty    map[string]int            `json:"pattern_difficulty"`
+	TypeLevels           map[string]map[string]int `json:"type_levels"`
+	Title                string                    `json:"title"`
+	Questions            int                       `json:"questions"`
+	Types                map[string]int            `json:"types"`
+	Difficulty           map[string]int            `json:"difficulty"`
+	TopTypePercent       float64                   `json:"top_type_percent"`
+	TopDifficultyPercent float64                   `json:"top_difficulty_percent"`
 }
 
 func distribution(title string, problems []quiz.Problem) setReport {
 	s := setReport{Title: title, Questions: len(problems), Types: map[string]int{}, Difficulty: map[string]int{"beginner": 0, "intermediate": 0, "advanced": 0}}
+	s.PatternTypes = map[string]int{}
+	s.ConceptFrequency = map[string]int{}
+	s.PatternDifficulty = map[string]int{}
+	s.TypeLevels = map[string]map[string]int{}
 	for _, q := range problems {
+		if q.ConceptID != "" {
+			s.ConceptFrequency[q.ConceptID]++
+		}
+		count := func(kind string) {
+			s.Presentations++
+			s.PatternTypes[kind]++
+			s.PatternDifficulty[q.Difficulty]++
+			if s.TypeLevels[kind] == nil {
+				s.TypeLevels[kind] = map[string]int{}
+			}
+			s.TypeLevels[kind][q.Difficulty]++
+		}
+		count(q.Type)
+		for _, v := range q.Variants {
+			if v.Task != nil {
+				count(v.Task.Type)
+			} else {
+				count(q.Type)
+			}
+		}
 		s.Types[q.Type]++
 		s.Difficulty[q.Difficulty]++
 		s.TopTypePercent = max(s.TopTypePercent, 100*float64(s.Types[q.Type])/float64(s.Questions))
@@ -43,6 +73,7 @@ func distribution(title string, problems []quiz.Problem) setReport {
 
 func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r := qualityReport{Questions: len(bank), Missing: []int{}, Concepts: map[string][]int{}, Duplicates: [][]int{}}
+	r.Overall = distribution("全体", bank)
 	r.ReviewHints = []hint{}
 	r.Sets = []setReport{}
 	for _, set := range sets {
