@@ -83,6 +83,7 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
+	AccountSync   bool   `toml:"account_sync"`
 	Description   string `toml:"description"`
 	ShareImage    string `toml:"share_image"`
 	ShareImageAlt string `toml:"share_image_alt"`
@@ -104,6 +105,9 @@ type config struct {
 
 func (c *config) loadPreview(dir string) error {
 	if c.SiteURL == "" {
+		if c.AccountSync {
+			return errors.New("account_sync には site_url が必要です")
+		}
 		if c.ShareImage != "" || c.ShareImageAlt != "" || c.Description != "" {
 			return errors.New("共有設定には site_url が必要です")
 		}
@@ -324,7 +328,11 @@ func generate(cfg config, bank []quiz.Problem) error {
 	if cfg.icon != nil {
 		files["favicon.png"] = cfg.icon
 	}
-	for _, name := range []string{"web/style.css", "web/app.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"} {
+	assets := []string{"web/style.css", "web/app.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"}
+	if cfg.AccountSync {
+		assets = append(assets, "web/history-merge.js", "web/sync.js")
+	}
+	for _, name := range assets {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return err
