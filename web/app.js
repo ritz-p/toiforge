@@ -512,6 +512,61 @@ function appendPairHistory(panel) {
   panel.append(section);
 }
 
+function patternScores(questions, attempts) {
+  const results = new Map();
+  const labels = {paraphrase:"言い換え", application:"応用", reverse:"逆方向", distractors:"誤答の変更"};
+  for (const q of questions) {
+    if (!q.variants?.length) continue;
+    const scores = new Map([["", {name:"通常", right:0, total:0}]]);
+    for (const v of q.variants) {
+      const name = labels[v.kind];
+      const same = q.variants.filter(other => other.kind === v.kind);
+      const suffix = same.length > 1 ? " " + (same.indexOf(v) + 1) : "";
+      scores.set(v.id,{name:name + suffix, right:0, total:0});
+    }
+    results.set(q.id,{q,scores});
+  }
+  for (let i = attempts.length - 1; i >= 0; i--) {
+    const a = attempts[i], group = results.get(a.id);
+    if (!group || a.version !== group.q.version) continue;
+    const score = group.scores.get(a.variant_id || "");
+    if (!score || score.total === 5) continue;
+    score.total++;
+    if (a.correct) score.right++;
+  }
+  const rows = [];
+  for (const {q,scores} of results.values()) {
+    const all = [...scores.values()];
+    if (!all.some(s => s.total)) continue;
+    let status = "判定保留";
+    if (all.some(s => s.total >= 2 && s.right / s.total < 0.6)) status = "要復習";
+    else if (all.every(s => s.total >= 2 && s.right / s.total >= 0.8)) status = "安定";
+    else if (all.every(s => s.total >= 2)) status = "練習中";
+    rows.push({q,all,status});
+  }
+  return rows;
+}
+
+function appendPatterns(panel, questions) {
+  const rows = patternScores(questions, events);
+  if (!rows.length) return;
+  const section = el("details", undefined, "weak-topics");
+  const count = rows.filter(r => r.status === "要復習").length;
+  section.append(el("summary", "出題パターン別の理解度（要復習 " + count + " 問）"),
+    el("p", "現在の版で各パターン直近5回の正答率を比較します。2回以上解いて60%未満の型があれば「要復習」。全パターンを2回以上解き、すべて80%以上なら「安定」、それ以外は「練習中」です。記録不足の場合は判定を保留します。", "muted"));
+  const list = el("ul");
+  for (const {q,all,status} of rows) {
+    const row = el("li");
+    row.append(button("#" + q.number + " " + q.title, () => start({filter:{ids:[q.id]}}), "link"),
+      el("b", " " + status, status === "要復習" ? "wrong" : status === "安定" ? "right" : "muted"),
+      el("p", all.map(s => s.name + " " + (s.total ? s.right + "/" + s.total + "（" + Math.round(100 * s.right / s.total) + "%）" : "未回答")).join("　")));
+    if (status === "要復習") list.prepend(row);
+    else list.append(row);
+  }
+  section.append(list);
+  panel.append(section);
+}
+
 function appendWeakTopics(panel) {
   if (!defaults.concept_review) return;
   const weak = [...conceptProgress(recentAnswers()).values()].filter(x => x.weak);
@@ -1480,6 +1535,7 @@ function showHistory() {
   );
   appendWeakTopics(panel);
   appendPairHistory(panel);
+  appendPatterns(panel, rows);
   const stats = call("stats", { events });
   panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
   const file = el("input");
