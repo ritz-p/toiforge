@@ -14,6 +14,9 @@ import (
 )
 
 type linkResult struct {
+	ETag      string `json:"etag,omitempty"`
+	Modified  string `json:"last_modified,omitempty"`
+	Changed   bool   `json:"changed,omitempty"`
 	URL       string `json:"url"`
 	Questions []int  `json:"questions"`
 	Status    int    `json:"status,omitempty"`
@@ -85,6 +88,8 @@ func checkPage(c *http.Client, raw string) linkResult {
 			out.Final = last
 		}
 		if res.StatusCode >= 200 && res.StatusCode < 300 {
+			out.ETag = res.Header.Get("ETag")
+			out.Modified = res.Header.Get("Last-Modified")
 			out.Result = "ok"
 			return out
 		}
@@ -153,4 +158,20 @@ func references(bank []quiz.Problem) []linkResult {
 	}
 	wg.Wait()
 	return out
+}
+
+func compareReferences(now, before []linkResult) {
+	saved := map[string]linkResult{}
+	for _, r := range before {
+		if r.Result == "ok" {
+			saved[r.URL] = r
+		}
+	}
+	for i, v := range now {
+		old, ok := saved[v.URL]
+		if !ok || v.Result != "ok" {
+			continue
+		}
+		now[i].Changed = old.Final != v.Final || (old.ETag != "" && v.ETag != "" && old.ETag != v.ETag) || (old.Modified != "" && v.Modified != "" && old.Modified != v.Modified)
+	}
 }

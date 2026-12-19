@@ -94,11 +94,12 @@ type config struct {
 	CategorySlugs map[string]string `toml:"category_slugs"`
 	Favicon       string            `toml:"favicon"`
 	icon          []byte
-	Sets          []problemSet  `toml:"sets"`
-	Learning      quiz.Settings `toml:"learning"`
-	Title         string        `toml:"title"`
-	Blog          string        `toml:"blog_url"`
-	Content       string        `toml:"content"`
+	Sets          []problemSet      `toml:"sets"`
+	Glossary      map[string]string `toml:"glossary"`
+	Learning      quiz.Settings     `toml:"learning"`
+	Title         string            `toml:"title"`
+	Blog          string            `toml:"blog_url"`
+	Content       string            `toml:"content"`
 }
 
 func (c *config) loadPreview(dir string) error {
@@ -133,6 +134,10 @@ func (c *config) loadPreview(dir string) error {
 	return nil
 }
 
+func (c config) GlossaryJSON() (string, error) {
+	b, e := json.Marshal(c.Glossary)
+	return string(b), e
+}
 func (c config) LearningJSON() (string, error) {
 	b, e := json.Marshal(c.Learning)
 	return string(b), e
@@ -157,7 +162,9 @@ func run(args []string) error {
 	cfgPath := flags.String("config", "toiforge.toml", "設定ファイル")
 	input := flags.String("content", "", "問題ディレクトリを上書き")
 	var links bool
+	var baseline string
 	if cmd == "audit" {
+		flags.StringVar(&baseline, "link-baseline", "", "前回の audit -check-links JSON")
 		flags.BoolVar(&links, "check-links", false, "公開 HTTPS 参照先のページ到達性を確認する")
 	}
 	var f quiz.Filter
@@ -184,6 +191,11 @@ func run(args []string) error {
 	}
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&cfg); err != nil {
 		return err
+	}
+	for k, v := range cfg.Glossary {
+		if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
+			return fmt.Errorf("glossary: empty term or definition")
+		}
 	}
 	if err := cfg.Learning.Validate(); err != nil {
 		return err
@@ -219,8 +231,27 @@ func run(args []string) error {
 		out := json.NewEncoder(os.Stdout)
 		out.SetIndent("", "  ")
 		report := audit(bank, cfg.Sets...)
+		if baseline != "" && !links {
+			return fmt.Errorf("-link-baseline requires -check-links")
+		}
 		if links {
+			var prev struct {
+				Links []linkResult `json:"links"`
+			}
+			if baseline != "" {
+				data, err := os.ReadFile(baseline)
+				if err != nil {
+					return err
+				}
+				if err := json.Unmarshal(data, &prev); err != nil {
+					return err
+				}
+				if prev.Links == nil {
+					return fmt.Errorf("missing links in baseline")
+				}
+			}
 			report.Links = references(bank)
+			compareReferences(report.Links, prev.Links)
 		}
 		return out.Encode(report)
 	}

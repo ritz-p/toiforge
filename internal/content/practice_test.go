@@ -1,0 +1,77 @@
+package content
+
+import (
+	"github.com/ritz-p/toiforge/internal/quiz"
+	"testing"
+)
+
+func TestPracticeInteractions(t *testing.T) {
+	for _, kind := range []string{"multi_error", "command_build", "state_compare", "investigation", "diagram_map", "minimal_config", "case_series"} {
+		t.Run(kind, func(t *testing.T) {
+			p := orderingProblem()
+			p.Type = kind
+			p.Panels = []quiz.Panel{{Title: "A", Body: "x"}, {Title: "B", Body: "y"}}
+			switch quiz.Interaction(kind) {
+			case "multiple":
+				c := p.Choices[0]
+				c.ID = "c"
+				c.Text = "third"
+				p.Choices = append(p.Choices, c)
+			case "matching":
+				p.Items = []string{"a", "b"}
+			case "state_trace":
+				p.Items = []string{"a", "b", "c"}
+				p.Answers = []string{"a", "b", "a"}
+			case "staged":
+				p.Answers = []string{"b", "a"}
+				p.Stages = []string{"first", "second"}
+				p.Choices[0].Stage = 1
+				p.Choices[0].Next = 2
+				p.Choices[1].Stage = 2
+				a, b := p.Choices[0], p.Choices[1]
+				a.ID = "c"
+				b.ID = "d"
+				a.Text = "third"
+				b.Text = "fourth"
+				p.Choices = append(p.Choices, a, b)
+			}
+			if err := validate(p); err != nil {
+				t.Fatal(err)
+			}
+			wrong := append([]string(nil), p.Answers...)
+			wrong[0], wrong[1] = wrong[1], wrong[0]
+			if !p.Correct(p.Answers) || p.Correct(wrong) != (quiz.Interaction(kind) == "multiple") {
+				t.Fatal("grade")
+			}
+			if kind == "case_series" {
+				p.Choices[2].Next = 0
+				if validate(p) == nil {
+					t.Fatal("skipped prompt")
+				}
+			}
+			if kind == "state_compare" {
+				p.Panels = p.Panels[:1]
+				if validate(p) == nil {
+					t.Fatal("missing after")
+				}
+			}
+			p.Panels = nil
+			if validate(p) == nil {
+				t.Fatal("missing material")
+			}
+		})
+	}
+}
+
+func TestFocusRows(t *testing.T) {
+	p := quiz.Problem{Type: "multi_error", Panels: []quiz.Panel{{Title: "log", Body: "a\n\nb\n", Focus: []int{1, 3}}}}
+	if !validPanels(p) {
+		t.Fatal("active rows")
+	}
+	for _, invalid := range [][]int{{0}, {2}, {4}, {1, 1}, {3, 1}} {
+		p.Panels[0].Focus = invalid
+		if validPanels(p) {
+			t.Fatal(invalid)
+		}
+	}
+}

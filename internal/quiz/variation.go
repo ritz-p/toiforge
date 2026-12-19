@@ -228,7 +228,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		item.Flipped = item.Bidirectional && Current(s.Records, p).Attempts%2 == 1
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
-		switch item.Type {
+		switch Interaction(item.Type) {
 		case "line_select", "spot_error", "hotspot", "matching", "grouping", "state_trace", "staged":
 			item.Layout = "vertical"
 		}

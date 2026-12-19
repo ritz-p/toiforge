@@ -1924,6 +1924,107 @@ function start(params, title = "", order = null, exam = false) {
   display("quiz");
   question();
 }
+const dictionary = Object.entries(JSON.parse(document.body.dataset.glossary || "null") || {});
+function termsFor(q, box) {
+  const text = [q.question,q.situation,q.explanation,
+    ...q.choices.flatMap(c=>[c.text,c.explanation])].filter(Boolean).map(s=>markdown(s).textContent).concat(q.source||"",q.full_code||"",q.environment||"",...(q.diagram?.rows||[]),...(q.diagram?.actors||[]),q.diagram?.title||"",...(q.panels||[]).map(p=>p.body),...(q.items||[]),...(q.stages||[])).join("\n");
+  const panel = el("section",undefined,"glossary");
+  for (const [word, meaning] of dictionary) {
+    let hit = text.indexOf(word);
+    if (/^[a-zA-Z0-9]/.test(word)) {
+      while (hit >= 0 && (/[a-zA-Z0-9_]/.test(text[hit-1] || "") || /[a-zA-Z0-9_]/.test(text[hit+word.length] || "")))
+        hit = text.indexOf(word,hit+1);
+    }
+    if (hit < 0) continue;
+    const d = el("details");
+    d.append(el("summary",word),el("p",meaning));
+    panel.append(d);
+  }
+  if (panel.childElementCount) {
+    panel.prepend(el("h3","この問題の用語"));
+    box.append(panel);
+  }
+}
+
+// Work on a copy so the original source, highlights and clipboard stay intact.
+function magnify(target, label) {
+  const dialog = el("dialog",undefined,"reader-dialog");
+  dialog.setAttribute("aria-label",label);
+  const tools = el("div",undefined,"reader-tools");
+  const view = el("div",undefined,"reader-view");
+  let scale = 1.4;
+  const size = el("output");
+  const adjust = delta => {
+    scale = Math.min(3,Math.max(1,scale+delta));
+    view.style.zoom = scale;
+    size.textContent = Math.round(scale*100)+"%";
+  };
+  tools.append(button("縮小",()=>adjust(-.2)),size,button("拡大",()=>adjust(.2)),button("閉じる",()=>dialog.close()));
+  const copy = target.cloneNode(true);
+  for (const node of [copy,...copy.querySelectorAll("*")]) {
+    node.removeAttribute("id");
+    node.removeAttribute("tabindex");
+    if (node.matches("button,input,select")) node.disabled=true;
+  }
+  view.append(copy);
+  dialog.append(tools,view);
+  document.body.append(dialog);
+  adjust(0);
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  dialog.showModal();
+}
+function readingTools(root) {
+  for (const target of root.querySelectorAll("figure,pre,.source-view")) {
+    if (target.closest("button,figure figure") || target.parentElement.closest("figure") || target.dataset.reader) continue;
+    target.dataset.reader = "ready";
+    const label = target.matches("figure") ? "図を拡大" : "コード・ログを拡大";
+    const tool=button(label,()=>magnify(target,label),"link expand-material");
+    if (target.previousElementSibling?.matches(".code-tools")) target.previousElementSibling.append(tool);
+    else target.after(tool);
+  }
+}
+
+function workedExample(q, summary) {
+  const sample = [...summary.children].find(c=>c.matches("figure,pre,blockquote,table"));
+  if (sample) {
+    sample.before(el("h3","実例"));
+    if (!q.panels?.some(p=>p.focus?.length) && !q.evidence && q.type!=="line_select") return;
+  }
+  const material = el("div",undefined,"worked-example");
+  if (q.panels) {
+    for (const p of q.panels) {
+      const pre=el("pre"), code=el("code");
+      const lines=p.body.split("\n");
+      for (const [i,line] of lines.entries()) {
+        if (i) code.append("\n");
+        code.append(el(p.focus?.includes(i+1) ? "mark":"span",line));
+      }
+      pre.append(code);
+      material.append(el("small",p.title),pre);
+    }
+  } else if (q.source) {
+    const view=sourceView(q);
+    for(const n of q.evidence || q.choices.filter(c=>q.answers.includes(c.id)).map(c=>c.line))
+      view.children[n-1]?.classList.add("evidence");
+    material.append(view);
+  } else {
+    const example = markdown(q.situation || q.question);
+    const code = example.querySelectorAll("pre");
+    if (code.length) material.append(...code);
+    else if (q.items) material.append(pairs(q));
+    else if (q.stages) material.append(pathSummary(q,q.answers));
+    else if (inOrder(q)) material.append(answerFigure(q,q.answers));
+    else {
+      material.append(example);
+      for (const id of q.answers) material.append(choiceBody(q,choiceFor(q,id)));
+    }
+  }
+  const details=el("details",undefined,"worked");
+  details.open=!!(q.panels?.some(p=>p.focus?.length) || q.evidence || q.type==="line_select");
+  details.append(el("summary",sample ? "根拠の行" : "実例"),material);
+  summary.append(details);
+}
+
 function answerSummary(q) {
   const summary = explanation(q.explanation, "answer-summary");
   const lead = summary.firstElementChild;
@@ -1932,7 +2033,9 @@ function answerSummary(q) {
     const point = el("section", undefined, "takeaway");
     lead.before(point);
     point.append(el("h3", "覚えるポイント"), lead);
-  } else summary.prepend(el("h3", "解説"));
+  }
+  summary.prepend(el("h3","理由"));
+  workedExample(q,summary);
   return summary;
 }
 
@@ -1974,6 +2077,13 @@ function onDiagram(q) {
 }
 
 const casePrompts = new Map([
+  ["multi_error","複数の誤り ・ 資料にある誤りをすべて選択"],
+  ["command_build","コマンド組み立て ・ 必要な断片を入力順に選択。選んだコマンドは実行しません。"],
+  ["state_compare","前後比較 ・ 変化を項目ごとに判定。同じ値も使えます。"],
+  ["investigation","障害調査 ・ 調査の操作を選び、得られた情報から次の行動を決めます。"],
+  ["diagram_map","図とコードの対応 ・ 図の各部分と対応するコードや記録を1つずつ選択"],
+  ["minimal_config","最小構成 ・ 要件に必要な項目だけをすべて選択"],
+  ["case_series","共通資料の連問 ・ 同じ資料を見て順に回答。最後にまとめて採点します。"],
   ["diff","差分判定 ・ 変更による影響を1つ選択"],
   ["log_correlation","複数ログの照合 ・ 記録を突き合わせて1つ選択"],
   ["state_trace","状態追跡 ・ 各時点の値を選択。同じ値も使えます。"],
@@ -1992,7 +2102,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return q.type !== "state_trace";
+  if (casePrompts.has(q.type)) return ["diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2020,7 +2130,7 @@ function targets(q, buttons) {
 }
 
 function inOrder(q) {
-  return q.type === "ordering" || q.type === "fill";
+  return q.type === "command_build" || q.type === "ordering" || q.type === "fill";
 }
 
 function choiceFor(q, id) {
@@ -2070,6 +2180,11 @@ function fillFigure(q, ids) {
 }
 
 function answerFigure(q, ids) {
+  if (q.type === "command_build") {
+    const pre = el("pre");
+    pre.append(el("code", ids.map(id => markdown(choiceFor(q,id).text).textContent.trim()).join(" ") || "未選択"));
+    return pre;
+  }
   if (q.type === "fill") return fillFigure(q, ids);
   if (q.diagram?.kind === "sequence") {
     const [left, right] = q.diagram.actors;
@@ -2153,6 +2268,7 @@ function answerPlan(q, selected, choices, grade, saveSelection) {
       node.querySelector(".rank").textContent = rank ? rank + "番" : "";
     });
     preview.replaceChildren(answerFigure(q, ids));
+    readingTools(preview);
     preview.setAttribute("aria-live", "polite");
   }
   function full() {
@@ -2297,7 +2413,7 @@ function pathSummary(q, ids) {
 }
 
 function stageView(q, selected, choices, grade, box, save) {
-  box.className = "stage-view";
+  box.className = "stage-view " + q.type;
   return function render(focus) {
     const ids = [...selected];
     const stage = ids.length ? choiceFor(q, ids.at(-1)).next : 1;
@@ -2309,6 +2425,14 @@ function stageView(q, selected, choices, grade, box, save) {
       }, "link"));
     }
     const title = el("h3", stage ? q.stages[stage-1] : "選んだ手順を確認してください", "situation");
+    if (stage && q.type === "case_series") title.prepend((stage) + " / " + q.stages.length + "　");
+    if (stage && q.type === "investigation" && title.textContent.includes("\n")) {
+      const lines = title.textContent.split("\n");
+      const pre = el("pre");
+      pre.append(el("code", lines.slice(0,-1).join("\n")));
+      box.append(pre);
+      title.textContent = lines.at(-1);
+    }
     title.tabIndex = -1;
     box.append(title);
     const options = el("div",undefined,"choices vertical");
@@ -2319,6 +2443,7 @@ function stageView(q, selected, choices, grade, box, save) {
       options.append(b);
     }
     box.append(options);
+    readingTools(box);
     grade.disabled = !!stage;
     if (focus) title.focus();
   };
@@ -2328,7 +2453,7 @@ function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
   return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
-    (q.type === "grouping" || q.type === "state_trace" || new Set(filled).size === filled.length);
+    (q.type === "grouping" || q.type === "state_compare" || q.type === "state_trace" || new Set(filled).size === filled.length);
 }
 
 function pairFields(q, ids, grade, box) {
@@ -2353,7 +2478,7 @@ function pairFields(q, ids, grade, box) {
     const taken = new Set(fields.map(f => f.value));
     for (const field of fields) {
       for (const o of field.options)
-        o.disabled = q.type === "matching" && !!o.value && o.value !== field.value && taken.has(o.value);
+        o.disabled = (q.type === "matching" || q.type === "diagram_map") && !!o.value && o.value !== field.value && taken.has(o.value);
     }
     grade.disabled = taken.has("");
   }
@@ -2523,6 +2648,7 @@ function question() {
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
     plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
+  if(q.type === "diagram_map") renderVisuals(prompt);
   function previewRepair() {
     const draft = prompt.querySelector(".revision");
     draft.replaceChildren();
@@ -2584,6 +2710,11 @@ function question() {
   } else panel.append(...controls);
   prompt.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  readingTools(prompt);
+  if (q.type==="line_select" || onDiagram(q)) {
+    // Keep expansion outside the selectable row or hotspot.
+    readingTools(optionsBox);
+  }
   if (previous) feedback(previous.correct);
   else started = performance.now() - session.elapsed;
   function evaluate() {
@@ -2615,7 +2746,10 @@ function question() {
       correct ? "正解！" : "不正解",
       correct ? "right" : "wrong",
     );
-    box.append(result);
+    box.append(result,el("h3","結論"));
+    if (correct && !ordered && !fields && !q.stages) {
+      for (const id of q.answers) box.append(choiceBody(q,choiceFor(q,id)));
+    }
     if (log) {
       evidence(true);
       box.append(el("h3", "判断の根拠"), el("p", q.evidence.map(n => n + "行目").join("、")));
@@ -2686,6 +2820,8 @@ function question() {
         ),
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
+    termsFor(q,box);
+    readingTools(box);
     appendRelated(box,q);
     const gradeState = session.grades[pos];
     const nextLabel = pos + 1 === round.length ? "結果を見る" : "次の問題へ";
@@ -2790,6 +2926,7 @@ function question() {
       }
       const point = box.querySelector(".takeaway");
       if (point) recall.append(point.cloneNode(true));
+      readingTools(recall);
       const check = el("div", undefined, "study-actions");
       check.append(
         button("もう一度読む", () => show(null)),

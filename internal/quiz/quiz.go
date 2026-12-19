@@ -33,13 +33,49 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Panel struct {
+	Focus    []int  `json:"focus,omitempty"`
 	Title    string `json:"title"`
 	Body     string `json:"body"`
 	Language string `json:"language,omitempty"`
 }
 
+// Interaction selects the answer model without losing the case name in history.
+func Interaction(kind string) string {
+	switch kind {
+	case "multi_error":
+		return "multiple"
+	case "command_build":
+		return "ordering"
+	case "state_compare":
+		return "state_trace"
+	case "investigation":
+		return "staged"
+	case "diagram_map":
+		return "matching"
+	case "minimal_config":
+		return "multiple"
+	case "case_series":
+		return "staged"
+	}
+	return kind
+}
+
 func CaseName(kind string) string {
 	switch kind {
+	case "multi_error":
+		return "複数の誤り"
+	case "command_build":
+		return "コマンド組み立て"
+	case "state_compare":
+		return "前後比較"
+	case "investigation":
+		return "障害調査"
+	case "diagram_map":
+		return "図とコードの対応"
+	case "minimal_config":
+		return "最小構成"
+	case "case_series":
+		return "共通資料の連問"
 	case "diff":
 		return "差分判定"
 	case "log_correlation":
@@ -161,7 +197,8 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
-	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" || q.Type == "grouping" || q.Type == "state_trace" || q.Type == "staged" {
+	switch Interaction(q.Type) {
+	case "ordering", "fill", "matching", "grouping", "state_trace", "staged":
 		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {

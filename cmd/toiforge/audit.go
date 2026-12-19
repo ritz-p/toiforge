@@ -8,7 +8,7 @@ import (
 
 // Report on authored problems, never counting variants as independent peers.
 type qualityReport struct {
-	Links                []linkResult     `json:"links,omitempty"`
+	Links                []linkResult     `json:"links,omitzero"`
 	Overall              setReport        `json:"overall"`
 	ReviewHints          []hint           `json:"review_hints"`
 	WithoutPeers         map[string]int   `json:"without_peers"`
@@ -75,7 +75,10 @@ func distribution(title string, problems []quiz.Problem) setReport {
 func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r := qualityReport{Questions: len(bank), Missing: []int{}, Concepts: map[string][]int{}, Duplicates: [][]int{}}
 	r.Overall = distribution("全体", bank)
-	r.ReviewHints = []hint{}
+	r.ReviewHints = append(semanticHints(bank), itemTopics(bank)...)
+	if r.ReviewHints == nil {
+		r.ReviewHints = []hint{}
+	}
 	r.Sets = []setReport{}
 	for _, set := range sets {
 		// validateSets already checks the same filters against this bank.
