@@ -83,7 +83,7 @@ func validVisual(lang, body string) bool {
 func PresentationWarnings(q quiz.Problem, warn func(rule, reason string)) {
 	hasVisual := false
 	scan := func(field, s string) {
-		if s == "" || !strings.ContainsAny(s, "`~[") {
+		if s == "" {
 			return
 		}
 		data := []byte(strings.ReplaceAll(s, "\r\n", "\n"))
@@ -99,7 +99,12 @@ func PresentationWarnings(q quiz.Problem, warn func(rule, reason string)) {
 				if prompt {
 					hasVisual = true
 				}
-			case *ast.CodeSpan, *ast.CodeBlock:
+			case *ast.CodeBlock:
+				if prompt {
+					hasVisual = true
+				}
+				return ast.WalkSkipChildren, nil
+			case *ast.CodeSpan:
 				return ast.WalkSkipChildren, nil
 			case *ast.FencedCodeBlock:
 				if prompt {
