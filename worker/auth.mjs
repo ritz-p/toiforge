@@ -1,3 +1,4 @@
+import {limited} from "./guards.mjs";
 import {idle,track} from "./sessions.mjs";
 const providers = {
   google: {
@@ -126,6 +127,8 @@ export async function callback(req, env, provider, current, send) {
     // Never turn a failed proof into a new login or an account link.
     if (match.intent === "verify" && known?.user_id !== current.user_id) return redirect("failed");
     if (match.intent === "link" && known) return redirect("conflict");
+    if (!current && !known && (env.REGISTRATION_DISABLED === "1" ||
+        await limited(env,"signup",req,"SIGNUP_LIMIT"))) return redirect("registration-unavailable");
     const uid = current?.user_id ?? known?.user_id ?? crypto.randomUUID();
     const token = random(), digest = await hash(token), now = Date.now();
     // The proof may expire during the provider round trip.

@@ -20,7 +20,7 @@ cp LICENSE "$root/"
 cp web/{index.html,style.css,app.js,learning.js,history-merge.js,sync.js} "$root/web/"
 # Allowlist only reusable Worker source and the local template. Never ship dev credentials or test identities.
 mkdir -p "$root"/{worker,migrations}
-cp worker/{index,auth,history,sessions,privacy}.mjs "$root/worker/"
+cp worker/{index,auth,history,sessions,privacy,guards}.mjs "$root/worker/"
 cp migrations/*.sql "$root/migrations/"
 cp wrangler.sync.toml .dev.vars.example "$root/"
 bundle="$PWD/artifact/toiforge-linux-amd64.tar.gz"
@@ -37,7 +37,7 @@ for file in index.html questions.json style.css app.js learning.js quiz.wasm was
     test -s "dist/$file"
 done
 cmp dist/quiz.wasm .cache/web/quiz.wasm
-grep -Fxq "  Content-Security-Policy: frame-ancestors 'none'" dist/_headers
+grep -Fq "  Content-Security-Policy: frame-ancestors 'none'" dist/_headers
 test ! -e dist/sync.js
 test ! -e dist/worker
 test ! -e .dev.vars

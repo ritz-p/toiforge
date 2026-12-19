@@ -22,14 +22,38 @@ const accountSync = (() => {
       method, body, redirect:"error", cache:"no-store", signal:AbortSignal.timeout(10000),
       headers: {"X-ToiForge":"1", ...(account ? {"X-Account":account} : {}), ...headers},
     });
-    if (!response.ok) throw Object.assign(Error(), {status:response.status});
+    if (response.status === 428 && path.startsWith("auth/") && !headers["X-Challenge"]) {
+      const {sitekey} = await response.json();
+      const token = await humanCheck(sitekey);
+      return api(path,method,{...headers,"X-Challenge":token},body);
+    }
+    if (!response.ok && response.status !== 304) throw Object.assign(Error(), {status:response.status});
     return response;
   }
 
+  async function humanCheck(sitekey) {
+    if (!window.turnstile) await new Promise((resolve,reject) => {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.append(script);
+    });
+    const slot = el("div");
+    $("account-sync").append(slot);
+    try {
+      return await new Promise((resolve,reject) => {
+        const timeout = setTimeout(reject,120000);
+        window.turnstile.render(slot,{sitekey,action:"login",size:"flexible",
+          callback:value => { clearTimeout(timeout); resolve(value); },
+          "error-callback":() => { clearTimeout(timeout); reject(Error()); }});
+      });
+    } finally { slot.remove(); }
+  }
   function read(raw) {
     if (!raw) return empty();
-    const {generation, preferences, dirty} = JSON.parse(raw);
-    return {...parseBackup(raw), schema:2, generation, preferences, dirty};
+    const {generation, preferences, dirty, etag} = JSON.parse(raw);
+    return {...parseBackup(raw), schema:2, generation, preferences, dirty, etag};
   }
   function cached() {
     if (!own()) throw Error();
@@ -65,6 +89,11 @@ const accountSync = (() => {
         } catch {}
       }
       const info = await (await api("session")).json();
+      if (info.stopped) {
+        unavailable = true;
+        message("同期は一時停止中です。ゲストとして学習できます。");
+        return;
+      }
       const previous = localStorage.getItem(marker);
       if (info.account) localStorage.setItem(marker, info.account);
       else if (previous) localStorage.removeItem(marker);
@@ -123,35 +152,42 @@ const accountSync = (() => {
   }
   async function exchange() {
     for (let i = 0; i < 3; i++) {
-      const before = cached().generation;
-      const response = await api("history");
-      const remote = response.status === 204 ? {...empty(), generation:"0"} : read(await response.text());
-      const prepared = await locked(() => {
-      const local = cached();
-      if (paused || !writable) return false;
-      if (before !== local.generation) return null;
-      // A delete is authoritative, including when a paused device comes back.
-      if (local.generation !== undefined && local.generation !== remote.generation) {
-        clearSessions();
-        install(remote, false);
-        message("別の端末で削除された履歴を反映しました。");
-        if (ready) location.reload();
-        return true;
-      }
-      if (!local.dirty) {
-        install(remote, false);
+      const initial = cached(), before = initial.generation;
+      const response = await api("history","GET",!initial.dirty && initial.etag ? {"If-None-Match":initial.etag} : {});
+      if (response.status === 304) {
+        if (cached().generation !== before || cached().dirty) continue;
         message("同期済み");
         return true;
       }
-      const next = {...combine(local, remote), generation:remote.generation};
-      install(next, true);
-      return {next, snapshot:localStorage.getItem(key)};
+      const remote = response.status === 204 ? {...empty(), generation:"0"} : read(await response.text());
+      remote.etag = response.headers.get("ETag");
+      const prepared = await locked(() => {
+        const local = cached();
+        if (paused || !writable) return false;
+        if (before !== local.generation) return null;
+        // A delete is authoritative, including when a paused device comes back.
+        if (local.generation !== undefined && local.generation !== remote.generation) {
+          clearSessions();
+          install(remote, false);
+          message("別の端末で削除された履歴を反映しました。");
+          if (ready) location.reload();
+          return true;
+        }
+        if (!local.dirty) {
+          install(remote, false);
+          message("同期済み");
+          return true;
+        }
+        const next = {...combine(local, remote), generation:remote.generation};
+        install(next, true);
+        return {next, snapshot:localStorage.getItem(key)};
       });
       if (prepared === null) continue;
       if (typeof prepared === "boolean") return prepared;
       const {next, snapshot} = prepared;
       try {
-        await api("history", "PUT", {...condition(response), "Content-Type":"application/json"}, JSON.stringify(next));
+        const result = await api("history", "PUT", {...condition(response), "Content-Type":"application/json"}, JSON.stringify(next));
+        next.etag = result.headers.get("ETag");
       } catch (error) {
         if (error.status === 412) continue;
         throw error;
@@ -303,6 +339,7 @@ const accountSync = (() => {
     box.id = "account-sync";
     const actions = el("div", undefined, "actions");
     box.append(el("h3", account ? linked.map(p => names[p]).join("・") + " でログイン中" : "端末間の同期"));
+    if (result === "registration-unavailable") box.append(el("p","現在、新規登録を受け付けていません。"));
     if (result === "failed" || result === "conflict") {
       box.append(el("p", result === "conflict" ? "別のアカウントに連携済みです。" : "認証を完了できませんでした。"));
     }

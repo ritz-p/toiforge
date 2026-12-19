@@ -351,7 +351,7 @@ func generate(cfg config, bank []quiz.Problem) error {
 	if err := os.MkdirAll("dist", 0755); err != nil {
 		return err
 	}
-	if err := writeHeaders(); err != nil {
+	if err := writeHeaders(cfg.AccountSync); err != nil {
 		return err
 	}
 	for name, data := range files {
