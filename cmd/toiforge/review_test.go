@@ -31,3 +31,19 @@ func TestHints(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestFingerprintTracksChoiceStructure(t *testing.T) {
+	before := quiz.Problem{Type: "line_select", Choices: []quiz.Choice{{Text: "x", Line: 1}}}
+	after := before
+	after.Choices = []quiz.Choice{{Text: "x", Line: 2}}
+	if fingerprint(before) == fingerprint(after) {
+		t.Fatal("different lines")
+	}
+	before.Type = "staged"
+	before.Choices = []quiz.Choice{{Text: "x", Stage: 1, Next: 2}}
+	after = before
+	after.Choices = []quiz.Choice{{Text: "x", Stage: 1, Next: 3}}
+	if fingerprint(before) == fingerprint(after) {
+		t.Fatal("different branches")
+	}
+}
