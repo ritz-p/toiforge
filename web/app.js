@@ -604,7 +604,7 @@ function parseBackup(raw) {
     Array.isArray(data.records)
   )
     throw Error();
-  function cleanRecord(id, r) {
+  function cleanRecord(id, r, nested = false) {
     if (
       !validHistoryID(id) ||
       !r || r.version > 2147483647 || r.attempts >= 2147483647 ||
@@ -620,7 +620,14 @@ function parseBackup(raw) {
       r.due < r.last
     )
       throw Error();
+    let prefix;
+    if (r.prefix !== undefined) {
+      if (nested || r.prefix?.version !== r.version || r.prefix.attempts >= r.attempts ||
+          r.prefix.correct > r.correct || r.prefix.last > r.last) throw Error();
+      prefix = cleanRecord(id,r.prefix,true);
+    }
     return {
+      ...(prefix ? {prefix} : {}),
       version: r.version,
       attempts: r.attempts,
       correct: r.correct,
@@ -715,6 +722,10 @@ function update(q, answers) {
   });
   const old = historyData[q.id];
   if (old && old.version !== q.version) archived.push({ id: q.id, ...old });
+  if (old?.version === q.version) {
+    if (old.prefix) next.prefix = old.prefix;
+    else if (!events.some(e => e.id === q.id && e.version === q.version)) next.prefix = old;
+  }
   historyData[q.id] = next;
   if (q.type === "matching" || q.type === "single") event.selected_ids = [...answers];
   if (sync && crypto.randomUUID) event.event_id = crypto.randomUUID();
