@@ -76,3 +76,10 @@ func TestChoiceAndDistribution(t *testing.T) {
 		t.Fatal("hidden choices")
 	}
 }
+
+func TestDifferentStatementsCanReportTheSameResult(t *testing.T) {
+	q := quiz.Problem{Type: "spot_error", Answers: []string{"b"}, Choices: []quiz.Choice{{ID: "a", Text: "1+1=2", Explanation: "結果は「2」"}, {ID: "b", Text: "2+0=1", Explanation: "結果は「2」"}}}
+	if h := reviewHints(q); len(h) != 0 {
+		t.Fatal(h)
+	}
+}
