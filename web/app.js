@@ -1232,6 +1232,7 @@ function updateSets() {
   const rec = area.querySelector(".recommended-books");
   if (rec) $("sets").before(rec);
   assessment(groups, child || selected, choice);
+  libraryGuide(area,selected,model);
   $("mix-hint").hidden = !!selected || !canMix;
   $("mix").hidden = !selected || groups.length < 2;
   if ($("mix").hidden) return;
@@ -1427,12 +1428,12 @@ function appendRelated(box,q) {
     else if (p.tags?.some(t=>origin.tags?.includes(t))) alternatives.push(p);
   }
   const order = study.compare(study.profile());
-  const links = [direct, itemMatches, alternatives].flatMap(group => group.sort(order)).slice(0,3);
+  const links = [direct, itemMatches, alternatives].flatMap(group => group.sort(order));
   if (!links.length) return;
   const list = el("nav",undefined,"related-links");
   list.setAttribute("aria-label","関連問題");
   list.append(el("h3","関連問題"));
-  for (const p of links) {
+  const add = (list,p) => {
     const title = "#"+p.number+"　"+p.title;
     if (siteURL) {
       const link = el("a",title);
@@ -1442,6 +1443,16 @@ function appendRelated(box,q) {
       link.append(el("small","（別タブ）"));
       list.append(link);
     } else list.append(button(title,()=>start({filter:{ids:[p.id]},shuffle:false}),"link"));
+  }
+  links.slice(0,3).forEach(p=>add(list,p));
+  if (links.length>3) {
+    const more = el("details");
+    more.append(el("summary","ほかの関連問題 "+(links.length-3)+"問"));
+    more.ontoggle = () => {
+      if (more.open && more.childElementCount===1)
+        links.slice(3).forEach(p=>add(more,p));
+    };
+    list.append(more);
   }
   box.append(list);
 }
@@ -1482,6 +1493,7 @@ function browseBook(set, expanded) {
   const ids = set.categories.get(selected)?.ids ?? set.ids;
   if (!ids?.length) throw Error("問題集の対象がありません。");
   const panel = $("book");
+  rememberBook(set);
   panel.dataset.title = set.title;
   const done = ids.filter(id => record(byId.get(id))).length;
   display("book", set.title, "全" + ids.length + "問 ・ 回答済み " + done + "問");
@@ -1499,7 +1511,27 @@ function browseBook(set, expanded) {
     }, "interleave"));
   }
   const list = el("div", undefined, "panel contents-list");
-  panel.append(list);
+  const picker = el("select");
+  picker.setAttribute("aria-label","学習状況で絞り込む");
+  const model = study.profile();
+  const filters = [
+    ["すべて",()=>true], ["未回答",q=>!record(q)],
+    ["要復習",q=>record(q)?.streak===0], ["習熟済み",q=>model.items.get(q.id)?.stable]
+  ];
+  for (const [title,test] of filters)
+    picker.add(new Option(title+"（"+ids.filter(id=>test(byId.get(id))).length+"問）"));
+  let pool;
+  const subset = button("",()=>start({filter:{ids:pool}, shuffle:true},set.title));
+  picker.onchange = () => {
+    pool = ids.filter((id,i)=>{
+      const hit = !!filters[picker.selectedIndex][1](byId.get(id));
+      list.children[i].hidden = !hit;
+      return hit;
+    });
+    subset.disabled = !pool.length;
+    subset.textContent = pool.length ? "表示中の"+pool.length+"問を解く" : "該当する問題なし";
+  };
+  panel.append(picker,subset,list);
   let focus;
   for (const id of ids) {
     const q = byId.get(id);
@@ -1532,6 +1564,7 @@ function browseBook(set, expanded) {
       focus = summary;
     }
   }
+  picker.onchange();
   (focus || back).focus();
   if (focus) focus.scrollIntoView({block: "center"});
 }
@@ -2065,7 +2098,7 @@ function deal(params) {
     ? study.suggestions(params.filter?.ids || Object.keys(historyData), study.profile(), now, focus)
     : undefined;
   const items = call("start", {
-    ...request, preferred, mode, now,
+    ...request, preferred:params.preferred ?? preferred, mode, now,
     settings,
     records: historyData,
   });
@@ -2081,6 +2114,8 @@ function deal(params) {
   return items;
 }
 function start(params, title = "", order = null, exam = false) {
+  const book = sets.find(s=>s.title===title);
+  if (book) rememberBook(book);
   round = deal(params);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   setTitle = title;
@@ -3152,6 +3187,7 @@ function question() {
         ),
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
+    if (!correct) explainRepeat(q,box);
     termsFor(q,box);
     compareConcepts(box,q);
     readingTools(box);
@@ -3290,6 +3326,15 @@ function finish() {
   );
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   if (session.exam) testResults(panel);
+  const retry = round.filter(q=>missed.includes(q.id) && byId.get(q.id)?.variants?.length);
+  if (retry.length) {
+    const preferred = Object.fromEntries(retry.map(q=>{
+      const variants = ["",...byId.get(q.id).variants.map(v=>v.id)];
+      return [q.id,variants[(variants.indexOf(q.variant_id || "")+1)%variants.length]];
+    }));
+    panel.append(button("別パターンで解き直す（"+retry.length+"問）",()=>
+      start({filter:{ids:retry.map(q=>q.id)},mode:"standard",preferred,shuffle:false},"別パターンで復習")));
+  }
   if (missed.length)
     panel.append(
       button(
@@ -3408,3 +3453,125 @@ init().catch((err) => {
   $("loading").textContent =
     "読み込みに失敗しました。HTTP サーバーから開いてください。";
 });
+
+const collapsedBooks = new Set();
+function recentBooks() {
+  if (temporary) return [];
+  try {
+    const list = JSON.parse(sessionStorage.getItem(key+":books")||"[]");
+    return Array.isArray(list) ? list.map(t=>sets.find(s=>s.title===t)).filter(Boolean).slice(0,4) : [];
+  } catch { return []; }
+}
+function rememberBook(set) {
+  if (temporary) return;
+  try {
+    sessionStorage.setItem(key+":books",JSON.stringify([set,...recentBooks().filter(s=>s!==set)].slice(0,4).map(s=>s.title)));
+  } catch {}
+}
+function libraryGuide(area,selected,model) {
+  area.querySelector(".study-guide")?.remove();
+  const active = sets.filter(s=>!s.card.hidden);
+  if (!active.length) return;
+  const box = el("section",undefined,"study-guide");
+  const shelf = el("details");
+  shelf.append(el("summary","初級からの学習順・前提知識"));
+  const foundations = JSON.parse(document.body.dataset.prerequisites || "null") || {};
+  const paths = new Map();
+  for (const q of bank) if (q.concept_id) {
+    const first = paths.get(q.concept_id);
+    if (!first || difficultyRank[first.difficulty]>difficultyRank[q.difficulty]) paths.set(q.concept_id,q);
+  }
+  const recent = recentBooks().filter(s=>active.includes(s));
+  if (recent.length) {
+    const row = el("div","最近開いた問題集");
+    for (const s of recent) row.append(button(s.title,()=>browseBook(s),"link"));
+    box.append(row);
+  }
+  const beginner = active.flatMap(s=>s.ids).filter(id=>byId.get(id).difficulty==="beginner");
+  const order = [...new Set(beginner)].filter(id=>!model.items.get(id)?.stable);
+  if (order.length) {
+    order.sort((a,b)=>Number(!!record(byId.get(a)))-Number(!!record(byId.get(b))));
+    const ids=order.slice(0,5);
+    shelf.append(button("初級から始める（"+ids.length+"問）",()=>start({filter:{ids},shuffle:false,mode:"standard"},"初級から始める",ids)));
+  }
+  shelf.ontoggle = () => {
+    if (!shelf.open || shelf.querySelector("ol")) return;
+    const list=el("ol");
+    for (const s of active) {
+      const line = el("li");
+      line.append(button(s.title,()=>browseBook(s),"link"));
+      const questions=s.ids.map(id=>byId.get(id));
+      const prerequisites = [...new Set(questions.flatMap(q=>Object.hasOwn(foundations,q.concept_id)?foundations[q.concept_id]:[]))]
+        .map(k=>paths.get(k)).filter(Boolean);
+      if (prerequisites.length) {
+        const links=el("details");
+        links.append(el("summary","先に確認する基礎 "+prerequisites.length+"問"));
+        for(const q of prerequisites) links.append(button("#"+q.number+" "+q.title,()=>start({filter:{ids:[q.id]},shuffle:false},"前提知識"),"link"));
+        line.append(links);
+      }
+      const steps=Object.entries(levels).map(([level,label])=>{
+        const ids=questions.filter(q=>q.difficulty===level).map(q=>q.id);
+        if (!ids.length) return;
+        const pending=ids.filter(id=>!model.items.get(id)?.stable);
+        return button(label+" "+(ids.length-pending.length)+"/"+ids.length,()=>start({filter:{ids:pending.length?pending:ids},n:5,shuffle:true},s.title));
+      }).filter(Boolean);
+      line.append(...steps);
+      list.append(line);
+    }
+    shelf.append(list);
+  };
+  box.append(shelf);
+  const parents = new Map();
+  for (const s of active) {
+    const name=[...s.categories.keys()][0];
+    if (!parents.has(name)) parents.set(name,[]);
+    parents.get(name).push(s);
+  }
+  if (!selected && parents.size>1) {
+    const ids=[], preferred=Object.create(null);
+    for(const group of parents.values()) {
+      const pool=group.flatMap(s=>s.ids).filter(id=>!ids.includes(id));
+      const applied=pool.filter(id=>byId.get(id).variants?.some(v=>v.kind==="application" || v.task?.panels));
+      const picks=applied.length ? applied : pool;
+      if (!picks.length) continue;
+      const id=picks[Math.floor(Math.random()*picks.length)];
+      const v=byId.get(id).variants?.find(v=>v.kind==="application" || v.task?.panels);
+      if (v) preferred[id]=v.id;
+      ids.push(id);
+    }
+    if(ids.length>1) box.append(button("カテゴリ横断の模試（"+ids.length+"問）",()=>start({filter:{ids},shuffle:true,mode:"standard",preferred},"カテゴリ横断の模試",null,true)));
+    const toolbar=el("details");
+    toolbar.append(el("summary","カテゴリ別に本棚を折りたたむ（主カテゴリ）"));
+    for(const [name,group] of parents) {
+      const toggle=button("",()=>{
+        if (!collapsedBooks.delete(name)) collapsedBooks.add(name);
+        render();
+      });
+      const render=()=>{
+        const hide=collapsedBooks.has(name);
+        toggle.textContent=(hide?"＋ ":"− ")+name+" "+group.length+"冊";
+        toggle.setAttribute("aria-expanded",String(!hide));
+        for(const s of group) s.card.parentElement.hidden=hide;
+      };
+      render();
+      toolbar.append(toggle);
+    }
+    box.append(toolbar);
+  }
+  $("sets").before(box);
+}
+function explainRepeat(q,box) {
+  const last=events.filter(e=>e.id===q.id && e.version===q.version).slice(-2);
+  if(last.length<2 || last.some(e=>e.correct)) return;
+  const [a,b]=last;
+  const same = a.variant_id===b.variant_id && a.selected_ids?.length &&
+    a.selected_ids.some((id,i)=>b.selected_ids?.[i]===id && !q.answers.includes(id));
+  const panel=el("section",undefined,"foundation");
+  panel.append(el("h3",same?"同じ選択で迷ったら":"基礎に戻って確認"));
+  const base=byId.get(q.id);
+  const alt = base.variants?.find(v=>v.task && v.id!==q.variant_id)?.task;
+  const example=q.variant_id?base:alt;
+  if (example?.explanation) panel.append(markdown(example.question,"prompt"),markdown(example.explanation));
+  else panel.append(markdown(base.explanation));
+  box.append(panel);
+}

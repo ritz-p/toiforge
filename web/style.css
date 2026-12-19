@@ -1967,3 +1967,11 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .prompt mark.patch-line,.linked-note { background:#fff1ae; color:#352d14; box-shadow:inset 3px 0 #bf8c19 }
 .sequence .linked-steps li { padding:.35rem .7rem; margin:0; width:auto; text-align:left }
 .sequence .linked-steps li::before { display:none }
+
+.study-guide, .foundation { margin-block: 1rem; padding: .9rem; background: var(--paper,white); border-radius: .8rem; color: var(--ink,#163448); }
+.study-guide button, #book>select { margin: .3rem; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.study-guide summary, .related-links summary { cursor:pointer; padding:.55rem 0; }
+.study-guide li { margin-bottom:.75rem; }
+.study-guide li > details { padding-inline-start:1em; }
+.related-links details > :is(a,button) {display:block;}
+.contents-list [hidden] { display:none; }
