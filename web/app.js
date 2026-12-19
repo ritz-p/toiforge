@@ -412,7 +412,9 @@ function recentAnswers() {
     const q = byId.get(a.id);
     if (!q || q.version !== a.version || !record(q)) continue;
     seen.add(a.id);
-    answers.push({ q, correct: a.correct, at: a.at, marks:a.pair_marks });
+    // A different task can have the same row count with unrelated terms.
+    const task = q.variants?.find(v => v.id === a.variant_id)?.task;
+    answers.push({ q, correct: a.correct, at: a.at, marks:task ? undefined : a.pair_marks });
   }
   for (const q of bank) {
     const r = record(q);
@@ -473,7 +475,8 @@ function pairProgress(q) {
   let remaining = 5;
   for (let i = events.length - 1; i >= 0 && remaining; i--) {
     const a = events[i];
-    if (a.id !== q.id || a.version !== q.version || a.pair_marks?.length !== rows.length) continue;
+    if (a.id !== q.id || a.version !== q.version || a.pair_marks?.length !== rows.length ||
+        byId.get(q.id)?.variants?.some(v => v.id === a.variant_id && v.task)) continue;
     remaining--;
     rows.forEach(row => {
       if (!a.pair_marks[row.index]) row.misses++;
@@ -1640,7 +1643,8 @@ function deal(params) {
   });
   // Freeze wording when dealing the round, even when revisiting graded questions.
   for (const q of items) {
-    if (q.type !== "matching" || !q.choices.some(c => c.formal)) continue;
+    if (q.type !== "matching" || !q.choices.some(c => c.formal) ||
+        byId.get(q.id)?.variants?.some(v => v.id === q.variant_id && v.task)) continue;
     q.formal_ids = pairProgress(q)
       .filter(r => r.streak >= 2)
       .map(r => q.answers[r.index])
