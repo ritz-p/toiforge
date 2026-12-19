@@ -48,6 +48,20 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       () =>
         document.getElementById("start").textContent === "10 問の演習を始める",
     );
+    await large.click("#home");
+    await large.evaluate(()=>{
+      bank[0].concept_id="advanced";
+      bank[1].type="matching";
+      bank[1].choices[0].concept_id="pair-a";
+      bank[1].choices[1].concept_id="pair-b";
+      document.body.dataset.prerequisites=JSON.stringify({advanced:["pair-a","pair-b"]});
+      libraryGuide(document.querySelector("#library"),"",{items:new Map()});
+    });
+    const path = large.locator(".study-guide details").first();
+    await path.locator("summary").first().click();
+    const foundation = path.locator("li details").first();
+    assert.equal(await foundation.locator("summary").innerText(),"先に確認する基礎 1問");
+    assert.match(await foundation.locator("button").textContent(),/^#2 /);
     await large.close();
     // The article collection overlaps the integer collection and also
     // contains a calculation. Filter within the card as well as between cards.
