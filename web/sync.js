@@ -40,7 +40,7 @@ const accountSync = (() => {
   }
   function install(data, dirty) {
     if (!own()) throw Error();
-    localStorage.setItem(key, JSON.stringify({...data, dirty}));
+    localStorage.setItem(key, JSON.stringify({...data, dirty, savedAt:Date.now()}));
     preferences = data.preferences;
     generation = data.generation;
     restore(data);
@@ -48,6 +48,22 @@ const accountSync = (() => {
   }
   async function open() {
     try {
+      // Expire account caches on startup even if the network is unavailable.
+      for (const name of Object.keys(localStorage)) {
+        if (!name.startsWith(guest+":") || name.endsWith(":pause")) continue;
+        try {
+          const data = JSON.parse(localStorage.getItem(name));
+          const stamp = data?.savedAt;
+          if (!Number.isFinite(stamp) || stamp > Date.now()) {
+            // Existing unsent answers get one bounded migration window.
+            localStorage.setItem(name,JSON.stringify({...data,savedAt:Date.now()}));
+          } else if (stamp < Date.now()-7*86400000) {
+            localStorage.removeItem(name);
+            localStorage.removeItem(name+":pause");
+            sessionStorage.removeItem(roundsKey+name.slice(guest.length));
+          }
+        } catch {}
+      }
       const info = await (await api("session")).json();
       const previous = localStorage.getItem(marker);
       if (info.account) localStorage.setItem(marker, info.account);
@@ -250,10 +266,12 @@ const accountSync = (() => {
   }
   async function revoke(path) {
     if (path === "devices" && !await allowLogout()) return;
-    if (!confirm("選択した操作を実行しますか？")) return;
+    if (!confirm(path === "account" ? "退会するとクラウドの履歴・アカウント・全連携とこの端末の未送信回答を削除します。元に戻せません。退会しますか？" : "選択した操作を実行しますか？")) return;
     try {
-      await api(path, "DELETE");
-      if (path === "devices") {
+      const response = await api(path, "DELETE");
+      if (path === "devices" || path === "account") {
+        if (response.status === 202) alert("退会を受け付けました。クラウド履歴の削除は再試行中です。");
+        localStorage.removeItem(key+":pause");
         clearSessions();
         localStorage.removeItem(key);
         localStorage.removeItem(marker);
@@ -317,9 +335,16 @@ const accountSync = (() => {
       for (const p of linked) if (linked.some(q=>q!==p && providers.includes(q)))
         controls.append(protect("unlink-"+p,names[p]+" の連携を解除",()=>revoke("identities/"+p)));
       controls.append(protect("history","クラウド履歴を削除",erase,"wrong"));
+      controls.append(protect("account","退会してデータを削除",()=>revoke("account"),"wrong"));
       if (proof) controls.open = true;
       box.append(controls);
     }
+    const policy = el("details");
+    policy.append(el("summary","データの保存と削除について"),
+      el("p","ログイン時は連携先の識別子、ブラウザ種別、操作日時を保存します。学習履歴と設定は端末とクラウドに保存し、端末間の同期と復習に使います。ゲスト履歴は取り込むまで端末内だけに残ります。"),
+      el("p","セッションは最長30日、操作履歴は直近20件・最長90日です。アカウントの端末内履歴は保存から7日経過後の起動時に未送信分も削除します。同期停止前に JSON を保存してください。"),
+      el("p","長期未利用でもアカウントとクラウド履歴は自動削除しません。退会時に連携と履歴を削除します。他端末のコピーや書き出したファイルは個別に削除してください。共有端末ではログアウトし、共有端末モードを使ってください。"));
+    box.append(policy);
     panel.prepend(box);
   }
   function bind() {

@@ -79,6 +79,8 @@ const event = {id:"q", version:1, at:1, duration_ms:1, concept_id:"", format:"st
 for (const fields of [
   {records:{q:{...record,privateNote:"not a history field"}}},
   {archived:[{...record,id:"q",privateNote:"not a history field"}]},
+  {events:[{...event,event_id:"a".repeat(513)}]},
+  {events:[{...event,order:Array(257).fill("x")}]},
   {events:[{...event,extra:"not a history field"}]},
   {preferences:{at:1,values:[true,true,true,true,true],extra:"not a preference"}},
 ]) assert.equal((await request("history", google, "PUT", fresh, {...packet,...fields})).status,400);
@@ -117,4 +119,12 @@ assert.equal((await request("devices/"+other.handle,owner,"DELETE")).status,204)
 assert.equal((await devices(owner)).devices.length,4);
 assert.equal((await request("devices",owner,"DELETE")).status,204);
 assert.equal((await request("history",owner)).status,401);
+owner = await signin("google");
+assert.equal((await request("account",owner,"DELETE")).status,403);
+owner = await confirmFor(owner,"account");
+assert.equal((await request("account",owner,"DELETE")).status,204);
+assert.equal((await request("history",owner)).status,401);
+const again = await signin("google");
+assert.notEqual(again.account,owner.account);
+assert.equal((await request("history",again)).status,204);
 console.log("API: login, PKCE, replay, CSRF, isolation, linking conflict, conditional writes, delete, logout passed");
