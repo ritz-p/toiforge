@@ -37,6 +37,24 @@ func validList(ss []string) bool {
 	return true
 }
 
+func validPanels(p quiz.Problem) bool {
+	n := len(p.Panels)
+	if quiz.CaseName(p.Type) == "" {
+		return n == 0
+	}
+	if n < 1 || (p.Type == "log_correlation" && n < 2) || ((p.Type == "diff" || p.Type == "what_if") && (n != 2 || strings.TrimSpace(p.Panels[0].Body) == strings.TrimSpace(p.Panels[1].Body))) {
+		return false
+	}
+	titles := []string{}
+	for _, panel := range p.Panels {
+		if strings.TrimSpace(panel.Body) == "" || panel.Language != "" && !idPattern.MatchString(panel.Language) {
+			return false
+		}
+		titles = append(titles, panel.Title)
+	}
+	return validList(titles)
+}
+
 func validate(p quiz.Problem) error {
 	var errs []error
 	check := func(ok bool, field string) {
@@ -56,12 +74,13 @@ func validate(p quiz.Problem) error {
 	check(slices.Contains([]string{"beginner", "intermediate", "advanced"}, p.Difficulty), "difficulty")
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
+	check(validPanels(p), "panels")
 	check(validSource(p), "source / choice.line")
 	check(!p.Bidirectional || p.Type == "matching", "bidirectional")
 	check(validStages(p), "stages / choice.stage / choice.next")
 	contextual := p.Type == "next_step" || p.Type == "repair"
 	check(contextual && strings.TrimSpace(p.Situation) != "" || !contextual && p.Situation == "", "situation")
-	check(p.Type == "matching" || p.Type == "grouping" || len(p.Items) == 0, "items")
+	check(p.Type == "matching" || p.Type == "grouping" || p.Type == "state_trace" || len(p.Items) == 0, "items")
 	ids := map[string]bool{}
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
@@ -79,10 +98,11 @@ func validate(p quiz.Problem) error {
 		count = p.Pick
 	}
 	check(((p.Type == "spot_error" || p.Type == "hotspot" || p.Type == "line_select") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
-		(p.Type == "single" || p.Type == "log_diagnosis" || contextual) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
+		(p.Type == "single" || p.Type == "log_diagnosis" || contextual || (quiz.CaseName(p.Type) != "" && p.Type != "state_trace")) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
 		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
 		p.Type == "staged" || p.Type == "ordering" && len(p.Answers) == count ||
 		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers) ||
+		p.Type == "state_trace" && validList(p.Items) && len(p.Items) >= 2 && len(p.Answers) == len(p.Items) ||
 		p.Type == "grouping" && validList(p.Items) && len(p.Items) == len(p.Answers) && len(p.Items) >= 2 &&
 			!slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return !slices.Contains(p.Answers, c.ID) }), "type / answers")
 	for _, id := range p.Answers {
@@ -191,6 +211,12 @@ func Render(bank []quiz.Problem) error {
 		}
 		for j := range p.Variants {
 			v := &p.Variants[j]
+			if t := v.Task; t != nil {
+				fields = append(fields, &t.Question, &t.Explanation, &t.Situation)
+				for k := range t.Choices {
+					fields = append(fields, &t.Choices[k].Text, &t.Choices[k].Explanation)
+				}
+			}
 			fields = append(fields, &v.Question, &v.Explanation)
 			for k := range v.Choices {
 				fields = append(fields, &v.Choices[k].Text, &v.Choices[k].Explanation)

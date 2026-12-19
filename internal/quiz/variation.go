@@ -8,12 +8,45 @@ import (
 
 // Variants share the parent's ID and version; a transfer item needs its own problem ID.
 type Variant struct {
+	Task        *Task    `json:"task,omitempty"`
 	ID          string   `json:"id"`
 	Kind        string   `json:"kind"`
 	Question    string   `json:"question,omitempty"`
 	Choices     []Choice `json:"choices,omitempty"`
 	Answers     []string `json:"answers,omitempty"`
 	Explanation string   `json:"explanation,omitempty"`
+}
+
+// Task replaces all presentation and grading fields. Only identity, scope and
+// citations are shared with the original. In particular no old evidence leaks.
+type Task struct {
+	Panels         []Panel  `json:"panels,omitempty"`
+	Type           string   `json:"type"`
+	Question       string   `json:"question"`
+	Explanation    string   `json:"explanation"`
+	Choices        []Choice `json:"choices"`
+	Answers        []string `json:"answers"`
+	Source         string   `json:"source,omitempty"`
+	Evidence       []int    `json:"evidence,omitempty"`
+	Items          []string `json:"items,omitempty"`
+	Pick           int      `json:"pick,omitempty"`
+	Diagram        *Diagram `json:"diagram,omitempty"`
+	Stages         []string `json:"stages,omitempty"`
+	Situation      string   `json:"situation,omitempty"`
+	Environment    string   `json:"environment,omitempty"`
+	FullCode       string   `yaml:"full_code" json:"full_code,omitempty"`
+	ShuffleChoices *bool    `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
+}
+
+func (t Task) apply(p Problem) Problem {
+	p.Panels = t.Panels
+	p.Type, p.Question, p.Explanation = t.Type, t.Question, t.Explanation
+	p.Choices, p.Answers, p.Source, p.Evidence = t.Choices, t.Answers, t.Source, t.Evidence
+	p.Items, p.Pick, p.Diagram, p.Stages, p.Situation = t.Items, t.Pick, t.Diagram, t.Stages, t.Situation
+	p.Environment, p.FullCode, p.ShuffleChoices = t.Environment, t.FullCode, t.ShuffleChoices
+	p.Bidirectional = false
+	p.Variants = nil
+	return p
 }
 
 type Item struct {
@@ -28,6 +61,12 @@ type Item struct {
 }
 
 func (p Problem) WithVariant(v Variant) (Problem, error) {
+	if v.Task != nil {
+		if !slices.Contains([]string{"application", "reverse", "paraphrase"}, v.Kind) || v.Question != "" || v.Choices != nil || v.Answers != nil || v.Explanation != "" {
+			return p, fmt.Errorf("task must be a standalone application, reverse or paraphrase")
+		}
+		return v.Task.apply(p), nil
+	}
 	// Alternate prompts may change the example or its assumptions.
 	if v.Question != "" {
 		p.FullCode = ""
@@ -40,7 +79,7 @@ func (p Problem) WithVariant(v Variant) (Problem, error) {
 		}
 		p.Question = v.Question
 	case "distractors":
-		if v.Question != "" || v.Answers != nil || len(v.Choices) == 0 || len(v.Choices) != len(p.Choices)-len(p.Answers) {
+		if v.Question != "" || v.Answers != nil || len(v.Choices) == 0 {
 			return p, fmt.Errorf("supply one replacement per incorrect choice")
 		}
 		p.Choices = slices.Clone(p.Choices)
@@ -96,12 +135,41 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 		item.VariantID = v.ID
 	}
 	item.Variants = nil
-	item.Shuffled = shuffle && p.canShuffle()
+	item.Shuffled = shuffle && item.canShuffle()
 	if item.Shuffled {
 		item.Choices = slices.Clone(item.Choices)
 		r.Shuffle(len(item.Choices), func(i, j int) { item.Choices[i], item.Choices[j] = item.Choices[j], item.Choices[i] })
 	}
 	return item, nil
+}
+
+// rotate keeps the original in the cycle. Explicit formats get first
+// preference, except for the exact task answered last time.
+func rotate(p Problem, rec Record, mode string) (Problem, string) {
+	if rec.Attempts == 0 || len(p.Variants) == 0 {
+		return p, mode
+	}
+	last := -1
+	var preferred []Variant
+	for i, v := range p.Variants {
+		if v.ID == rec.LastVariant {
+			last = i
+			continue
+		}
+		if v.Kind == mode {
+			preferred = append(preferred, v)
+		}
+	}
+	if len(preferred) > 0 {
+		p.Variants = preferred
+		return p, mode
+	}
+	if last+1 == len(p.Variants) {
+		return p, "standard"
+	}
+	v := p.Variants[last+1]
+	p.Variants = []Variant{v}
+	return p, v.Kind
 }
 
 type Session struct {
@@ -147,6 +215,9 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 	out := make([]Item, 0, len(ps))
 	for _, p := range ps {
 		plan := plans[p.ID]
+		if s.Settings.RotateVariants {
+			p, plan.mode = rotate(p, Current(s.Records, p), plan.mode)
+		}
 		item, err := present(p, plan.mode, plan.settings.ShuffleChoices, r)
 		if err != nil {
 			return nil, err
@@ -154,11 +225,11 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		if plan.mode == "related" {
 			item.Format = "related"
 		}
-		item.Flipped = p.Bidirectional && Current(s.Records, p).Attempts%2 == 1
+		item.Flipped = item.Bidirectional && Current(s.Records, p).Attempts%2 == 1
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch item.Type {
-		case "line_select", "spot_error", "hotspot", "matching", "grouping", "staged":
+		case "line_select", "spot_error", "hotspot", "matching", "grouping", "state_trace", "staged":
 			item.Layout = "vertical"
 		}
 		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot"

@@ -32,7 +32,32 @@ type Reference struct {
 	Title string `json:"title"`
 	URL   string `json:"url"`
 }
+type Panel struct {
+	Title    string `json:"title"`
+	Body     string `json:"body"`
+	Language string `json:"language,omitempty"`
+}
+
+func CaseName(kind string) string {
+	switch kind {
+	case "diff":
+		return "差分判定"
+	case "log_correlation":
+		return "複数ログの照合"
+	case "state_trace":
+		return "状態追跡"
+	case "what_if":
+		return "条件変更"
+	case "insufficient_info":
+		return "不足情報の判定"
+	case "minimal_fix":
+		return "最小修正"
+	}
+	return ""
+}
+
 type Problem struct {
+	Panels         []Panel     `json:"panels,omitempty"`
 	Evidence       []int       `json:"evidence,omitempty"`
 	Source         string      `json:"source,omitempty"`
 	Bidirectional  bool        `json:"bidirectional,omitempty"`
@@ -136,7 +161,7 @@ func (q Problem) Correct(ids []string) bool {
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
-	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" || q.Type == "grouping" || q.Type == "staged" {
+	if q.Type == "ordering" || q.Type == "fill" || q.Type == "matching" || q.Type == "grouping" || q.Type == "state_trace" || q.Type == "staged" {
 		return slices.Equal(ids, q.Answers)
 	}
 	for _, id := range q.Answers {

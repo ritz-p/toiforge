@@ -412,7 +412,9 @@ function recentAnswers() {
     const q = byId.get(a.id);
     if (!q || q.version !== a.version || !record(q)) continue;
     seen.add(a.id);
-    answers.push({ q, correct: a.correct, at: a.at, marks:a.pair_marks });
+    // A different task can have the same row count with unrelated terms.
+    const task = q.variants?.find(v => v.id === a.variant_id)?.task;
+    answers.push({ q, correct: a.correct, at: a.at, marks:task ? undefined : a.pair_marks });
   }
   for (const q of bank) {
     const r = record(q);
@@ -473,7 +475,8 @@ function pairProgress(q) {
   let remaining = 5;
   for (let i = events.length - 1; i >= 0 && remaining; i--) {
     const a = events[i];
-    if (a.id !== q.id || a.version !== q.version || a.pair_marks?.length !== rows.length) continue;
+    if (a.id !== q.id || a.version !== q.version || a.pair_marks?.length !== rows.length ||
+        byId.get(q.id)?.variants?.some(v => v.id === a.variant_id && v.task)) continue;
     remaining--;
     rows.forEach(row => {
       if (!a.pair_marks[row.index]) row.misses++;
@@ -506,6 +509,61 @@ function appendPairHistory(panel) {
   if (!list.childElementCount) return;
   section.append(el("summary","マッチングの項目別成績（要復習 " + weak + " 件）"),
     el("p","直近5回の正答数 / 回答数。2回誤ると要復習、連続2回正解で解除。項目を押すとその問題を解けます。","muted"),list);
+  panel.append(section);
+}
+
+function patternScores(questions, attempts) {
+  const results = new Map();
+  const labels = {paraphrase:"言い換え", application:"応用", reverse:"逆方向", distractors:"誤答の変更"};
+  for (const q of questions) {
+    if (!q.variants?.length) continue;
+    const scores = new Map([["", {name:"通常", right:0, total:0}]]);
+    for (const v of q.variants) {
+      const name = labels[v.kind];
+      const same = q.variants.filter(other => other.kind === v.kind);
+      const suffix = same.length > 1 ? " " + (same.indexOf(v) + 1) : "";
+      scores.set(v.id,{name:name + suffix, right:0, total:0});
+    }
+    results.set(q.id,{q,scores});
+  }
+  for (let i = attempts.length - 1; i >= 0; i--) {
+    const a = attempts[i], group = results.get(a.id);
+    if (!group || a.version !== group.q.version) continue;
+    const score = group.scores.get(a.variant_id || "");
+    if (!score || score.total === 5) continue;
+    score.total++;
+    if (a.correct) score.right++;
+  }
+  const rows = [];
+  for (const {q,scores} of results.values()) {
+    const all = [...scores.values()];
+    if (!all.some(s => s.total)) continue;
+    let status = "判定保留";
+    if (all.some(s => s.total >= 2 && s.right / s.total < 0.6)) status = "要復習";
+    else if (all.every(s => s.total >= 2 && s.right / s.total >= 0.8)) status = "安定";
+    else if (all.every(s => s.total >= 2)) status = "練習中";
+    rows.push({q,all,status});
+  }
+  return rows;
+}
+
+function appendPatterns(panel, questions) {
+  const rows = patternScores(questions, events);
+  if (!rows.length) return;
+  const section = el("details", undefined, "weak-topics");
+  const count = rows.filter(r => r.status === "要復習").length;
+  section.append(el("summary", "出題パターン別の理解度（要復習 " + count + " 問）"),
+    el("p", "現在の版で各パターン直近5回の正答率を比較します。2回以上解いて60%未満の型があれば「要復習」。全パターンを2回以上解き、すべて80%以上なら「安定」、それ以外は「練習中」です。記録不足の場合は判定を保留します。", "muted"));
+  const list = el("ul");
+  for (const {q,all,status} of rows) {
+    const row = el("li");
+    row.append(button("#" + q.number + " " + q.title, () => start({filter:{ids:[q.id]}}), "link"),
+      el("b", " " + status, status === "要復習" ? "wrong" : status === "安定" ? "right" : "muted"),
+      el("p", all.map(s => s.name + " " + (s.total ? s.right + "/" + s.total + "（" + Math.round(100 * s.right / s.total) + "%）" : "未回答")).join("　")));
+    if (status === "要復習") list.prepend(row);
+    else list.append(row);
+  }
+  section.append(list);
   panel.append(section);
 }
 
@@ -543,6 +601,7 @@ function parseBackup(raw) {
       ![r.version, r.attempts, r.correct, r.streak, r.last, r.due].every(
         (i) => Number.isSafeInteger(i) && i >= 0,
       ) ||
+      (r.last_variant !== undefined && typeof r.last_variant !== "string") ||
       !r.version ||
       !r.attempts ||
       r.correct > r.attempts ||
@@ -558,6 +617,7 @@ function parseBackup(raw) {
       streak: r.streak,
       last: r.last,
       due: r.due,
+      ...(r.last_variant ? {last_variant: r.last_variant} : {}),
     };
   }
   if (data.schema === 1) return { records: copy, events: [], archived: [] };
@@ -595,6 +655,12 @@ function parseBackup(raw) {
 function restore(data) {
   historyData = data.records;
   events = data.events;
+  // Backups made before rotation tracked variant IDs in events only.
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i], r = historyData[e.id];
+    if (r?.version === e.version && r.last === e.at && r.last_variant === undefined)
+      r.last_variant = e.variant_id || "";
+  }
   archived = data.archived;
 }
 function backup() {
@@ -792,12 +858,13 @@ function resumeItems(saved) {
   });
   return items;
 }
-function newSession() {
+function newSession(exam = false) {
   const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
   const saved = round.map(saveItem);
   session = {
     id,
     setTitle,
+    exam,
     saved,
     grades: [],
     selected: [],
@@ -846,7 +913,7 @@ function resume(state) {
   session = data;
   round = items;
   setTitle = data.setTitle;
-  pos = state.pos;
+  pos = data.exam && data.grades.length < round.length ? data.grades.length : state.pos;
   display("quiz");
   if (pos === round.length) finish();
   else question();
@@ -991,6 +1058,76 @@ function initCategories() {
   };
   field.hidden = false;
 }
+// Cycle across concepts from the same book. A weak item starts its bucket.
+function conceptOrder(ids, count) {
+  const buckets = new Map();
+  for (const id of ids) {
+    const q = byId.get(id);
+    const key = q.concept_id || id;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(id);
+  }
+  const weight = id => {
+    const rec = record(byId.get(id));
+    return !rec ? 1 : rec.streak === 0 ? 2 : 0;
+  };
+  const groups = [...buckets.values()];
+  for (const g of [groups,...groups]) {
+    for (let i=g.length-1;i>0;i--) {
+      const j=Math.floor(Math.random()*(i+1));
+      [g[i],g[j]]=[g[j],g[i]];
+    }
+  }
+  for (const g of groups) g.sort((a,b) => weight(b)-weight(a));
+  groups.sort((a,b) => weight(b[0])-weight(a[0]));
+  const order = [];
+  let last;
+  while (groups.length && order.length < count) {
+    // Save the small buckets as separators for the most frequent concept.
+    groups.sort((a,b) => b.length - a.length);
+    if (groups.length > 1 && groups[0] === last) groups.push(groups.shift());
+    last = groups.shift();
+    order.push(last.shift());
+    if (last.length) groups.push(last);
+  }
+  return order;
+}
+function assessment(groups, scope, choice) {
+  const panel = $("assessment");
+  const ids = [...new Set(groups.flat())];
+  panel.hidden = groups.length < 2 || ids.length < 2;
+  if (panel.hidden) return;
+  const count = countFor(choice, ids.length);
+  const n = count === 0 ? ids.length : count;
+  const begin = $("assess-start");
+  begin.disabled = !n || n < 2;
+  begin.textContent = begin.disabled ? "出題数を変更" : n+"問で実力テスト";
+  $("assess-summary").textContent = (scope || "すべて") + " ・ " + groups.length + "冊";
+  $("assess-note").textContent = begin.disabled ? "2〜"+ids.length+"問で指定してください。" :
+    "各冊から順に抽選。採点結果と解説は最後にまとめて表示します。";
+  begin.onclick = () => start({filter:{ids},groups,n,shuffle:true,mode:"standard"}, "実力テスト", null, true);
+}
+function testResults(panel) {
+  const results = new Map();
+  const review = el("details", undefined, "test-review");
+  review.append(el("summary","各問の正解と解説を見る"));
+  for (const [i,q] of round.entries()) {
+    const label = subjectKey(q) || q.categories[0];
+    const row = results.get(label) || {hits:0,total:0};
+    row.total++;
+    const correct = session.grades[i].correct;
+    if (correct) row.hits++;
+    results.set(label,row);
+    review.append(button((correct ? "正解" : "誤答")+"　#"+q.number+" "+q.title, () => {
+      pos = i;
+      navigate("quiz");
+      question();
+    }, "link"));
+  }
+  const list = el("ul");
+  for (const [label,row] of results) list.append(el("li",label+"　"+row.hits+" / "+row.total+"問正解"));
+  panel.append(el("h3","分野別の成績"),list,review);
+}
 function updateSets() {
   const choice = readCount($("library"));
   const { n, custom } = choice;
@@ -1037,6 +1174,7 @@ function updateSets() {
         start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
     };
   }
+  assessment(groups, child || selected, choice);
   $("mix-hint").hidden = !!selected || !canMix;
   $("mix").hidden = !selected || groups.length < 2;
   if ($("mix").hidden) return;
@@ -1068,6 +1206,122 @@ function updateSets() {
       start({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
+function plainText(s) {
+  return (s || "").replace(/<[^>]*>/g," ").replace(/&(?:lt|gt|amp|quot|#39|#34);/g,
+    t => ({"&lt;":"<","&gt;":">","&amp;":"&","&quot;":'"',"&#39;":"'","&#34;":'"'})[t]);
+}
+const normalizeSearch = text => text.normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
+function presentation(q,v) {
+  if (!v) return q;
+  if (v.task) return v.task;
+  if (v.kind==="distractors") {
+    let i=0;
+    return {...q,choices:q.choices.map(c=>q.answers.includes(c.id) ? c : v.choices[i++])};
+  }
+  return {...q,...v,environment:"",full_code:""};
+}
+function searchText(q,t) {
+  return normalizeSearch([
+    "#"+q.number,q.title,...q.categories,...(q.tags || []),plainText(t.question),
+    plainText(t.situation),t.source,t.full_code,t.environment,...(t.items || []),
+    ...(t.stages || []),...(t.diagram?.rows || []),...(t.panels || []).flatMap(p=>[p.title,p.body]),
+    ...(t.choices || []).flatMap(c=>[plainText(c.text),c.formal]),
+    casePrompts.get(t.type)?.split(" ・ ")[0],
+  ].join(" "));
+}
+// Only the presentation selected by search changes. Grading still uses the Wasm bank.
+function openResult(q,v) {
+  const choices = presentation(q,v).choices;
+  round = resumeItems([{id:q.id, version:q.version, format:v?.kind || "standard",
+    variant_id:v?.id || "",layout:"vertical",decoration:"plain",order:choices.map(c=>c.id),
+    shuffled:false}]);
+  pos = 0;
+  setTitle = "検索結果";
+  newSession();
+  navigate("quiz");
+  display("quiz");
+  question();
+}
+let searchIndex;
+function showSearch(limit=12) {
+  const query = normalizeSearch($("find").value);
+  const results = $("found");
+  results.replaceChildren();
+  $("clear-find").hidden = !query;
+  if (!query) return;
+  const terms = query.split(" ");
+  const matches = text => terms.every(term=>text.includes(term));
+  const books = sets.filter(s=>matches(normalizeSearch(s.title)));
+  searchIndex ??= bank.map(q => [q,[searchText(q,q),...(q.variants||[]).map(v=>
+    searchText(q,presentation(q,v)))]]);
+  const hits = [];
+  for (const [q,versions] of searchIndex) {
+    if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
+    const index = versions.findIndex(matches);
+    if (index>=0) hits.push([q,index ? q.variants[index-1] : null]);
+  }
+  results.append(el("p","問題集 "+books.length+"冊 ・ 問題 "+hits.length+"問","muted"));
+  for (const set of books.slice(0,limit)) {
+    results.append(button("問題集　"+set.title, () => {
+      const all = $("category-picks").querySelector("input");
+      if (all) all.checked=true;
+      updateSets();
+      browseBook(set);
+    },"link"));
+  }
+  for (const [q,v] of hits.slice(0,limit)) {
+    const kind = casePrompts.get(v?.task?.type || q.type)?.split(" ・ ")[0];
+    results.append(button("#"+q.number+"　"+q.title+"　"+(kind || q.categories[0]),
+      ()=>openResult(q,v),"link"));
+  }
+  if (hits.length>limit || books.length>limit)
+    results.append(button("さらに表示",()=>showSearch(limit+24)));
+}
+function initSearch() {
+  const input = $("find");
+  if (!sets.length) $("setup").prepend($("search-tools"));
+  let timer;
+  input.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(()=>showSearch(),120);
+  };
+  $("clear-find").onclick = () => {
+    input.value = "";
+    showSearch();
+    rememberControls();
+    input.focus();
+  };
+}
+
+function appendRelated(box,q) {
+  const origin = byId.get(q.id);
+  const concepts = p=>new Set([p.concept_id,...p.choices.map(c=>c.concept_id)].filter(Boolean));
+  const keys = concepts(origin);
+  const peers = [], alternatives = [];
+  for (const p of bank) {
+    if (p.id === q.id) continue;
+    if ([...concepts(p)].some(k=>keys.has(k))) peers.push(p);
+    else if (p.tags?.some(t=>origin.tags?.includes(t))) alternatives.push(p);
+  }
+  const links = [...peers,...alternatives].slice(0,3);
+  if (!links.length) return;
+  const list = el("nav",undefined,"related-links");
+  list.setAttribute("aria-label","関連問題");
+  list.append(el("h3","関連問題"));
+  for (const p of links) {
+    const title = "#"+p.number+"　"+p.title;
+    if (siteURL) {
+      const link = el("a",title);
+      link.href = questionPath(p);
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.append(el("small","（別タブ）"));
+      list.append(link);
+    } else list.append(button(title,()=>start({filter:{ids:[p.id]},shuffle:false}),"link"));
+  }
+  box.append(list);
+}
+
 function shareQuestion(q) {
   const wrap = el("div", undefined, "share-question");
   const url = siteURL + questionPath(q);
@@ -1112,6 +1366,14 @@ function browseBook(set, expanded) {
     set.browse.focus();
   }, "link");
   panel.replaceChildren(back);
+  const amount = countFor(readCount($("library")), ids.length);
+  if (amount !== null && (amount || ids.length)>1 &&
+      new Set(ids.map(id=>byId.get(id).concept_id || id)).size > 1) {
+    panel.append(button("関連する概念を混ぜて解く（"+(amount||ids.length)+"問）", () => {
+      const order = conceptOrder(ids,amount || ids.length);
+      start({filter:{ids:order},shuffle:false},set.title,order);
+    }, "interleave"));
+  }
   const list = el("div", undefined, "panel contents-list");
   panel.append(list);
   let focus;
@@ -1358,9 +1620,11 @@ function home() {
   display("library", "問題集を選ぶ", "出題数と問題集を選んでください。");
   updateSets();
   $("set-note").after($("learning"));
+  showSearch();
 }
 function showFilters() {
   $("sampleNote").after($("learning"));
+  if (!sets.length) showSearch();
   display(
     "setup",
     sets.length ? "条件で絞り込む" : "今日の演習",
@@ -1469,6 +1733,7 @@ function showHistory() {
   );
   appendWeakTopics(panel);
   appendPairHistory(panel);
+  appendPatterns(panel, rows);
   const stats = call("stats", { events });
   panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
   const file = el("input");
@@ -1640,7 +1905,8 @@ function deal(params) {
   });
   // Freeze wording when dealing the round, even when revisiting graded questions.
   for (const q of items) {
-    if (q.type !== "matching" || !q.choices.some(c => c.formal)) continue;
+    if (q.type !== "matching" || !q.choices.some(c => c.formal) ||
+        byId.get(q.id)?.variants?.some(v => v.id === q.variant_id && v.task)) continue;
     q.formal_ids = pairProgress(q)
       .filter(r => r.streak >= 2)
       .map(r => q.answers[r.index])
@@ -1648,12 +1914,12 @@ function deal(params) {
   }
   return items;
 }
-function start(params, title = "", order = null) {
+function start(params, title = "", order = null, exam = false) {
   round = deal(params);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   setTitle = title;
   pos = 0;
-  newSession();
+  newSession(exam);
   navigate("quiz");
   display("quiz");
   question();
@@ -1670,6 +1936,20 @@ function answerSummary(q) {
   return summary;
 }
 
+function highlightRecord(code) {
+  const raw = code.textContent;
+  const tokens = /"(?:\\.|[^"\\\n])*"|'[^'\n]*'|\b(?:FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE|NOTICE|FAILED|OK|timeout|denied)\b|\b(?:GET|POST|HEAD|PATCH|PUT|DELETE|HTTP|RUN|FROM|CMD|COPY|ENV|ENTRYPOINT|WORKDIR|true|false|null)\b|\b[\w.-]+(?=[ \t]*[:=])|\b\d+(?:[.:/-]\d+)*\b/g;
+  code.replaceChildren();
+  let i=0;
+  for (const m of raw.matchAll(tokens)) {
+    const value=m[0];
+    const cls=/^(ERROR|FATAL|WARN|FAILED|timeout|denied)/.test(value) ? "alert-token" :
+      /^["'\d]/.test(value) ? "literal" : "keyword";
+    code.append(raw.slice(i,m.index),el("span",value,cls));
+    i=m.index+value.length;
+  }
+  code.append(raw.slice(i));
+}
 function sourceView(q, buttons) {
   const view = el("div", undefined, "source-view");
   const lines = q.source.replace(/\n$/, "").split("\n");
@@ -1681,7 +1961,9 @@ function sourceView(q, buttons) {
     row.classList.add("source-row");
     const number = el("span", String(i+1));
     if (selectable) row.setAttribute("aria-label", (i+1) + "行目 " + text);
-    row.replaceChildren(number, el("code", text));
+    const code = el("code", text);
+    highlightRecord(code);
+    row.replaceChildren(number, code);
     view.append(row);
   });
   return view;
@@ -1691,7 +1973,26 @@ function onDiagram(q) {
   return (q.type === "spot_error" || q.type === "hotspot") && q.diagram;
 }
 
+const casePrompts = new Map([
+  ["diff","差分判定 ・ 変更による影響を1つ選択"],
+  ["log_correlation","複数ログの照合 ・ 記録を突き合わせて1つ選択"],
+  ["state_trace","状態追跡 ・ 各時点の値を選択。同じ値も使えます。"],
+  ["what_if","条件変更 ・ 条件を変えた場合の結果を1つ選択"],
+  ["insufficient_info","不足情報の判定 ・ 提示された情報から判断して1つ選択"],
+  ["minimal_fix","最小修正 ・ 要件を満たす最小の修正を1つ選択"],
+]);
+function casePanels(q) {
+  const group = el("div", undefined, "case-panels " + q.type);
+  for (const part of q.panels) {
+    const card = el("section"), pre = el("pre");
+    pre.append(el("code", part.body, "language-" + (part.language || "text")));
+    card.append(el("h3", part.title), pre);
+    group.append(card);
+  }
+  return group;
+}
 function singleChoice(q) {
+  if (casePrompts.has(q.type)) return q.type !== "state_trace";
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -1924,6 +2225,7 @@ function compareAnswers(q, selected) {
 
 // Use text nodes for both authored examples and highlighted tokens.
 function codeTools(prompt, q) {
+  if (q.panels) prompt.append(casePanels(q));
   const details = (label, node) => {
     const d = el("details", undefined, "context");
     d.append(el("summary", label), node);
@@ -1955,7 +2257,10 @@ function codeTools(prompt, q) {
     const language = code.className.match(/\blanguage-([\w+-]+)/)?.[1] || "";
     bar.append(el("span", language), copy);
     code.parentElement.before(bar);
-    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) continue;
+    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) {
+      if (/^(|text|log|logs|yaml|yml|json|http|ini|toml|dockerfile|console|diff)$/i.test(language)) highlightRecord(code);
+      continue;
+    }
     const tokens = language.toLowerCase() === "lean"
       ? /#(?:eval|check|print)\b|\b(?:example|theorem|def|fun|match|with|let|if|then|else|by|intro|apply|exact|rw|rfl|true|false|Prop|Nat|Bool|Option|some|none|\d+)\b/g
       : /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
@@ -2023,7 +2328,7 @@ function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
   return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
-    (q.type === "grouping" || new Set(filled).size === filled.length);
+    (q.type === "grouping" || q.type === "state_trace" || new Set(filled).size === filled.length);
 }
 
 function pairFields(q, ids, grade, box) {
@@ -2120,6 +2425,7 @@ function question() {
   );
   const instruction = el(
     "p",
+    casePrompts.has(q.type) ? casePrompts.get(q.type) :
     q.type === "grouping" ? "各項目のグループを選択。同じグループを何度でも使えます。" :
     q.flipped ? "説明に合う用語を選択。変更時は「選んでください」で解除できます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
@@ -2162,7 +2468,7 @@ function question() {
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
-  const grade = button("答え合わせ", evaluate, "primary");
+  const grade = button(session.exam ? (pos+1 === round.length ? "回答して結果を見る" : "回答して次へ") : "答え合わせ", evaluate, "primary");
   const ordered = inOrder(q);
   function saveSelection() {
     choices.forEach((node, j) =>
@@ -2170,7 +2476,7 @@ function question() {
     grade.disabled = !selected.size;
     plan?.render();
     renderStage?.(true);
-    if (q.type === "repair") previewRepair();
+    if (q.type === "repair" || q.type === "minimal_fix") previewRepair();
     session.selected = [...selected];
     saveSessions();
   }
@@ -2239,7 +2545,7 @@ function question() {
     for (const line of q.evidence)
       log.children[line-1].classList.toggle("evidence", show);
   }
-  if (q.type === "repair") {
+  if (q.type === "repair" || q.type === "minimal_fix") {
     const draft = el("section", undefined, "situation revision");
     draft.setAttribute("aria-live","polite");
     prompt.append(draft);
@@ -2291,6 +2597,13 @@ function question() {
     session.revealed = false;
     session.elapsed = 0;
     saveSessions();
+    if (session.exam) {
+      pos++;
+      navigate("quiz", true);
+      if (pos < round.length) question();
+      else finish();
+      return;
+    }
     feedback(correct);
   }
   function feedback(correct) {
@@ -2333,7 +2646,7 @@ function question() {
         b.classList.toggle("bad", [...selected].indexOf(c.id) !== q.answers.indexOf(c.id));
       } else if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
       const label = q.stages ? q.stages[c.stage - 1] + (good ? " ・ 正解の手順" : " ・ 別の選択") :
-        fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") :
+        fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") || "該当なし" :
         ordered ? String.fromCharCode(65 + i) +
         (good ? " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" : " ・ 対象外") :
         (c.line ? c.line + "行目" : String.fromCharCode(65 + i)) +
@@ -2373,6 +2686,7 @@ function question() {
         ),
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
+    appendRelated(box,q);
     const gradeState = session.grades[pos];
     const nextLabel = pos + 1 === round.length ? "結果を見る" : "次の問題へ";
     function next() {
@@ -2384,7 +2698,7 @@ function question() {
       else finish();
     }
     // Never move a graded item or replace an in-progress answer on back navigation.
-    if (defaults.concept_review && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
+    if (!session.exam && defaults.concept_review && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
       let topics = [q.concept_id].filter(Boolean);
       const perItem = q.type === "matching" && q.choices.some(c => c.concept_id);
       if (perItem) {
@@ -2419,6 +2733,7 @@ function question() {
     const actions = el("div", undefined, "study-actions");
     actions.append(
       button("解説を隠して思い出す", () => show("prompt")),
+      ...(session.exam && pos+1 < round.length ? [button("結果に戻る", () => { pos=round.length; navigate("quiz"); finish(); })] : []),
       button(nextLabel, next, "primary"),
     );
     const recall = el("section", undefined, "recall");
@@ -2501,6 +2816,7 @@ function finish() {
     el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
   );
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
+  if (session.exam) testResults(panel);
   if (missed.length)
     panel.append(
       button(
@@ -2511,7 +2827,7 @@ function finish() {
               filter: { ids: missed },
               shuffle: setTitle ? false : $("shuffle").checked,
             },
-            setTitle,
+            session.exam ? "実力テストの復習" : setTitle,
           ),
         "primary",
       ),
@@ -2545,6 +2861,7 @@ async function init() {
   categories = [...new Set(bank.flatMap((q) => q.categories))];
   subjectLabels = categoryLabels(categories);
   initSets();
+  initSearch();
   $("custom").onclick = showFilters;
   if (sets.length) $("library").querySelector(".amount").oninput = updateSets;
   options("category", categories);

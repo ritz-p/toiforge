@@ -4,12 +4,13 @@ import "slices"
 
 // Record retains the schema 1 counters, including answers for which no event exists.
 type Record struct {
-	Version  int   `json:"version"`
-	Attempts int   `json:"attempts"`
-	Correct  int   `json:"correct"`
-	Streak   int   `json:"streak"`
-	Last     int64 `json:"last"`
-	Due      int64 `json:"due"`
+	LastVariant string `json:"last_variant,omitempty"`
+	Version     int    `json:"version"`
+	Attempts    int    `json:"attempts"`
+	Correct     int    `json:"correct"`
+	Streak      int    `json:"streak"`
+	Last        int64  `json:"last"`
+	Due         int64  `json:"due"`
 }
 
 type Attempt struct {
@@ -73,7 +74,9 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 			a.PairMarks = append(a.PairMarks, id == p.Answers[i])
 		}
 	}
-	if p.Type == "ordering" {
+	if name := CaseName(p.Type); name != "" {
+		a.Exercise = name
+	} else if p.Type == "ordering" {
 		a.Exercise = "並べ替え"
 		if p.Pick > 0 {
 			a.Exercise = "並べ替え・候補選別"
@@ -104,6 +107,7 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 		gap := a.At - r.Last
 		a.Elapsed = &gap
 	}
+	r.LastVariant = a.VariantID
 	r.Attempts++
 	if a.Correct {
 		r.Correct++
