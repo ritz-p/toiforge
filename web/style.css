@@ -1857,3 +1857,9 @@ code {
 @media (min-width: 850px) {
   .case-panels:is(.diff,.what_if) { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
+
+.assessment:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem 1rem; justify-content:space-between; margin-block:1rem }
+.assessment p { margin:.35rem 0 0 }
+#assess-summary { display:inline-block; font-size:.9em; margin-inline-start:.65rem }
+.test-review button { display:block; text-align:start; margin-block:.4rem; overflow-wrap:anywhere }
+.interleave { display:block; margin-block:1rem }

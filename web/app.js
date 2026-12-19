@@ -858,12 +858,13 @@ function resumeItems(saved) {
   });
   return items;
 }
-function newSession() {
+function newSession(exam = false) {
   const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
   const saved = round.map(saveItem);
   session = {
     id,
     setTitle,
+    exam,
     saved,
     grades: [],
     selected: [],
@@ -912,7 +913,7 @@ function resume(state) {
   session = data;
   round = items;
   setTitle = data.setTitle;
-  pos = state.pos;
+  pos = data.exam && data.grades.length < round.length ? data.grades.length : state.pos;
   display("quiz");
   if (pos === round.length) finish();
   else question();
@@ -1057,6 +1058,76 @@ function initCategories() {
   };
   field.hidden = false;
 }
+// Cycle across concepts from the same book. A weak item starts its bucket.
+function conceptOrder(ids, count) {
+  const buckets = new Map();
+  for (const id of ids) {
+    const q = byId.get(id);
+    const key = q.concept_id || id;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(id);
+  }
+  const weight = id => {
+    const rec = record(byId.get(id));
+    return !rec ? 1 : rec.streak === 0 ? 2 : 0;
+  };
+  const groups = [...buckets.values()];
+  for (const g of [groups,...groups]) {
+    for (let i=g.length-1;i>0;i--) {
+      const j=Math.floor(Math.random()*(i+1));
+      [g[i],g[j]]=[g[j],g[i]];
+    }
+  }
+  for (const g of groups) g.sort((a,b) => weight(b)-weight(a));
+  groups.sort((a,b) => weight(b[0])-weight(a[0]));
+  const order = [];
+  let last;
+  while (groups.length && order.length < count) {
+    // Save the small buckets as separators for the most frequent concept.
+    groups.sort((a,b) => b.length - a.length);
+    if (groups.length > 1 && groups[0] === last) groups.push(groups.shift());
+    last = groups.shift();
+    order.push(last.shift());
+    if (last.length) groups.push(last);
+  }
+  return order;
+}
+function assessment(groups, scope, choice) {
+  const panel = $("assessment");
+  const ids = [...new Set(groups.flat())];
+  panel.hidden = groups.length < 2 || ids.length < 2;
+  if (panel.hidden) return;
+  const count = countFor(choice, ids.length);
+  const n = count === 0 ? ids.length : count;
+  const begin = $("assess-start");
+  begin.disabled = !n || n < 2;
+  begin.textContent = begin.disabled ? "出題数を変更" : n+"問で実力テスト";
+  $("assess-summary").textContent = (scope || "すべて") + " ・ " + groups.length + "冊";
+  $("assess-note").textContent = begin.disabled ? "2〜"+ids.length+"問で指定してください。" :
+    "各冊から順に抽選。採点結果と解説は最後にまとめて表示します。";
+  begin.onclick = () => start({filter:{ids},groups,n,shuffle:true,mode:"standard"}, "実力テスト", null, true);
+}
+function testResults(panel) {
+  const results = new Map();
+  const review = el("details", undefined, "test-review");
+  review.append(el("summary","各問の正解と解説を見る"));
+  for (const [i,q] of round.entries()) {
+    const label = subjectKey(q) || q.categories[0];
+    const row = results.get(label) || {hits:0,total:0};
+    row.total++;
+    const correct = session.grades[i].correct;
+    if (correct) row.hits++;
+    results.set(label,row);
+    review.append(button((correct ? "正解" : "誤答")+"　#"+q.number+" "+q.title, () => {
+      pos = i;
+      navigate("quiz");
+      question();
+    }, "link"));
+  }
+  const list = el("ul");
+  for (const [label,row] of results) list.append(el("li",label+"　"+row.hits+" / "+row.total+"問正解"));
+  panel.append(el("h3","分野別の成績"),list,review);
+}
 function updateSets() {
   const choice = readCount($("library"));
   const { n, custom } = choice;
@@ -1103,6 +1174,7 @@ function updateSets() {
         start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
     };
   }
+  assessment(groups, child || selected, choice);
   $("mix-hint").hidden = !!selected || !canMix;
   $("mix").hidden = !selected || groups.length < 2;
   if ($("mix").hidden) return;
@@ -1178,6 +1250,14 @@ function browseBook(set, expanded) {
     set.browse.focus();
   }, "link");
   panel.replaceChildren(back);
+  const amount = countFor(readCount($("library")), ids.length);
+  if (amount !== null && (amount || ids.length)>1 &&
+      new Set(ids.map(id=>byId.get(id).concept_id || id)).size > 1) {
+    panel.append(button("関連する概念を混ぜて解く（"+(amount||ids.length)+"問）", () => {
+      const order = conceptOrder(ids,amount || ids.length);
+      start({filter:{ids:order},shuffle:false},set.title,order);
+    }, "interleave"));
+  }
   const list = el("div", undefined, "panel contents-list");
   panel.append(list);
   let focus;
@@ -1716,12 +1796,12 @@ function deal(params) {
   }
   return items;
 }
-function start(params, title = "", order = null) {
+function start(params, title = "", order = null, exam = false) {
   round = deal(params);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   setTitle = title;
   pos = 0;
-  newSession();
+  newSession(exam);
   navigate("quiz");
   display("quiz");
   question();
@@ -2251,7 +2331,7 @@ function question() {
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
-  const grade = button("答え合わせ", evaluate, "primary");
+  const grade = button(session.exam ? (pos+1 === round.length ? "回答して結果を見る" : "回答して次へ") : "答え合わせ", evaluate, "primary");
   const ordered = inOrder(q);
   function saveSelection() {
     choices.forEach((node, j) =>
@@ -2380,6 +2460,13 @@ function question() {
     session.revealed = false;
     session.elapsed = 0;
     saveSessions();
+    if (session.exam) {
+      pos++;
+      navigate("quiz", true);
+      if (pos < round.length) question();
+      else finish();
+      return;
+    }
     feedback(correct);
   }
   function feedback(correct) {
@@ -2473,7 +2560,7 @@ function question() {
       else finish();
     }
     // Never move a graded item or replace an in-progress answer on back navigation.
-    if (defaults.concept_review && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
+    if (!session.exam && defaults.concept_review && pos + 1 === session.grades.length && !session.selected.length && !session.revealed && !session.elapsed) {
       let topics = [q.concept_id].filter(Boolean);
       const perItem = q.type === "matching" && q.choices.some(c => c.concept_id);
       if (perItem) {
@@ -2508,6 +2595,7 @@ function question() {
     const actions = el("div", undefined, "study-actions");
     actions.append(
       button("解説を隠して思い出す", () => show("prompt")),
+      ...(session.exam && pos+1 < round.length ? [button("結果に戻る", () => { pos=round.length; navigate("quiz"); finish(); })] : []),
       button(nextLabel, next, "primary"),
     );
     const recall = el("section", undefined, "recall");
@@ -2590,6 +2678,7 @@ function finish() {
     el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
   );
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
+  if (session.exam) testResults(panel);
   if (missed.length)
     panel.append(
       button(
@@ -2600,7 +2689,7 @@ function finish() {
               filter: { ids: missed },
               shuffle: setTitle ? false : $("shuffle").checked,
             },
-            setTitle,
+            session.exam ? "実力テストの復習" : setTitle,
           ),
         "primary",
       ),
