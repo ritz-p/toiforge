@@ -1206,6 +1206,122 @@ function updateSets() {
       start({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
+function plainText(s) {
+  return (s || "").replace(/<[^>]*>/g," ").replace(/&(?:lt|gt|amp|quot|#39|#34);/g,
+    t => ({"&lt;":"<","&gt;":">","&amp;":"&","&quot;":'"',"&#39;":"'","&#34;":'"'})[t]);
+}
+const normalizeSearch = text => text.normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
+function presentation(q,v) {
+  if (!v) return q;
+  if (v.task) return v.task;
+  if (v.kind==="distractors") {
+    let i=0;
+    return {...q,choices:q.choices.map(c=>q.answers.includes(c.id) ? c : v.choices[i++])};
+  }
+  return {...q,...v,environment:"",full_code:""};
+}
+function searchText(q,t) {
+  return normalizeSearch([
+    "#"+q.number,q.title,...q.categories,...(q.tags || []),plainText(t.question),
+    plainText(t.situation),t.source,t.full_code,t.environment,...(t.items || []),
+    ...(t.stages || []),...(t.diagram?.rows || []),...(t.panels || []).flatMap(p=>[p.title,p.body]),
+    ...(t.choices || []).flatMap(c=>[plainText(c.text),c.formal]),
+    casePrompts.get(t.type)?.split(" ・ ")[0],
+  ].join(" "));
+}
+// Only the presentation selected by search changes. Grading still uses the Wasm bank.
+function openResult(q,v) {
+  const choices = presentation(q,v).choices;
+  round = resumeItems([{id:q.id, version:q.version, format:v?.kind || "standard",
+    variant_id:v?.id || "",layout:"vertical",decoration:"plain",order:choices.map(c=>c.id),
+    shuffled:false}]);
+  pos = 0;
+  setTitle = "検索結果";
+  newSession();
+  navigate("quiz");
+  display("quiz");
+  question();
+}
+let searchIndex;
+function showSearch(limit=12) {
+  const query = normalizeSearch($("find").value);
+  const results = $("found");
+  results.replaceChildren();
+  $("clear-find").hidden = !query;
+  if (!query) return;
+  const terms = query.split(" ");
+  const matches = text => terms.every(term=>text.includes(term));
+  const books = sets.filter(s=>matches(normalizeSearch(s.title)));
+  searchIndex ??= bank.map(q => [q,[searchText(q,q),...(q.variants||[]).map(v=>
+    searchText(q,presentation(q,v)))]]);
+  const hits = [];
+  for (const [q,versions] of searchIndex) {
+    if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
+    const index = versions.findIndex(matches);
+    if (index>=0) hits.push([q,index ? q.variants[index-1] : null]);
+  }
+  results.append(el("p","問題集 "+books.length+"冊 ・ 問題 "+hits.length+"問","muted"));
+  for (const set of books.slice(0,limit)) {
+    results.append(button("問題集　"+set.title, () => {
+      const all = $("category-picks").querySelector("input");
+      if (all) all.checked=true;
+      updateSets();
+      browseBook(set);
+    },"link"));
+  }
+  for (const [q,v] of hits.slice(0,limit)) {
+    const kind = casePrompts.get(v?.task?.type || q.type)?.split(" ・ ")[0];
+    results.append(button("#"+q.number+"　"+q.title+"　"+(kind || q.categories[0]),
+      ()=>openResult(q,v),"link"));
+  }
+  if (hits.length>limit || books.length>limit)
+    results.append(button("さらに表示",()=>showSearch(limit+24)));
+}
+function initSearch() {
+  const input = $("find");
+  if (!sets.length) $("setup").prepend($("search-tools"));
+  let timer;
+  input.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(()=>showSearch(),120);
+  };
+  $("clear-find").onclick = () => {
+    input.value = "";
+    showSearch();
+    rememberControls();
+    input.focus();
+  };
+}
+
+function appendRelated(box,q) {
+  const origin = byId.get(q.id);
+  const concepts = p=>new Set([p.concept_id,...p.choices.map(c=>c.concept_id)].filter(Boolean));
+  const keys = concepts(origin);
+  const peers = [], alternatives = [];
+  for (const p of bank) {
+    if (p.id === q.id) continue;
+    if ([...concepts(p)].some(k=>keys.has(k))) peers.push(p);
+    else if (p.tags?.some(t=>origin.tags?.includes(t))) alternatives.push(p);
+  }
+  const links = [...peers,...alternatives].slice(0,3);
+  if (!links.length) return;
+  const list = el("nav",undefined,"related-links");
+  list.setAttribute("aria-label","関連問題");
+  list.append(el("h3","関連問題"));
+  for (const p of links) {
+    const title = "#"+p.number+"　"+p.title;
+    if (siteURL) {
+      const link = el("a",title);
+      link.href = questionPath(p);
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.append(el("small","（別タブ）"));
+      list.append(link);
+    } else list.append(button(title,()=>start({filter:{ids:[p.id]},shuffle:false}),"link"));
+  }
+  box.append(list);
+}
+
 function shareQuestion(q) {
   const wrap = el("div", undefined, "share-question");
   const url = siteURL + questionPath(q);
@@ -1504,9 +1620,11 @@ function home() {
   display("library", "問題集を選ぶ", "出題数と問題集を選んでください。");
   updateSets();
   $("set-note").after($("learning"));
+  showSearch();
 }
 function showFilters() {
   $("sampleNote").after($("learning"));
+  if (!sets.length) showSearch();
   display(
     "setup",
     sets.length ? "条件で絞り込む" : "今日の演習",
@@ -1818,6 +1936,20 @@ function answerSummary(q) {
   return summary;
 }
 
+function highlightRecord(code) {
+  const raw = code.textContent;
+  const tokens = /"(?:\\.|[^"\\\n])*"|'[^'\n]*'|\b(?:FATAL|ERROR|WARN(?:ING)?|INFO|DEBUG|TRACE|NOTICE|FAILED|OK|timeout|denied)\b|\b(?:GET|POST|HEAD|PATCH|PUT|DELETE|HTTP|RUN|FROM|CMD|COPY|ENV|ENTRYPOINT|WORKDIR|true|false|null)\b|\b[\w.-]+(?=[ \t]*[:=])|\b\d+(?:[.:/-]\d+)*\b/g;
+  code.replaceChildren();
+  let i=0;
+  for (const m of raw.matchAll(tokens)) {
+    const value=m[0];
+    const cls=/^(ERROR|FATAL|WARN|FAILED|timeout|denied)/.test(value) ? "alert-token" :
+      /^["'\d]/.test(value) ? "literal" : "keyword";
+    code.append(raw.slice(i,m.index),el("span",value,cls));
+    i=m.index+value.length;
+  }
+  code.append(raw.slice(i));
+}
 function sourceView(q, buttons) {
   const view = el("div", undefined, "source-view");
   const lines = q.source.replace(/\n$/, "").split("\n");
@@ -1829,7 +1961,9 @@ function sourceView(q, buttons) {
     row.classList.add("source-row");
     const number = el("span", String(i+1));
     if (selectable) row.setAttribute("aria-label", (i+1) + "行目 " + text);
-    row.replaceChildren(number, el("code", text));
+    const code = el("code", text);
+    highlightRecord(code);
+    row.replaceChildren(number, code);
     view.append(row);
   });
   return view;
@@ -2123,7 +2257,10 @@ function codeTools(prompt, q) {
     const language = code.className.match(/\blanguage-([\w+-]+)/)?.[1] || "";
     bar.append(el("span", language), copy);
     code.parentElement.before(bar);
-    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) continue;
+    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) {
+      if (/^(|text|log|logs|yaml|yml|json|http|ini|toml|dockerfile|console|diff)$/i.test(language)) highlightRecord(code);
+      continue;
+    }
     const tokens = language.toLowerCase() === "lean"
       ? /#(?:eval|check|print)\b|\b(?:example|theorem|def|fun|match|with|let|if|then|else|by|intro|apply|exact|rw|rfl|true|false|Prop|Nat|Bool|Option|some|none|\d+)\b/g
       : /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
@@ -2549,6 +2686,7 @@ function question() {
         ),
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
+    appendRelated(box,q);
     const gradeState = session.grades[pos];
     const nextLabel = pos + 1 === round.length ? "結果を見る" : "次の問題へ";
     function next() {
@@ -2723,6 +2861,7 @@ async function init() {
   categories = [...new Set(bank.flatMap((q) => q.categories))];
   subjectLabels = categoryLabels(categories);
   initSets();
+  initSearch();
   $("custom").onclick = showFilters;
   if (sets.length) $("library").querySelector(".amount").oninput = updateSets;
   options("category", categories);
