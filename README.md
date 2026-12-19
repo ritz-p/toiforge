@@ -675,3 +675,12 @@ answers: [b, a]
 ## ライセンス
 
 [MIT License](LICENSE) © 2026 ritz-p
+
+### 資料を読み取る選択式の問題
+
+通常問題と variants の task に共通で、panels に資料を順に指定します。各資料の title は重複不可、body はプレーンテキスト、language は任意の言語名です。資料や解答は実行しません。
+
+- diff と what_if は変更前後・条件の異なる資料を2つ指定します。
+- log_correlation は2つ以上のログを照合します。
+- insufficient_info と minimal_fix は1つ以上の資料から不足情報や最小の変更を選びます。最小の基準は設問に明記します。
+- 上記は選択肢から1つを選びます。state_trace は1つ以上の資料と、2つ以上の時点を items に指定し、時点ごとの正解 ID を answers に並べます。同じ値を繰り返せます。

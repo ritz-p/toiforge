@@ -1197,7 +1197,8 @@ function browseBook(set, expanded) {
     row.ontoggle = () => {
       if (!row.open || row.childElementCount > 1) return;
       const prompt = markdown(q.question, "prompt");
-      codeTools(prompt, q);
+      if (q.panels) prompt.append(casePanels(q));
+  codeTools(prompt, q);
       if (q.source) prompt.append(sourceView(q));
       const solve = button("この問題を解く", () => {
         navigate("book", true, q.id);
@@ -1759,7 +1760,26 @@ function onDiagram(q) {
   return (q.type === "spot_error" || q.type === "hotspot") && q.diagram;
 }
 
+const casePrompts = new Map([
+  ["diff","差分判定 ・ 変更による影響を1つ選択"],
+  ["log_correlation","複数ログの照合 ・ 記録を突き合わせて1つ選択"],
+  ["state_trace","状態追跡 ・ 各時点の値を選択。同じ値も使えます。"],
+  ["what_if","条件変更 ・ 条件を変えた場合の結果を1つ選択"],
+  ["insufficient_info","不足情報の判定 ・ 提示された情報から判断して1つ選択"],
+  ["minimal_fix","最小修正 ・ 要件を満たす最小の修正を1つ選択"],
+]);
+function casePanels(q) {
+  const group = el("div", undefined, "case-panels " + q.type);
+  for (const part of q.panels) {
+    const card = el("section"), pre = el("pre");
+    pre.append(el("code", part.body, "language-" + (part.language || "text")));
+    card.append(el("h3", part.title), pre);
+    group.append(card);
+  }
+  return group;
+}
 function singleChoice(q) {
+  if (casePrompts.has(q.type)) return q.type !== "state_trace";
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2091,7 +2111,7 @@ function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
   return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
-    (q.type === "grouping" || new Set(filled).size === filled.length);
+    (q.type === "grouping" || q.type === "state_trace" || new Set(filled).size === filled.length);
 }
 
 function pairFields(q, ids, grade, box) {
@@ -2188,6 +2208,7 @@ function question() {
   );
   const instruction = el(
     "p",
+    casePrompts.has(q.type) ? casePrompts.get(q.type) :
     q.type === "grouping" ? "各項目のグループを選択。同じグループを何度でも使えます。" :
     q.flipped ? "説明に合う用語を選択。変更時は「選んでください」で解除できます。" :
     q.items ? "各項目に1つずつ対応させます。変更時は「選んでください」で解除できます。" :
@@ -2238,7 +2259,7 @@ function question() {
     grade.disabled = !selected.size;
     plan?.render();
     renderStage?.(true);
-    if (q.type === "repair") previewRepair();
+    if (q.type === "repair" || q.type === "minimal_fix") previewRepair();
     session.selected = [...selected];
     saveSessions();
   }
@@ -2307,7 +2328,7 @@ function question() {
     for (const line of q.evidence)
       log.children[line-1].classList.toggle("evidence", show);
   }
-  if (q.type === "repair") {
+  if (q.type === "repair" || q.type === "minimal_fix") {
     const draft = el("section", undefined, "situation revision");
     draft.setAttribute("aria-live","polite");
     prompt.append(draft);

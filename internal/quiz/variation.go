@@ -20,6 +20,7 @@ type Variant struct {
 // Task replaces all presentation and grading fields. Only identity, scope and
 // citations are shared with the original. In particular no old evidence leaks.
 type Task struct {
+	Panels         []Panel  `json:"panels,omitempty"`
 	Type           string   `json:"type"`
 	Question       string   `json:"question"`
 	Explanation    string   `json:"explanation"`
@@ -38,6 +39,7 @@ type Task struct {
 }
 
 func (t Task) apply(p Problem) Problem {
+	p.Panels = t.Panels
 	p.Type, p.Question, p.Explanation = t.Type, t.Question, t.Explanation
 	p.Choices, p.Answers, p.Source, p.Evidence = t.Choices, t.Answers, t.Source, t.Evidence
 	p.Items, p.Pick, p.Diagram, p.Stages, p.Situation = t.Items, t.Pick, t.Diagram, t.Stages, t.Situation
@@ -227,7 +229,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch item.Type {
-		case "line_select", "spot_error", "hotspot", "matching", "grouping", "staged":
+		case "line_select", "spot_error", "hotspot", "matching", "grouping", "state_trace", "staged":
 			item.Layout = "vertical"
 		}
 		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot"

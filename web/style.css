@@ -1849,3 +1849,11 @@ code {
     padding: 0.5rem;
   }
 }
+
+.case-panels { display:grid; gap:.75rem; margin-block:1em; grid-template-columns:minmax(0,1fr) }
+.case-panels section { min-width:0 }
+.case-panels h3 { font-size:.94rem; margin:0 0 .4em }
+.case-panels pre { margin:0; overflow-x:auto }
+@media (min-width: 850px) {
+  .case-panels:is(.diff,.what_if) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

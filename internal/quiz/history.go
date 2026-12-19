@@ -74,7 +74,9 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 			a.PairMarks = append(a.PairMarks, id == p.Answers[i])
 		}
 	}
-	if p.Type == "ordering" {
+	if name := CaseName(p.Type); name != "" {
+		a.Exercise = name
+	} else if p.Type == "ordering" {
 		a.Exercise = "並べ替え"
 		if p.Pick > 0 {
 			a.Exercise = "並べ替え・候補選別"
