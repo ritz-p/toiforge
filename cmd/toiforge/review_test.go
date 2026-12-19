@@ -47,3 +47,14 @@ func TestFingerprintTracksChoiceStructure(t *testing.T) {
 		t.Fatal("different branches")
 	}
 }
+
+func TestLineSelectionUsesVisibleRows(t *testing.T) {
+	q := quiz.Problem{Type: "line_select", Source: "x=1\nx=2", Choices: []quiz.Choice{{ID: "a", Line: 1, Text: "value"}, {ID: "b", Line: 2, Text: "value"}}, Answers: []string{"a"}}
+	if h := reviewHints(q); len(h) != 0 {
+		t.Fatal(h)
+	}
+	q.Source = "x=1\nx=1"
+	if h := reviewHints(q); len(h) != 1 || h[0].Rule != "ambiguous" {
+		t.Fatal(h)
+	}
+}
