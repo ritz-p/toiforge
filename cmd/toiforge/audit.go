@@ -75,7 +75,10 @@ func distribution(title string, problems []quiz.Problem) setReport {
 func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r := qualityReport{Questions: len(bank), Missing: []int{}, Concepts: map[string][]int{}, Duplicates: [][]int{}}
 	r.Overall = distribution("全体", bank)
-	r.ReviewHints = []hint{}
+	r.ReviewHints = append(semanticHints(bank), itemTopics(bank)...)
+	if r.ReviewHints == nil {
+		r.ReviewHints = []hint{}
+	}
 	r.Sets = []setReport{}
 	for _, set := range sets {
 		// validateSets already checks the same filters against this bank.
