@@ -95,6 +95,7 @@ func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r.Related, similar = inspectPeers(bank)
 	r.ReviewHints = append(semanticHints(bank), itemTopics(bank)...)
 	r.ReviewHints = append(r.ReviewHints, similar...)
+	r.ReviewHints = append(r.ReviewHints, practiceHints(bank)...)
 	if r.ReviewHints == nil {
 		r.ReviewHints = []hint{}
 	}

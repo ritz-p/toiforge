@@ -37,7 +37,7 @@
 {{end}}<script defer src="{{if .SiteURL}}/{{end}}learning.js"></script>
 <script defer src="{{if .SiteURL}}/{{end}}app.js"></script>
 {{end}}{{template "head" .}}</head>
-<body data-site="{{.SiteURL}}" data-categories="{{.CategoryPaths}}" data-blog="{{.Blog}}" data-glossary="{{.GlossaryJSON}}" data-learning="{{.LearningJSON}}" data-prerequisites="{{.PrerequisitesJSON}}">
+<body data-catalog="{{.Catalog}}" data-site="{{.SiteURL}}" data-categories="{{.CategoryPaths}}" data-blog="{{.Blog}}" data-glossary="{{.GlossaryJSON}}" data-learning="{{.LearningJSON}}" data-prerequisites="{{.PrerequisitesJSON}}">
 <header><div class="wrap bar">
 <a class="brand" href="{{if .SiteURL}}/{{else}}./{{end}}"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="6" width="22" height="26" rx="5" fill="#1e3441" transform="rotate(-12 14 19)"/><rect x="10" y="4" width="23" height="27" rx="5" fill="#0b826e" stroke="white" stroke-width="2" transform="rotate(9 21 17)"/><path d="M16 17l4 5 8-9" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Title}}</a>
 <nav><button id="home" disabled class="active">演習</button><button id="records" disabled>学習履歴</button></nav>
@@ -45,7 +45,7 @@
 <main class="wrap">
 <p id="notice" role="status" hidden></p>
 <div id="intro">
-<div><h1 id="heading">今日の演習</h1><p id="subtitle">条件を選んで、自分だけの問題セットをつくろう。</p></div>
+<div><h1 id="heading">{{if .Catalog}}問題集を選ぶ{{else}}今日の演習{{end}}</h1><p id="subtitle">{{if .Catalog}}出題数と問題集を選んでください。{{else}}条件を選んで、自分だけの問題セットをつくろう。{{end}}</p></div>
 <svg class="cards" width="225" viewBox="0 0 240 136" aria-hidden="true">
 <g stroke="#213743" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
 <path d="M44 111h164" opacity=".24"/>
@@ -87,7 +87,7 @@
 <div id="sets">
 {{range .Sets}}
 <article class="panel book-card">
-<button type="button" class="set" data-slug="{{.Slug}}" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
+<button type="button" class="set" data-target="{{.Target}}" data-slug="{{.Slug}}" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
 <span class="row">
 {{if .Categories}}
 <span class="set-paths">
@@ -101,6 +101,7 @@
 <span class="set-count"></span>
 </span>
 <strong>{{.Title}}</strong>
+{{if .Target}}<small class="muted">対象　{{.Target}}</small>{{end}}
 <span class="row"><span class="set-progress muted"></span><span class="set-action"><b></b> <span aria-hidden="true">→</span></span></span>
 </button>
 <button type="button" class="browse" aria-label="{{.Title}}の問題一覧を見る">問題一覧を見る</button>

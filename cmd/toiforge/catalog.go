@@ -1,0 +1,185 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"html"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/ritz-p/toiforge/internal/quiz"
+)
+
+var tagsInPrompt = regexp.MustCompile("<[^>]*>")
+
+func indexTerms(p quiz.Problem) string {
+	clean := func(s string) string { return html.UnescapeString(tagsInPrompt.ReplaceAllString(s, " ")) }
+	fields := []string{clean(p.Question), clean(p.Situation), p.Source, p.FullCode, p.Environment}
+	fields = append(fields, p.Items...)
+	fields = append(fields, p.Stages...)
+	if p.Diagram != nil {
+		fields = append(fields, p.Diagram.Rows...)
+	}
+	for _, a := range p.Panels {
+		fields = append(fields, a.Title, a.Body)
+	}
+	for _, c := range p.Choices {
+		fields = append(fields, clean(c.Text), c.Formal)
+	}
+	return strings.Join(strings.Fields(strings.Join(fields, " ")), " ")
+}
+
+// A catalog is used for filtering and scheduling only. Grading, resuming and
+// rendering an item always use its complete definition from the owning chunk.
+func splitBank(cfg *config, bank []quiz.Problem, files map[string][]byte) error {
+	save := func(prefix string, v any) (string, error) {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return "", err
+		}
+		digest := sha256.Sum256(b)
+		name := fmt.Sprintf("%s-%x.json", prefix, digest[:10])
+		files[name] = b
+		return name, nil
+	}
+	owners := map[string]string{}
+	for i := 0; i <= len(cfg.Sets); i++ {
+		group := bank
+		if i < len(cfg.Sets) {
+			var err error
+			group, err = quiz.Match(bank, cfg.Sets[i].filter())
+			if err != nil {
+				return err
+			}
+		}
+		pending := []quiz.Problem{}
+		for _, p := range group {
+			if owners[p.ID] == "" {
+				pending = append(pending, p)
+			}
+		}
+		for len(pending) > 0 {
+			n := min(len(pending), 50)
+			name, err := save("book", pending[:n])
+			if err != nil {
+				return err
+			}
+			for _, p := range pending[:n] {
+				owners[p.ID] = name
+			}
+			pending = pending[n:]
+		}
+	}
+	rows := make([][]string, len(bank))
+	catalog := make([]map[string]any, len(bank))
+	brief := func(row map[string]any) {
+		for _, k := range []string{"panels", "question", "source", "situation", "full_code", "environment", "references", "diagram", "stages", "explanation", "evidence"} {
+			delete(row, k)
+		}
+		if row["type"] != "matching" {
+			delete(row, "items")
+		}
+		choices, _ := row["choices"].([]any)
+		hasContrast := false
+		for _, raw := range choices {
+			if raw.(map[string]any)["confused_with"] != nil {
+				hasContrast = true
+			}
+		}
+		for _, raw := range choices {
+			c := raw.(map[string]any)
+			if hasContrast {
+				continue
+			}
+			delete(c, "explanation")
+			if row["type"] != "matching" && c["confused_with"] == nil {
+				delete(c, "text")
+			}
+		}
+	}
+	for i, p := range bank {
+		rows[i] = []string{indexTerms(p)}
+		for _, v := range p.Variants {
+			t, err := p.WithVariant(v)
+			if err != nil {
+				return err
+			}
+			rows[i] = append(rows[i], indexTerms(t))
+		}
+		data, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		if err = json.Unmarshal(data, &catalog[i]); err != nil {
+			return err
+		}
+		row := catalog[i]
+		row["chunk"] = owners[p.ID]
+		brief(row)
+		variants, _ := row["variants"].([]any)
+		for _, raw := range variants {
+			v := raw.(map[string]any)
+			brief(v)
+			if t, ok := v["task"].(map[string]any); ok {
+				brief(t)
+			}
+		}
+	}
+	search, err := save("search", rows)
+	if err != nil {
+		return err
+	}
+	cfg.Catalog, err = save("catalog", map[string]any{"search": search, "bank": catalog})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func offlineAssets(files map[string][]byte, home []byte) {
+	names := []string{"/"}
+	for name := range files {
+		if name != "offline.js" && name != "questions.json" && (strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".wasm") || name == "favicon.png") {
+			names = append(names, "/"+name)
+		}
+	}
+	sort.Strings(names)
+	h := sha256.New()
+	h.Write(home)
+	for _, name := range names {
+		fmt.Fprint(h, name)
+		h.Write(files[strings.TrimPrefix(name, "/")])
+	}
+	manifest, _ := json.Marshal(names)
+	files["offline.js"] = []byte(fmt.Sprintf("const version='toiforge-%x', paths=%s;\n", h.Sum(nil)[:12], manifest) + offlineWorker)
+}
+
+// Only public generated assets are eligible. No cookies, APIs, redirects,
+// query strings or arbitrary visited pages ever go into the offline cache.
+const offlineWorker = `
+self.addEventListener("install", event=>event.waitUntil((async()=>{
+ const cache=await caches.open(version);
+ for (let i=0;i<paths.length;i+=6) {
+   await cache.addAll(paths.slice(i,i+6).map(p=>new Request(p,{credentials:"omit",cache:"reload",redirect:"error"})));
+ }
+ // Keep the previous cache available until all its tabs have closed.
+})()));
+self.addEventListener("activate",event=>event.waitUntil((async()=>{
+ for (const key of await caches.keys()) if(key.startsWith("toiforge-") && key!==version) await caches.delete(key);
+ await self.clients.claim();
+})()));
+self.addEventListener("fetch",event=>{
+ const r=event.request, u=new URL(r.url);
+ if(r.method!=="GET" || u.origin!==self.location.origin || u.search || r.headers.has("Authorization")) return;
+ const nav=r.mode==="navigate" && /^\/(?:$|history\/?$|setup\/?$|(?:questions|sets|categories)\/)/.test(u.pathname);
+ if(!nav && (!paths.includes(u.pathname) || u.pathname==="/")) return;
+ event.respondWith((async()=>{
+   const cache=await caches.open(version);
+   const key=nav?"/":u.pathname;
+   if(!nav && key.endsWith(".json")) return (await cache.match(key)) || fetch(r);
+   try {return await fetch(r)} catch(e) {return (await cache.match(key)) || Promise.reject(e)}
+ })());
+});
+`
