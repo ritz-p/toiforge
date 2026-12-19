@@ -53,3 +53,11 @@ assert.equal(interleaved.records.q.streak,1);
 assert.equal(interleaved.records.q.attempts,10);
 assert.deepEqual(interleaved,combine(early,late));
 assert.deepEqual(interleaved,combine(interleaved,interleaved));
+
+const afterPrefix = combine(newer,{...blank,events:[event(30,true)]});
+assert.equal(afterPrefix.events[0].first,false);
+assert.equal(afterPrefix.events[0].elapsed_ms,10);
+assert.equal(mixed.events[0].elapsed_ms,null);
+assert.equal(mixed.events[1].elapsed_ms,10);
+assert.equal(interleaved.events[0].elapsed_ms,19);
+assert.equal(interleaved.events[1].elapsed_ms,10);
