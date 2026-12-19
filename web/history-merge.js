@@ -25,15 +25,19 @@ function mergeHistory(left, right, schedule) {
       ...data.archived, ...Object.entries(data.records).map(([id, r]) => ({...r, id})),
     ]) {
       const g = group(id, r.version), n = counts.get(g);
-      // Keep the actual aggregate and its covered events together. The
-      // original streak cannot be reconstructed from interleaved imports.
+      // Preserve the pre-log checkpoint. Independently extended replicas
+      // must replay both logged suffixes in timestamp order. Older mixed
+      // backups without a checkpoint keep their known aggregate as fallback.
       const remaining = r.attempts - (n?.size || 0);
       if (remaining <= 0) continue;
-      if (!g.base || remaining > g.remaining ||
-          (remaining === g.remaining && r.last > g.base.last)) {
-        g.base = r;
-        g.remaining = remaining;
-        g.covered = n;
+      const checkpoint = r.prefix || (!n ? r : null);
+      const count = checkpoint?.attempts ?? remaining;
+      const base = checkpoint || r;
+      if (!g.base || count > g.remaining || (count === g.remaining &&
+          (checkpoint && g.covered || !!checkpoint === !g.covered && base.last > g.base.last))) {
+        g.base = base;
+        g.remaining = count;
+        g.covered = checkpoint ? undefined : n;
       }
     }
   }
@@ -45,8 +49,9 @@ function mergeHistory(left, right, schedule) {
       return e;
     });
   const records = Object.create(null), archived = [];
-  for (const {id, version, ordered, base} of groups.values()) {
+  for (const {id, version, ordered, base, covered} of groups.values()) {
     const r = base ? {...base} : {version, attempts:0, correct:0, streak:0};
+    if (base && !covered && ordered.length) r.prefix = {...base};
     for (const e of ordered) {
       e.first = r.attempts === 0;
       if (!e.first) e.related = false;
