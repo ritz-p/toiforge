@@ -34,12 +34,13 @@ func surface(s string) string {
 func fingerprint(q quiz.Problem) string {
 	parts := []string{}
 	for _, c := range q.Choices {
-		parts = append(parts, surface(c.Text)+" "+c.From)
+		data, _ := json.Marshal([]any{c.Text, c.From, c.Formal, c.Line, c.Stage, c.Next})
+		parts = append(parts, string(data))
 	}
 	if q.Type != "ordering" && q.Type != "spot_error" && q.Type != "line_select" && q.Type != "hotspot" && q.Type != "staged" {
 		slices.Sort(parts)
 	}
-	b, _ := json.Marshal([]any{q.Type, q.Question, q.Situation, q.Source, q.Panels, q.Items, q.Stages, q.Diagram, q.Environment, q.FullCode, parts})
+	b, _ := json.Marshal([]any{q.Type, q.Question, q.Situation, q.Source, q.Panels, q.Items, q.Stages, q.Diagram, q.Environment, q.FullCode, q.Pick, q.Bidirectional, parts})
 	return string(b)
 }
 func grams(s string) map[string]bool {
