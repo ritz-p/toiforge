@@ -14,7 +14,8 @@ const wait = p => p.locator("#account-sync").waitFor();
 async function run(engine) {
   const browser = await engine.launch(), id = Date.now(), errors = [];
   async function device() {
-    const p = await browser.newPage({viewport:{width:375,height:812}});
+    const context = await browser.newContext({viewport:{width:375,height:812}});
+    const p = await context.newPage();
     p.setDefaultTimeout(15000);
     p.on("pageerror", e => errors.push(e.message));
     p.on("dialog", d => d.accept());
@@ -93,6 +94,15 @@ async function run(engine) {
     await wait(a);
     assert.equal(await count(a),5);
     assert.equal(await a.evaluate(() => historyData[events[0].id].attempts),5);
+    const tab = await a.context().newPage();
+    await tab.goto(site + "/history");
+    await wait(tab);
+    await Promise.all([answer(a),answer(tab)]);
+    await Promise.all([a,tab].map(p => p.evaluate(() => sync.flush())));
+    await a.reload();
+    await wait(a);
+    assert.equal(await count(a),7);
+    await tab.close();
     await click(b,"同期を停止");
     await answer(b);
     await Promise.all([a.waitForEvent("load"),click(a,"クラウド履歴を削除")]);

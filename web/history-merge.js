@@ -13,9 +13,10 @@ function mergeHistory(left, right, schedule) {
     const counts = new Map();
     for (const e of data.events) {
       const g = group(e.id, e.version);
-      if (!counts.has(g)) counts.set(g, {total:0, right:0, all:true});
+      if (!counts.has(g)) counts.set(g, {total:0, right:0, all:true, latest:0});
       const count = counts.get(g);
       count.total++;
+      count.latest = Math.max(count.latest, e.at);
       if (e.correct) count.right++;
       else count.all = false;
       // Legacy events predate random attempt IDs. Include the presentation
@@ -31,10 +32,11 @@ function mergeHistory(left, right, schedule) {
       const remaining = r.attempts - (n?.total || 0);
       if (remaining <= 0) continue;
       const correct = Math.min(remaining, Math.max(0, r.correct - (n?.right || 0)));
-      const streak = n && !n.all ? 0 : Math.max(0, r.streak - (n?.total || 0));
+      const past = n && n.latest >= r.last;
+      const streak = !past ? r.streak : n && !n.all ? 0 : Math.max(0, r.streak - n.total);
       if (!g.base || remaining > g.base.attempts ||
           (remaining === g.base.attempts && r.last > g.base.last))
-        g.base = {...r, attempts:remaining, correct, streak:Math.min(streak, correct)};
+        g.base = {...r, attempts:remaining, correct, streak:Math.min(streak, correct), legacy:!past};
     }
   }
 
@@ -44,12 +46,14 @@ function mergeHistory(left, right, schedule) {
   const records = Object.create(null), archived = [];
   for (const {id, version, ordered, base} of groups.values()) {
     const r = base ? {...base} : {version, attempts:0, correct:0, streak:0};
+    delete r.legacy;
     for (const e of ordered) {
       e.first = r.attempts === 0;
       if (!e.first) e.related = false;
-      if (!base || r.attempts > base.attempts) e.elapsed_ms = e.first ? null : e.at - r.last;
+      if (!base || r.attempts > base.attempts) e.elapsed_ms = e.first || e.at < r.last ? null : e.at - r.last;
       r.attempts++;
       if (e.correct) r.correct++;
+      if (base?.legacy && e.at < base.last) continue;
       r.streak = e.correct ? r.streak + 1 : 0;
       r.last = e.at;
       r.last_variant = e.variant_id || "";

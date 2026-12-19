@@ -1871,7 +1871,7 @@ function showHistory() {
       const data = parseBackup(await file.files[0].text());
       if (sync?.active) {
         if (confirm("このファイルの回答をアカウントの履歴に追加しますか？")) {
-          sync.save(data);
+          await sync.save(data);
           await sync.flush();
           showHistory();
         }
