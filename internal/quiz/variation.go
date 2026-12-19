@@ -79,7 +79,7 @@ func (p Problem) WithVariant(v Variant) (Problem, error) {
 		}
 		p.Question = v.Question
 	case "distractors":
-		if v.Question != "" || v.Answers != nil || len(v.Choices) == 0 || len(v.Choices) != len(p.Choices)-len(p.Answers) {
+		if v.Question != "" || v.Answers != nil || len(v.Choices) == 0 {
 			return p, fmt.Errorf("supply one replacement per incorrect choice")
 		}
 		p.Choices = slices.Clone(p.Choices)
