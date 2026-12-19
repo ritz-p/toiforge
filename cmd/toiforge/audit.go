@@ -8,7 +8,7 @@ import (
 
 // Report on authored problems, never counting variants as independent peers.
 type qualityReport struct {
-	Links                []linkResult     `json:"links,omitempty"`
+	Links                []linkResult     `json:"links,omitzero"`
 	Overall              setReport        `json:"overall"`
 	ReviewHints          []hint           `json:"review_hints"`
 	WithoutPeers         map[string]int   `json:"without_peers"`

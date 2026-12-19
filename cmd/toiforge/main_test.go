@@ -65,3 +65,23 @@ func TestBuild(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyReferenceBaseline(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		r := qualityReport{}
+		if enabled {
+			r.Links = references(nil)
+		}
+		data, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var obj map[string]json.RawMessage
+		if err = json.Unmarshal(data, &obj); err != nil {
+			t.Fatal(err)
+		}
+		if raw, exists := obj["links"]; exists != enabled || enabled && string(raw) != "[]" {
+			t.Fatal(string(data))
+		}
+	}
+}
