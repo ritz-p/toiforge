@@ -1906,3 +1906,34 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .sequence-controls { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.75rem; }
 .sequence-controls button { padding:.4rem .6rem; font-size:.9rem; }
 .sequence-controls output { flex-basis:100%; overflow-wrap:anywhere; }
+
+.mastery {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  color: var(--teal);
+  font-size: 13px;
+}
+.mastery progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--teal);
+}
+.personal-level { display: block; color: var(--teal); font-weight: 500; margin-top: 4px; }
+.study-row, .concept-line {
+  border-top: 1px solid #c8deda;
+  padding: 12px 0;
+}
+.study-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.study-row > div { flex: 1 1 210px; min-width: 0; }
+.study-row p { margin: 4px 0 0; font-size: 14px; }
+.study-row button, .concept-line button { font-size: 14px; padding: 10px 14px; }
+.concept-line summary span { margin-left: 12px; color: var(--teal); }
+.concept-line small { display: block; margin: 4px 0 0 18px; }
+.concept-line button { margin: 6px 8px 0 0; }
+.study-timeline { padding-left: 22px; font-size: 14px; }

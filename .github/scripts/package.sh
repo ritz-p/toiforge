@@ -17,7 +17,7 @@ GOOS=js GOARCH=wasm go build -mod=readonly -buildvcs=false -trimpath -ldflags='-
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$root/.cache/web/"
 cp "$(go env GOROOT)/LICENSE" "$root/.cache/web/GO-LICENSE.txt"
 cp LICENSE "$root/"
-cp web/{index.html,style.css,app.js,history-merge.js,sync.js} "$root/web/"
+cp web/{index.html,style.css,app.js,learning.js,history-merge.js,sync.js} "$root/web/"
 # Allowlist only reusable Worker source and the local template. Never ship dev credentials or test identities.
 mkdir -p "$root"/{worker,migrations}
 cp worker/{index,auth,history}.mjs "$root/worker/"
@@ -33,7 +33,7 @@ tar -C "$tmp/test" -xzf "$bundle"
 cd "$tmp/test/toiforge"
 ./toiforge validate -config "$config"
 ./toiforge build -config "$config"
-for file in index.html questions.json style.css app.js quiz.wasm wasm_exec.js GO-LICENSE.txt LICENSE; do
+for file in index.html questions.json style.css app.js learning.js quiz.wasm wasm_exec.js GO-LICENSE.txt LICENSE; do
     test -s "dist/$file"
 done
 cmp dist/quiz.wasm .cache/web/quiz.wasm
