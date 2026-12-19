@@ -639,6 +639,8 @@ function parseBackup(raw) {
       (a.variant_id !== undefined && typeof a.variant_id !== "string") ||
       (a.shuffled !== undefined && typeof a.shuffled !== "boolean") ||
       (a.flipped !== undefined && typeof a.flipped !== "boolean") ||
+      (a.selected_ids !== undefined && (!Array.isArray(a.selected_ids) ||
+        !a.selected_ids.every(id => typeof id === "string"))) ||
       (a.pair_marks !== undefined && (!Array.isArray(a.pair_marks) ||
         !a.pair_marks.every(mark => typeof mark === "boolean"))) ||
       !a.version ||
@@ -694,6 +696,7 @@ function update(q, answers) {
   const old = historyData[q.id];
   if (old && old.version !== q.version) archived.push({ id: q.id, ...old });
   historyData[q.id] = next;
+  if (q.type === "matching" || q.type === "single") event.selected_ids = [...answers];
   events.push(event);
   save();
   return event.correct;
@@ -1293,6 +1296,71 @@ function initSearch() {
   };
 }
 
+// Track at most one observation per source concept per attempt. A different
+// task may reuse the same choice IDs, so never project it onto the base.
+function confusions() {
+  const windows = new Map(), result = new Map();
+  if (!defaults.concept_review) return result;
+  for (let i=events.length-1; i>=0; i--) {
+    const e=events[i], p=byId.get(e.id);
+    if (!p || p.version!==e.version || !record(p)) continue;
+    const v=e.variant_id && p.variants?.find(v=>v.id===e.variant_id);
+    if (e.variant_id && !v) continue;
+    const q=v?.task || p;
+    const rows=new Map();
+    if (q.type==="matching" && q.choices.some(c=>c.concept_id)) {
+      if (e.selected_ids?.length!==q.answers.length) continue;
+      for (const [j,id] of q.answers.entries()) {
+        const a=choiceFor(q,id), b=q.choices.find(c=>c.id===e.selected_ids[j]);
+        if (!a.concept_id || !b) continue;
+        const other=b.concept_id;
+        if (id===b.id) {
+          if (!rows.has(a.concept_id)) rows.set(a.concept_id,true);
+        } else if (!rows.get(a.concept_id)?.other) {
+          // Prefer the first cross-concept error over any same-concept
+          // misses, regardless of their order within this attempt.
+          rows.set(a.concept_id,other && other!==a.concept_id ?
+            {other, term:q.items[j], contrast:q.items[q.answers.indexOf(b.id)], a,b} : false);
+        }
+      }
+    } else if (p.concept_id) {
+      const b=q.type==="single" && !v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
+      const a=q.choices.find(c=>c.id===q.answers[0]);
+      rows.set(p.concept_id,e.correct || (b?.confused_with ? {other:b.confused_with,a,b} : false));
+    }
+    for (const [id,value] of rows) {
+      if (!windows.has(id)) windows.set(id,[]);
+      const recent=windows.get(id);
+      if (recent.length<5) recent.push(value);
+    }
+  }
+  for (const [id,recent] of windows) {
+    for (const [i,x] of recent.entries()) {
+      if (x===true && recent[i+1]===true) break;
+      if (x?.other && recent.slice(0,i).some(y=>y?.other===x.other)) {
+        result.set(id,recent.find(y=>y?.other===x.other));
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+function compareConcepts(box,q) {
+  const pairs=confusions(), ids=new Set([q.concept_id,...q.choices.map(c=>c.concept_id)]);
+  const found=[...ids].find(id=>pairs.has(id));
+  if (!found) return;
+  const {a,b,term,contrast}=pairs.get(found);
+  const section=el("section",undefined,"worked-example");
+  section.append(el("h3","混同しやすい組み合わせ"));
+  for (const [choice,label] of [[a,term],[b,contrast]]) {
+    if (label) section.append(el("strong",label));
+    section.append(markdown(choice.text));
+    if (!label) section.append(markdown(choice.explanation));
+  }
+  box.append(section);
+}
+
 function appendRelated(box,q) {
   const origin = byId.get(q.id);
   const concepts = p=>new Set([p.concept_id,...p.choices.map(c=>c.concept_id)].filter(Boolean));
@@ -1567,7 +1635,8 @@ function todayPlan(now) {
     }
     if (!r) fresh.push(q);
   }
-  const priority = q => progress.get(q.concept_id)?.weak ? 1 : 0;
+  const pairs=confusions();
+  const priority = q => pairs.has(q.concept_id) ? 2 : progress.get(q.concept_id)?.weak ? 1 : 0;
   peers.push(...candidates.values());
   peers.sort((a, b) => priority(b) - priority(a) || Number(!!record(a)) - Number(!!record(b)));
   const earliest = (a, b) => record(a).due - record(b).due;
@@ -1967,6 +2036,10 @@ function magnify(target, label) {
     node.removeAttribute("tabindex");
     if (node.matches("button,input,select")) node.disabled=true;
   }
+  if (copy.querySelector(".sequence-controls")) {
+    copy.querySelector(".sequence-controls").remove();
+    sequenceControls(copy);
+  }
   view.append(copy);
   dialog.append(tools,view);
   document.body.append(dialog);
@@ -1974,10 +2047,34 @@ function magnify(target, label) {
   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
   dialog.showModal();
 }
+function sequenceControls(figure) {
+  const steps=[...figure.querySelectorAll("ol > li")];
+  if (steps.length<2 || figure.querySelector("button,input,select")) return;
+  let at=steps.findIndex(step=>step.hidden);
+  const tools=el("div",undefined,"sequence-controls");
+  const status=el("output");
+  status.setAttribute("aria-live","polite");
+  const back=button("前の手順",()=>show(at-1));
+  const next=button("",()=>show(at<0 ? 1 : at+1));
+  const all=button("全体を表示",()=>show(-1));
+  function show(n) {
+    at=n;
+    steps.forEach((step,i)=>{step.hidden=n>=0 && i>=n;});
+    back.disabled=n<=1;
+    next.textContent=n<0 ? "1手順ずつ見る" : "次の手順";
+    next.disabled=n===steps.length;
+    all.disabled=n<0;
+    status.textContent=n<0 ? "全"+steps.length+"手順" : n+" / "+steps.length+"　"+steps[n-1].textContent;
+  }
+  tools.append(back,next,all,status);
+  figure.append(tools);
+  show(at);
+}
 function readingTools(root) {
   for (const target of root.querySelectorAll("figure,pre,.source-view")) {
     if (target.closest("button,figure figure") || target.parentElement.closest("figure") || target.dataset.reader) continue;
     target.dataset.reader = "ready";
+    if (target.matches(".sequence")) sequenceControls(target);
     const label = target.matches("figure") ? "図を拡大" : "コード・ログを拡大";
     const tool=button(label,()=>magnify(target,label),"link expand-material");
     if (target.previousElementSibling?.matches(".code-tools")) target.previousElementSibling.append(tool);
@@ -2078,6 +2175,16 @@ function onDiagram(q) {
 }
 
 const casePrompts = new Map([
+  ["code_trace","コード実行トレース ・ 各時点の変数の値を選択。同じ値も使えます。"],
+  ["diff_review","差分レビュー ・ 不具合を生む変更を1つ選択"],
+  ["packet_path","パケット経路 ・ 経路図を読み、通過する地点を順に選択"],
+  ["pipeline","パイプライン組み立て ・ データを渡す順にコマンドを選択。実行はしません。"],
+  ["dependency","依存関係の構築 ・ 各処理の直接の依存先を選んで接続"],
+  ["placement","リソース配置 ・ 構成図の各位置に置くものを選択"],
+  ["timeline","ログの時系列復元 ・ 出来事を発生順に選択"],
+  ["test_case","テストケース選択 ・ 不具合が分かる入力を1つ選択"],
+  ["shared_fill","共有候補の穴埋め ・ 空欄ごとに共通の候補から選択。同じ値も使えます。"],
+  ["triage","症状・原因・対処 ・ 症状ごとに原因と対処を対応させます。"],
   ["multi_error","複数の誤り ・ 資料にある誤りをすべて選択"],
   ["command_build","コマンド組み立て ・ 必要な断片を入力順に選択。選んだコマンドは実行しません。"],
   ["state_compare","前後比較 ・ 変化を項目ごとに判定。同じ値も使えます。"],
@@ -2103,7 +2210,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2131,7 +2238,7 @@ function targets(q, buttons) {
 }
 
 function inOrder(q) {
-  return q.type === "command_build" || q.type === "ordering" || q.type === "fill";
+  return ["command_build","pipeline","packet_path","timeline","ordering","fill"].includes(q.type);
 }
 
 function choiceFor(q, id) {
@@ -2181,9 +2288,10 @@ function fillFigure(q, ids) {
 }
 
 function answerFigure(q, ids) {
-  if (q.type === "command_build") {
+  if (["command_build","pipeline","packet_path"].includes(q.type)) {
+    const join = q.type === "pipeline" ? " | " : q.type === "packet_path" ? " → " : " ";
     const pre = el("pre");
-    pre.append(el("code", ids.map(id => markdown(choiceFor(q,id).text).textContent.trim()).join(" ") || "未選択"));
+    pre.append(el("code", ids.map(id => markdown(choiceFor(q,id).text).textContent.trim()).join(join) || "未選択"));
     return pre;
   }
   if (q.type === "fill") return fillFigure(q, ids);
@@ -2450,11 +2558,55 @@ function stageView(q, selected, choices, grade, box, save) {
   };
 }
 
+function uniquePairs(q) {
+  return q.type === "matching" || q.type === "diagram_map";
+}
+function allowedSlot(q, i, id) {
+  return q.type !== "triage" || id.startsWith(i % 2 ? "fix_" : "cause_");
+}
 function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
-  return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
-    (q.type === "grouping" || q.type === "state_compare" || q.type === "state_trace" || new Set(filled).size === filled.length);
+  return ids.every((id,i)=>!id || allowedSlot(q,i,id)) && ids.length === q.items.length && (!grade || filled.length === ids.length) &&
+    (!uniquePairs(q) || new Set(filled).size === filled.length);
+}
+
+function labPreview(q,box,fields) {
+  if (q.type === "triage") {
+    for (let i=0;i<fields.length;i+=2) {
+      const row=el("div",undefined,"triage-row");
+      row.append(el("b",q.items[i].split(" / ")[0]));
+      for (const field of fields.slice(i,i+2)) {
+        const label=field.parentNode;
+        field.setAttribute("aria-label",q.items[fields.indexOf(field)]);
+        label.firstChild.textContent=field===fields[i]?"原因":"対処";
+        row.append(label);
+      }
+      box.append(row);
+    }
+    return;
+  }
+  if (!["dependency","placement","shared_fill","code_trace"].includes(q.type)) return;
+  const preview=el("section",undefined,"lab-preview");
+  preview.setAttribute("aria-live","polite");
+  box.append(preview);
+  return ()=>{
+    const values=fields.map(f=>f.value ? f.selectedOptions[0].textContent : "…");
+    preview.replaceChildren();
+    if (q.type==="placement" || q.type==="shared_fill") {
+      const pre=el("pre");
+      pre.append(el("code",q.panels[0].body.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)-1])));
+      preview.append(pre);
+      readingTools(preview);
+    } else {
+      q.items.forEach((item,i)=>{
+        const row=el("div",undefined,"lab-edge");
+        const dep=q.type==="dependency";
+        row.append(el("span",dep?values[i]:item),el("b",dep?"→":"="),el("span",dep?item:values[i]));
+        preview.append(row);
+      });
+    }
+  };
 }
 
 function pairFields(q, ids, grade, box) {
@@ -2464,7 +2616,7 @@ function pairFields(q, ids, grade, box) {
     const row = el("label");
     const select = el("select");
     select.append(new Option("選んでください", ""));
-    q.choices.forEach(c => select.append(new Option(markdown(c.text).textContent.trim(), c.id)));
+    q.choices.filter(c=>allowedSlot(q,i,c.id)).forEach(c => select.append(new Option(markdown(c.text).textContent.trim(), c.id)));
     select.value = ids[i] || "";
     select.onchange = () => {
       refresh();
@@ -2475,11 +2627,13 @@ function pairFields(q, ids, grade, box) {
     box.append(row);
     return select;
   });
+  const preview = labPreview(q,box,fields);
   function refresh() {
+    preview?.();
     const taken = new Set(fields.map(f => f.value));
     for (const field of fields) {
       for (const o of field.options)
-        o.disabled = (q.type === "matching" || q.type === "diagram_map") && !!o.value && o.value !== field.value && taken.has(o.value);
+        o.disabled = uniquePairs(q) && !!o.value && o.value !== field.value && taken.has(o.value);
     }
     grade.disabled = taken.has("");
   }
@@ -2649,7 +2803,7 @@ function question() {
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
     plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
-  if(q.type === "diagram_map") renderVisuals(prompt);
+  if(["diagram_map","packet_path","placement","dependency"].includes(q.type)) renderVisuals(prompt);
   function previewRepair() {
     const draft = prompt.querySelector(".revision");
     draft.replaceChildren();
@@ -2822,6 +2976,7 @@ function question() {
       );
     for (const ref of q.references || []) link(ref.title, ref.url);
     termsFor(q,box);
+    compareConcepts(box,q);
     readingTools(box);
     appendRelated(box,q);
     const gradeState = session.grades[pos];
@@ -2843,6 +2998,8 @@ function question() {
         topics = q.answers.filter((id,i) => correct || picked[i] !== id)
           .map(id => choiceFor(q,id).concept_id).filter(Boolean);
       }
+      const pairs=confusions();
+      for (const id of [...topics]) if (pairs.has(id)) topics.push(pairs.get(id).other);
       const related = p => topics.includes(p.concept_id) && p.id !== q.id &&
         (!perItem || p.type !== "matching");
       const peers = bank.filter(related);

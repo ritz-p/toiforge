@@ -20,6 +20,7 @@ type Variant struct {
 // Task replaces all presentation and grading fields. Only identity, scope and
 // citations are shared with the original. In particular no old evidence leaks.
 type Task struct {
+	Difficulty     string   `json:"difficulty,omitempty"`
 	Panels         []Panel  `json:"panels,omitempty"`
 	Type           string   `json:"type"`
 	Question       string   `json:"question"`
@@ -39,6 +40,9 @@ type Task struct {
 }
 
 func (t Task) apply(p Problem) Problem {
+	if t.Difficulty != "" {
+		p.Difficulty = t.Difficulty
+	}
 	p.Panels = t.Panels
 	p.Type, p.Question, p.Explanation = t.Type, t.Question, t.Explanation
 	p.Choices, p.Answers, p.Source, p.Evidence = t.Choices, t.Answers, t.Source, t.Evidence

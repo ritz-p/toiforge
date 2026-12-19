@@ -86,6 +86,7 @@ func validate(p quiz.Problem) error {
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
 	check(validPanels(p), "panels")
+	check(validLab(p), "items / panels / answers")
 	check(validSource(p), "source / choice.line")
 	check(!p.Bidirectional || p.Type == "matching", "bidirectional")
 	check(validStages(p), "stages / choice.stage / choice.next")
@@ -98,14 +99,15 @@ func validate(p quiz.Problem) error {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
 		check(c.Formal == "" || p.Type == "matching" && plainLine(c.Formal), "choice.formal")
 		check(c.ConceptID == "" || p.Type == "matching" && idPattern.MatchString(c.ConceptID), "choice.concept_id")
-		if c.ConceptID != "" || c.Formal != "" {
+		check(c.ConfusedWith == "" || p.Type == "single" && p.ConceptID != "" && p.ConceptID != c.ConfusedWith && !slices.Contains(p.Answers, c.ID) && idPattern.MatchString(c.ConfusedWith), "choice.confused_with")
+		if c.ConceptID != "" || c.Formal != "" || c.ConfusedWith != "" {
 			check(!slices.ContainsFunc(p.Variants, func(v quiz.Variant) bool { return len(v.Choices) > 0 }), "item metadata with replacement choices")
 		}
 		ids[c.ID] = true
 	}
 	// A shorter key must be intentional and match the stated number of steps.
-	if p.Type == "command_build" {
-		check(len(p.Answers) >= 2, "command_build")
+	if p.Type == "command_build" || p.Type == "pipeline" || p.Type == "packet_path" || p.Type == "timeline" {
+		check(len(p.Answers) >= 2, p.Type)
 	}
 	if p.Type == "multi_error" || p.Type == "minimal_config" {
 		check(len(p.Answers) < len(p.Choices), "distractor")
