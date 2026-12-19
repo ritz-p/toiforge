@@ -6,6 +6,14 @@ const assert = require("node:assert/strict");
     const p = await browser.newPage();
     await p.goto(process.env.URL);
     await p.waitForFunction(() => typeof bank !== "undefined" && bank?.length && !$("home").disabled);
+    assert.equal(await p.evaluate(() => {
+      const old = byId;
+      try {
+        byId = new Map(["a1","a2","a3","b1","c1"].map(id => [id,{id,concept_id:id[0]}]));
+        const seq = conceptOrder([...byId.keys()],5);
+        return seq.length === 5 && seq.every((v,i)=> !i || v[0] !== seq[i-1][0]);
+      } finally { byId=old; }
+    }),true);
     const ids = await p.evaluate(() => {
       const ids = bank.slice(0,3).map(q=>q.id);
       assessment([[ids[0],ids[1]],[ids[2]]],"test",{n:2});
