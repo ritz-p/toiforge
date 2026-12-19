@@ -86,6 +86,7 @@ func validate(p quiz.Problem) error {
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
 	check(validPanels(p), "panels")
+	check(validLab(p), "items / panels / answers")
 	check(validSource(p), "source / choice.line")
 	check(!p.Bidirectional || p.Type == "matching", "bidirectional")
 	check(validStages(p), "stages / choice.stage / choice.next")
@@ -104,8 +105,8 @@ func validate(p quiz.Problem) error {
 		ids[c.ID] = true
 	}
 	// A shorter key must be intentional and match the stated number of steps.
-	if p.Type == "command_build" {
-		check(len(p.Answers) >= 2, "command_build")
+	if p.Type == "command_build" || p.Type == "pipeline" || p.Type == "packet_path" || p.Type == "timeline" {
+		check(len(p.Answers) >= 2, p.Type)
 	}
 	if p.Type == "multi_error" || p.Type == "minimal_config" {
 		check(len(p.Answers) < len(p.Choices), "distractor")

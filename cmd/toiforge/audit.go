@@ -47,21 +47,24 @@ func distribution(title string, problems []quiz.Problem) setReport {
 		if q.ConceptID != "" {
 			s.ConceptFrequency[q.ConceptID]++
 		}
-		count := func(kind string) {
+		count := func(kind, level string) {
+			if level == "" {
+				level = q.Difficulty
+			}
 			s.Presentations++
 			s.PatternTypes[kind]++
-			s.PatternDifficulty[q.Difficulty]++
+			s.PatternDifficulty[level]++
 			if s.TypeLevels[kind] == nil {
 				s.TypeLevels[kind] = map[string]int{}
 			}
-			s.TypeLevels[kind][q.Difficulty]++
+			s.TypeLevels[kind][level]++
 		}
-		count(q.Type)
+		count(q.Type, q.Difficulty)
 		for _, v := range q.Variants {
 			if v.Task != nil {
-				count(v.Task.Type)
+				count(v.Task.Type, v.Task.Difficulty)
 			} else {
-				count(q.Type)
+				count(q.Type, q.Difficulty)
 			}
 		}
 		s.Types[q.Type]++

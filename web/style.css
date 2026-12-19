@@ -1893,3 +1893,11 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .worked summary,.glossary summary {font-weight:700;cursor:pointer;padding:12px 0;color:#126959}
 .worked-example mark {background:#ffe6a2;color:#29230f;box-shadow:0 0 0 2px #ffe6a2}
 .worked-example {padding:0 0 12px;overflow-wrap:anywhere}
+
+#quiz .pair-fields .triage-row {display:grid; grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:center}
+#quiz .triage-row label {display:grid;grid-template-columns:1fr;min-width:0;gap:4px}
+#quiz .triage-row select {width:100%;min-width:0}
+.lab-preview {padding:12px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.lab-edge {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;margin:6px 0;align-items:center}
+.lab-edge span {padding:8px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere;text-align:center}
+@media(max-width:700px){#quiz .pair-fields .triage-row{grid-template-columns:1fr}}

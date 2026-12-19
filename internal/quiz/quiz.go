@@ -42,6 +42,12 @@ type Panel struct {
 // Interaction selects the answer model without losing the case name in history.
 func Interaction(kind string) string {
 	switch kind {
+	case "code_trace", "dependency", "placement", "shared_fill", "triage":
+		return "state_trace"
+	case "diff_review", "test_case":
+		return "single"
+	case "packet_path", "pipeline", "timeline":
+		return "ordering"
 	case "multi_error":
 		return "multiple"
 	case "command_build":
@@ -62,6 +68,26 @@ func Interaction(kind string) string {
 
 func CaseName(kind string) string {
 	switch kind {
+	case "code_trace":
+		return "コード実行トレース"
+	case "diff_review":
+		return "差分レビュー"
+	case "packet_path":
+		return "パケット経路"
+	case "pipeline":
+		return "パイプライン組み立て"
+	case "dependency":
+		return "依存関係の構築"
+	case "placement":
+		return "リソース配置"
+	case "timeline":
+		return "ログの時系列復元"
+	case "test_case":
+		return "テストケース選択"
+	case "shared_fill":
+		return "共有候補の穴埋め"
+	case "triage":
+		return "症状・原因・対処"
 	case "multi_error":
 		return "複数の誤り"
 	case "command_build":

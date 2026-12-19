@@ -732,3 +732,14 @@ audit の overall と sets は問題番号単位の types、difficulty、concept
 資料と Markdown の言語付きコードは Go、Bash、sh、HCL、JSON、YAML、TOML の構文を解析します。抜粋や意図的な誤りも候補に含まれます。穴を示す □ は対象外です。コードを実行したり、コマンド固有のオプションや型を検証したりはしません。
 
 `toiforge audit -check-links -link-baseline previous.json` は前回のリンク検査 JSON と比較して、最終転送先、双方にある ETag または Last-Modified が変わった場合に changed を出力します。サーバーが更新情報を返さないページや、動的な応答は個別確認が必要です。
+
+### 資料から解く応用形式
+
+以下の形式は通常問題と variants の task の両方に使えます。各問に panels を1点以上指定します。task の difficulty を省略すると元の難易度を引き継ぎます。問題集の抽出には元の難易度を使い、表示とパターン別の集計では指定した難易度を使います。
+
+- code_trace は items に変数名と時点を置き、それぞれの値を選びます。
+- diff_review と test_case では差分や実装の資料を見て変更箇所や入力を1つ選びます。
+- packet_path、pipeline、timeline はそれぞれ地点、コマンド、出来事を順番に選びます。余分な候補があれば pick で選ぶ個数を指定します。コマンドのプレビューは実行されません。
+- dependency は items に処理名、候補にその直接の前提を指定します。選ぶと前提から処理への矢印を表示します。
+- placement と shared_fill は先頭の資料の {{1}}、{{2}} などを items の順に埋めます。同じ候補を複数回選べます。
+- triage は items に「接続失敗 / 原因」「接続失敗 / 対処」のように同一症状の2行を対にして2症状以上を指定します。選択肢 ID の先頭を cause_ と fix_ に分け、それぞれ2つ以上用意します。

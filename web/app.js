@@ -2078,6 +2078,16 @@ function onDiagram(q) {
 }
 
 const casePrompts = new Map([
+  ["code_trace","コード実行トレース ・ 各時点の変数の値を選択。同じ値も使えます。"],
+  ["diff_review","差分レビュー ・ 不具合を生む変更を1つ選択"],
+  ["packet_path","パケット経路 ・ 経路図を読み、通過する地点を順に選択"],
+  ["pipeline","パイプライン組み立て ・ データを渡す順にコマンドを選択。実行はしません。"],
+  ["dependency","依存関係の構築 ・ 各処理の直接の依存先を選んで接続"],
+  ["placement","リソース配置 ・ 構成図の各位置に置くものを選択"],
+  ["timeline","ログの時系列復元 ・ 出来事を発生順に選択"],
+  ["test_case","テストケース選択 ・ 不具合が分かる入力を1つ選択"],
+  ["shared_fill","共有候補の穴埋め ・ 空欄ごとに共通の候補から選択。同じ値も使えます。"],
+  ["triage","症状・原因・対処 ・ 症状ごとに原因と対処を対応させます。"],
   ["multi_error","複数の誤り ・ 資料にある誤りをすべて選択"],
   ["command_build","コマンド組み立て ・ 必要な断片を入力順に選択。選んだコマンドは実行しません。"],
   ["state_compare","前後比較 ・ 変化を項目ごとに判定。同じ値も使えます。"],
@@ -2103,7 +2113,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2131,7 +2141,7 @@ function targets(q, buttons) {
 }
 
 function inOrder(q) {
-  return q.type === "command_build" || q.type === "ordering" || q.type === "fill";
+  return ["command_build","pipeline","packet_path","timeline","ordering","fill"].includes(q.type);
 }
 
 function choiceFor(q, id) {
@@ -2181,9 +2191,10 @@ function fillFigure(q, ids) {
 }
 
 function answerFigure(q, ids) {
-  if (q.type === "command_build") {
+  if (["command_build","pipeline","packet_path"].includes(q.type)) {
+    const join = q.type === "pipeline" ? " | " : q.type === "packet_path" ? " → " : " ";
     const pre = el("pre");
-    pre.append(el("code", ids.map(id => markdown(choiceFor(q,id).text).textContent.trim()).join(" ") || "未選択"));
+    pre.append(el("code", ids.map(id => markdown(choiceFor(q,id).text).textContent.trim()).join(join) || "未選択"));
     return pre;
   }
   if (q.type === "fill") return fillFigure(q, ids);
@@ -2450,11 +2461,55 @@ function stageView(q, selected, choices, grade, box, save) {
   };
 }
 
+function uniquePairs(q) {
+  return q.type === "matching" || q.type === "diagram_map";
+}
+function allowedSlot(q, i, id) {
+  return q.type !== "triage" || id.startsWith(i % 2 ? "fix_" : "cause_");
+}
 function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
-  return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
-    (q.type === "grouping" || q.type === "state_compare" || q.type === "state_trace" || new Set(filled).size === filled.length);
+  return ids.every((id,i)=>!id || allowedSlot(q,i,id)) && ids.length === q.items.length && (!grade || filled.length === ids.length) &&
+    (!uniquePairs(q) || new Set(filled).size === filled.length);
+}
+
+function labPreview(q,box,fields) {
+  if (q.type === "triage") {
+    for (let i=0;i<fields.length;i+=2) {
+      const row=el("div",undefined,"triage-row");
+      row.append(el("b",q.items[i].split(" / ")[0]));
+      for (const field of fields.slice(i,i+2)) {
+        const label=field.parentNode;
+        field.setAttribute("aria-label",q.items[fields.indexOf(field)]);
+        label.firstChild.textContent=field===fields[i]?"原因":"対処";
+        row.append(label);
+      }
+      box.append(row);
+    }
+    return;
+  }
+  if (!["dependency","placement","shared_fill","code_trace"].includes(q.type)) return;
+  const preview=el("section",undefined,"lab-preview");
+  preview.setAttribute("aria-live","polite");
+  box.append(preview);
+  return ()=>{
+    const values=fields.map(f=>f.value ? f.selectedOptions[0].textContent : "…");
+    preview.replaceChildren();
+    if (q.type==="placement" || q.type==="shared_fill") {
+      const pre=el("pre");
+      pre.append(el("code",q.panels[0].body.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)-1])));
+      preview.append(pre);
+      readingTools(preview);
+    } else {
+      q.items.forEach((item,i)=>{
+        const row=el("div",undefined,"lab-edge");
+        const dep=q.type==="dependency";
+        row.append(el("span",dep?values[i]:item),el("b",dep?"→":"="),el("span",dep?item:values[i]));
+        preview.append(row);
+      });
+    }
+  };
 }
 
 function pairFields(q, ids, grade, box) {
@@ -2464,7 +2519,7 @@ function pairFields(q, ids, grade, box) {
     const row = el("label");
     const select = el("select");
     select.append(new Option("選んでください", ""));
-    q.choices.forEach(c => select.append(new Option(markdown(c.text).textContent.trim(), c.id)));
+    q.choices.filter(c=>allowedSlot(q,i,c.id)).forEach(c => select.append(new Option(markdown(c.text).textContent.trim(), c.id)));
     select.value = ids[i] || "";
     select.onchange = () => {
       refresh();
@@ -2475,11 +2530,13 @@ function pairFields(q, ids, grade, box) {
     box.append(row);
     return select;
   });
+  const preview = labPreview(q,box,fields);
   function refresh() {
+    preview?.();
     const taken = new Set(fields.map(f => f.value));
     for (const field of fields) {
       for (const o of field.options)
-        o.disabled = (q.type === "matching" || q.type === "diagram_map") && !!o.value && o.value !== field.value && taken.has(o.value);
+        o.disabled = uniquePairs(q) && !!o.value && o.value !== field.value && taken.has(o.value);
     }
     grade.disabled = taken.has("");
   }
@@ -2649,7 +2706,7 @@ function question() {
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
     plan ? [optionsBox, plan.panel, grade] : [optionsBox, grade];
   const prompt = panel.querySelector(".prompt");
-  if(q.type === "diagram_map") renderVisuals(prompt);
+  if(["diagram_map","packet_path","placement","dependency"].includes(q.type)) renderVisuals(prompt);
   function previewRepair() {
     const draft = prompt.querySelector(".revision");
     draft.replaceChildren();
