@@ -585,6 +585,15 @@ function appendWeakTopics(panel) {
   panel.append(section);
 }
 
+// Only retain fields used by the quiz, including optional fields from older
+// versions. Never forward arbitrary metadata from an imported file.
+const attemptFields = [
+  "id", "version", "concept_id", "variant_id", "exercise", "format",
+  "at", "duration_ms", "elapsed_ms", "correct", "first", "related",
+  "layout", "decoration", "retrieval", "flipped", "shuffled", "order",
+  "selected_ids", "pair_marks", "event_id",
+];
+const validHistoryID = id => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id);
 function parseBackup(raw) {
   const data = JSON.parse(raw);
   if (
@@ -594,10 +603,10 @@ function parseBackup(raw) {
     Array.isArray(data.records)
   )
     throw Error();
-  const copy = Object.create(null);
-  for (const [id, r] of Object.entries(data.records)) {
+  function cleanRecord(id, r) {
     if (
-      !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id) ||
+      !validHistoryID(id) ||
+      !r || r.version > 2147483647 || r.attempts >= 2147483647 ||
       ![r.version, r.attempts, r.correct, r.streak, r.last, r.due].every(
         (i) => Number.isSafeInteger(i) && i >= 0,
       ) ||
@@ -610,7 +619,7 @@ function parseBackup(raw) {
       r.due < r.last
     )
       throw Error();
-    copy[id] = {
+    return {
       version: r.version,
       attempts: r.attempts,
       correct: r.correct,
@@ -620,17 +629,21 @@ function parseBackup(raw) {
       ...(r.last_variant ? {last_variant: r.last_variant} : {}),
     };
   }
+  const copy = Object.create(null);
+  for (const [id, r] of Object.entries(data.records)) copy[id] = cleanRecord(id, r);
   if (data.schema === 1) return { records: copy, events: [], archived: [] };
   if (!Array.isArray(data.events) || !Array.isArray(data.archived))
     throw Error();
-  for (const r of data.archived) {
-    if (typeof r?.id !== "string") throw Error();
-    parseBackup(JSON.stringify({ schema: 1, records: { [r.id]: r } }));
-  }
-  for (const a of data.events) {
+  const archived = data.archived.map(r => {
+    return {id:r.id, ...cleanRecord(r.id, r)};
+  });
+  const events = data.events.map(a => {
     if (
-      !a ||
-      ![a.id, a.concept_id, a.format, a.layout, a.decoration].every(
+      !a || !validHistoryID(a.id) ||
+      a.version > 2147483647 || a.at > 8640000000000000 ||
+      (a.exercise !== undefined && typeof a.exercise !== "string") ||
+      (a.event_id !== undefined && typeof a.event_id !== "string") ||
+      ![a.concept_id, a.format, a.layout, a.decoration].every(
         (v) => typeof v === "string",
       ) ||
       ![a.correct, a.first, a.related, a.retrieval].every(
@@ -651,8 +664,12 @@ function parseBackup(raw) {
       !a.order.every((id) => typeof id === "string")
     )
       throw Error();
-  }
-  return { records: copy, events: data.events, archived: data.archived };
+    const event = {};
+    for (const field of attemptFields)
+      if (Object.hasOwn(a, field)) event[field] = a[field];
+    return event;
+  });
+  return { records: copy, events, archived };
 }
 function restore(data) {
   historyData = data.records;
@@ -1812,6 +1829,11 @@ function showHistory() {
   file.hidden = true;
   file.onchange = async () => {
     if (!file.files.length) return;
+    if (file.files[0].size > 16 * 1024 * 1024) {
+      file.value = "";
+      alert("履歴ファイルは 16 MiB 以下にしてください。");
+      return;
+    }
     try {
       const data = parseBackup(await file.files[0].text());
       if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
