@@ -94,11 +94,12 @@ type config struct {
 	CategorySlugs map[string]string `toml:"category_slugs"`
 	Favicon       string            `toml:"favicon"`
 	icon          []byte
-	Sets          []problemSet  `toml:"sets"`
-	Learning      quiz.Settings `toml:"learning"`
-	Title         string        `toml:"title"`
-	Blog          string        `toml:"blog_url"`
-	Content       string        `toml:"content"`
+	Sets          []problemSet      `toml:"sets"`
+	Glossary      map[string]string `toml:"glossary"`
+	Learning      quiz.Settings     `toml:"learning"`
+	Title         string            `toml:"title"`
+	Blog          string            `toml:"blog_url"`
+	Content       string            `toml:"content"`
 }
 
 func (c *config) loadPreview(dir string) error {
@@ -133,6 +134,10 @@ func (c *config) loadPreview(dir string) error {
 	return nil
 }
 
+func (c config) GlossaryJSON() (string, error) {
+	b, e := json.Marshal(c.Glossary)
+	return string(b), e
+}
 func (c config) LearningJSON() (string, error) {
 	b, e := json.Marshal(c.Learning)
 	return string(b), e
@@ -184,6 +189,11 @@ func run(args []string) error {
 	}
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&cfg); err != nil {
 		return err
+	}
+	for k, v := range cfg.Glossary {
+		if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
+			return fmt.Errorf("glossary: empty term or definition")
+		}
 	}
 	if err := cfg.Learning.Validate(); err != nil {
 		return err

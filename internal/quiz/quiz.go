@@ -33,6 +33,7 @@ type Reference struct {
 	URL   string `json:"url"`
 }
 type Panel struct {
+	Focus    []int  `json:"focus,omitempty"`
 	Title    string `json:"title"`
 	Body     string `json:"body"`
 	Language string `json:"language,omitempty"`

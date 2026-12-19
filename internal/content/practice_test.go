@@ -62,3 +62,16 @@ func TestPracticeInteractions(t *testing.T) {
 		})
 	}
 }
+
+func TestFocusRows(t *testing.T) {
+	p := quiz.Problem{Type: "multi_error", Panels: []quiz.Panel{{Title: "log", Body: "a\n\nb\n", Focus: []int{1, 3}}}}
+	if !validPanels(p) {
+		t.Fatal("active rows")
+	}
+	for _, invalid := range [][]int{{0}, {2}, {4}, {1, 1}, {3, 1}} {
+		p.Panels[0].Focus = invalid
+		if validPanels(p) {
+			t.Fatal(invalid)
+		}
+	}
+}

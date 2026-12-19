@@ -53,6 +53,14 @@ func validPanels(p quiz.Problem) bool {
 		if strings.TrimSpace(panel.Body) == "" || panel.Language != "" && !idPattern.MatchString(panel.Language) {
 			return false
 		}
+		lines := strings.Split(strings.TrimSuffix(panel.Body, "\n"), "\n")
+		prev := 0
+		for _, n := range panel.Focus {
+			if n <= prev || n > len(lines) || strings.TrimSpace(lines[n-1]) == "" {
+				return false
+			}
+			prev = n
+		}
 		titles = append(titles, panel.Title)
 	}
 	return validList(titles)
