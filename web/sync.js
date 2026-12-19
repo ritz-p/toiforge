@@ -76,8 +76,12 @@ const accountSync = (() => {
       for (const name of Object.keys(localStorage)) {
         if (!name.startsWith(guest+":") || name.endsWith(":pause")) continue;
         try {
-          const stamp = JSON.parse(localStorage.getItem(name))?.savedAt;
-          if (Number.isFinite(stamp) && stamp < Date.now()-7*86400000) {
+          const data = JSON.parse(localStorage.getItem(name));
+          const stamp = data?.savedAt;
+          if (!Number.isFinite(stamp) || stamp > Date.now()) {
+            // Existing unsent answers get one bounded migration window.
+            localStorage.setItem(name,JSON.stringify({...data,savedAt:Date.now()}));
+          } else if (stamp < Date.now()-7*86400000) {
             localStorage.removeItem(name);
             localStorage.removeItem(name+":pause");
             sessionStorage.removeItem(roundsKey+name.slice(guest.length));
@@ -121,8 +125,8 @@ const accountSync = (() => {
       flush();
     }, 60000);
   }
-  function locked(action) {
-    return navigator.locks ? navigator.locks.request(key, action) : Promise.resolve().then(action);
+  function locked(action, name = key) {
+    return navigator.locks ? navigator.locks.request(name, action) : Promise.resolve().then(action);
   }
   function save(extra) {
     if (!writable) throw Error();
@@ -157,25 +161,30 @@ const accountSync = (() => {
       }
       const remote = response.status === 204 ? {...empty(), generation:"0"} : read(await response.text());
       remote.etag = response.headers.get("ETag");
-      const local = cached();
-      if (paused || !writable) return false;
-      if (before !== local.generation) continue;
-      // A delete is authoritative, including when a paused device comes back.
-      if (local.generation !== undefined && local.generation !== remote.generation) {
-        clearSessions();
-        install(remote, false);
-        message("別の端末で削除された履歴を反映しました。");
-        if (ready) location.reload();
-        return true;
-      }
-      if (!local.dirty) {
-        install(remote, false);
-        message("同期済み");
-        return true;
-      }
-      const next = {...combine(local, remote), generation:remote.generation};
-      install(next, true);
-      const snapshot = localStorage.getItem(key);
+      const prepared = await locked(() => {
+        const local = cached();
+        if (paused || !writable) return false;
+        if (before !== local.generation) return null;
+        // A delete is authoritative, including when a paused device comes back.
+        if (local.generation !== undefined && local.generation !== remote.generation) {
+          clearSessions();
+          install(remote, false);
+          message("別の端末で削除された履歴を反映しました。");
+          if (ready) location.reload();
+          return true;
+        }
+        if (!local.dirty) {
+          install(remote, false);
+          message("同期済み");
+          return true;
+        }
+        const next = {...combine(local, remote), generation:remote.generation};
+        install(next, true);
+        return {next, snapshot:localStorage.getItem(key)};
+      });
+      if (prepared === null) continue;
+      if (typeof prepared === "boolean") return prepared;
+      const {next, snapshot} = prepared;
       try {
         const result = await api("history", "PUT", {...condition(response), "Content-Type":"application/json"}, JSON.stringify(next));
         next.etag = result.headers.get("ETag");
@@ -184,8 +193,11 @@ const accountSync = (() => {
         throw error;
       }
       if (!own() || !writable) return false;
-      if (snapshot !== localStorage.getItem(key)) continue;
-      install(next, false);
+      if (!await locked(() => {
+        if (snapshot !== localStorage.getItem(key)) return false;
+        install(next, false);
+        return true;
+      })) continue;
       message("同期済み");
       return true;
     }
@@ -198,7 +210,8 @@ const accountSync = (() => {
     timer = undefined;
     message("同期しています…");
     // Serialize fetch/merge/upload across tabs using the same account.
-    const job = locked(() => own() && !paused && exchange());
+    // Network latency must never keep an answer from reaching local storage.
+    const job = locked(() => own() && !paused && exchange(), key + ":network");
     running = job.catch(error => {
       if (error.status === 401) message("ログイン期限が切れました。再読み込みしてログインしてください。");
       else if (error.status === 409) message("保存済みの回答が欠けるため同期を中止しました。端末の履歴を JSON で保存してください。");
@@ -225,12 +238,15 @@ const accountSync = (() => {
       message("ログインを開始できません。再読み込みしてください。");
     }
   }
+  async function allowLogout() {
+    if (!paused) await flush();
+    let unsent = true;
+    try { unsent = !writable || cached().dirty; } catch {}
+    return !unsent || confirm("未送信の変更が失われます。JSON を保存せずにログアウトしますか？");
+  }
   async function logout() {
     try {
-      if (!paused) await flush();
-      let unsent = true;
-      try { unsent = !writable || cached().dirty; } catch {}
-      if (unsent && !confirm("未送信の変更が失われます。JSON を保存せずにログアウトしますか？")) return;
+      if (!await allowLogout()) return;
       await api("logout", "POST");
       clearTimeout(timer);
       clearSessions();
@@ -285,6 +301,7 @@ const accountSync = (() => {
     }, style);
   }
   async function revoke(path) {
+    if (path === "devices" && !await allowLogout()) return;
     if (!confirm(path === "account" ? "退会するとクラウドの履歴・アカウント・全連携とこの端末の未送信回答を削除します。元に戻せません。退会しますか？" : "選択した操作を実行しますか？")) return;
     try {
       const response = await api(path, "DELETE");

@@ -41,7 +41,13 @@ async function run(engine) {
     const a = await device();
     await answer(a);
     assert.equal(await count(a),1);
+    await a.evaluate(() => {
+      localStorage.setItem("toideck:history:v1:old",JSON.stringify({dirty:true}));
+      localStorage.setItem("toideck:history:v1:expired",JSON.stringify({dirty:true,savedAt:1}));
+    });
     await auth(a,"Google でログイン");
+    assert.ok(await a.evaluate(() => JSON.parse(localStorage.getItem("toideck:history:v1:old")).savedAt));
+    assert.equal(await a.evaluate(() => localStorage.getItem("toideck:history:v1:expired")),null);
     assert.equal(await count(a),0);
     assert.equal(await a.evaluate(() => document.cookie.includes("toi_session")),false);
     await click(a,"ゲスト履歴を取り込む");
@@ -97,7 +103,20 @@ async function run(engine) {
     const tab = await a.context().newPage();
     await tab.goto(site + "/history");
     await wait(tab);
+    let unblock, entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    const gate = new Promise(resolve => { unblock = resolve; });
+    await a.route("**/api/history",async route => {
+      entered();
+      await gate;
+      await route.continue();
+    },{times:1});
+    const pending = a.evaluate(() => sync.flush());
+    await started;
     await Promise.all([answer(a),answer(tab)]);
+    await a.waitForFunction(() => JSON.parse(localStorage.getItem(key)).events.length === 7);
+    unblock();
+    await pending;
     await Promise.all([a,tab].map(p => p.evaluate(() => sync.flush())));
     await a.reload();
     await wait(a);

@@ -40,3 +40,8 @@ const newer = {...blank, records:{q:{...old.records.q,last:20,due:23}}};
 const merged = combine(newer,{...blank, events:[event(10,false)]});
 assert.deepEqual(merged.records.q,{...newer.records.q,attempts:9});
 assert.deepEqual(combine(merged,merged),merged);
+
+const mixed = combine(newer,{...blank,events:[event(10,false),event(30,true)]});
+assert.equal(mixed.records.q.streak,3);
+assert.deepEqual(combine(mixed,mixed),mixed);
+assert.equal(combine(mixed,{...blank,events:[event(40,true)]}).records.q.streak,4);
