@@ -3,7 +3,8 @@ const $ = (id) => document.getElementById(id);
 const defaults = JSON.parse(document.body.dataset.learning);
 const siteURL = document.body.dataset.site;
 const assetRoot = siteURL ? "/" : "";
-const key = "toideck:history:v1";
+const sync = typeof accountSync === "undefined" ? null : accountSync;
+let key = "toideck:history:v1";
 const sets = [];
 const childPicks = new Map();
 let canMix = false;
@@ -603,7 +604,7 @@ function parseBackup(raw) {
     Array.isArray(data.records)
   )
     throw Error();
-  function cleanRecord(id, r) {
+  function cleanRecord(id, r, nested = false) {
     if (
       !validHistoryID(id) ||
       !r || r.version > 2147483647 || r.attempts >= 2147483647 ||
@@ -619,7 +620,14 @@ function parseBackup(raw) {
       r.due < r.last
     )
       throw Error();
+    let prefix;
+    if (r.prefix !== undefined) {
+      if (nested || r.prefix?.version !== r.version || r.prefix.attempts >= r.attempts ||
+          r.prefix.correct > r.correct || r.prefix.last > r.last) throw Error();
+      prefix = cleanRecord(id,r.prefix,true);
+    }
     return {
+      ...(prefix ? {prefix} : {}),
       version: r.version,
       attempts: r.attempts,
       correct: r.correct,
@@ -688,8 +696,10 @@ function backup() {
 function save() {
   if (!writable) return;
   try {
-    localStorage.setItem(key, backup());
+    if (sync?.active) sync.save();
+    else localStorage.setItem(key, backup());
   } catch {
+    if (sync?.active) writable = false;
     notice("履歴を保存できません。学習履歴から JSON を保存してください。");
   }
 }
@@ -712,15 +722,20 @@ function update(q, answers) {
   });
   const old = historyData[q.id];
   if (old && old.version !== q.version) archived.push({ id: q.id, ...old });
+  if (old?.version === q.version) {
+    if (old.prefix) next.prefix = old.prefix;
+    else if (!events.some(e => e.id === q.id && e.version === q.version)) next.prefix = old;
+  }
   historyData[q.id] = next;
   if (q.type === "matching" || q.type === "single") event.selected_ids = [...answers];
+  if (sync && crypto.randomUUID) event.event_id = crypto.randomUUID();
   events.push(event);
   save();
   return event.correct;
 }
 // History entries point into one shared round. Revisiting an earlier entry
 // must see grades recorded later, never a stale, answerable copy.
-const roundsKey = "toideck:rounds:v1";
+let roundsKey = "toideck:rounds:v1";
 let sessions = new Map(),
   session,
   restoring = false;
@@ -943,6 +958,7 @@ function visit(state) {
   restoring = true;
   try {
     controls(state?.fields);
+    sync?.restoreOptions();
     switch (state?.view) {
       case "history":
         return showHistory();
@@ -1008,6 +1024,7 @@ function leave() {
   )
     return false;
   pauseTimer();
+  if (playing) sync?.flush();
   playing = false;
   return true;
 }
@@ -1801,7 +1818,7 @@ function showHistory() {
   display(
     "history",
     "学習履歴",
-    "このブラウザに保存された、現在の問題の記録です。",
+    sync?.active ? "ログイン中のアカウントの記録です。" : "このブラウザに保存された、現在の問題の記録です。",
   );
   const panel = $("history"),
     actions = el("div", undefined, "actions");
@@ -1818,6 +1835,7 @@ function showHistory() {
     ),
     actions,
   );
+  sync?.render(panel);
   appendWeakTopics(panel);
   appendPairHistory(panel);
   appendPatterns(panel, rows);
@@ -1836,7 +1854,13 @@ function showHistory() {
     }
     try {
       const data = parseBackup(await file.files[0].text());
-      if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
+      if (sync?.active) {
+        if (confirm("このファイルの回答をアカウントの履歴に追加しますか？")) {
+          await sync.save(data);
+          await sync.flush();
+          showHistory();
+        }
+      } else if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
         clearSessions();
         restore(data);
         writable = true;
@@ -1860,7 +1884,9 @@ function showHistory() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }),
-    button("読み込む", () => file.click()),
+    button(sync?.active ? "JSON を統合" : "読み込む", () => file.click()),
+  );
+  if (!sync?.active) actions.append(
     button(
       "履歴を全削除",
       () => {
@@ -3122,6 +3148,7 @@ function question() {
 }
 function finish() {
   playing = false;
+  sync?.flush();
   const panel = $("quiz");
   const missed = round
     .filter((_, i) => !session.grades[i].correct)
@@ -3159,6 +3186,7 @@ function finish() {
   window.scrollTo(0, 0);
 }
 async function init() {
+  await sync?.open();
   try {
     const raw = localStorage.getItem(key);
     if (raw) restore(parseBackup(raw));
@@ -3166,6 +3194,7 @@ async function init() {
     writable = false;
     notice("保存済みの履歴を読み込めません。今回は一時保存のみです。");
   }
+  if (sync?.active && writable) await sync.flush();
   const go = new Go();
   const [data, wasm] = await Promise.all([
     fetch(assetRoot + "questions.json").then((r) => r.json()),
@@ -3225,6 +3254,7 @@ async function init() {
   $("records").disabled = false;
   $("home").onclick = home;
   $("records").onclick = showHistory;
+  sync?.bind();
   $("loading").hidden = true;
   loadSessions();
   history.scrollRestoration = "manual";
@@ -3233,6 +3263,7 @@ async function init() {
   window.addEventListener("pagehide", pauseTimer);
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) {
+      if (sync) return location.reload();
       loadSessions();
       visit(history.state);
     }

@@ -17,7 +17,12 @@ GOOS=js GOARCH=wasm go build -mod=readonly -buildvcs=false -trimpath -ldflags='-
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$root/.cache/web/"
 cp "$(go env GOROOT)/LICENSE" "$root/.cache/web/GO-LICENSE.txt"
 cp LICENSE "$root/"
-cp web/{index.html,style.css,app.js} "$root/web/"
+cp web/{index.html,style.css,app.js,history-merge.js,sync.js} "$root/web/"
+# Allowlist only reusable Worker source and the local template. Never ship dev credentials or test identities.
+mkdir -p "$root"/{worker,migrations}
+cp worker/{index,auth,history}.mjs "$root/worker/"
+cp migrations/*.sql "$root/migrations/"
+cp wrangler.sync.toml .dev.vars.example "$root/"
 bundle="$PWD/artifact/toiforge-linux-amd64.tar.gz"
 tar --sort=name --mtime=@0 --owner=0 --group=0 -C "$tmp" -czf "$bundle" toiforge
 
@@ -33,3 +38,15 @@ for file in index.html questions.json style.css app.js quiz.wasm wasm_exec.js GO
 done
 cmp dist/quiz.wasm .cache/web/quiz.wasm
 grep -Fxq "  Content-Security-Policy: frame-ancestors 'none'" dist/_headers
+test ! -e dist/sync.js
+test ! -e dist/worker
+test ! -e .dev.vars
+test -s worker/index.mjs
+test -s migrations/0001_accounts.sql
+test -s migrations/0002_recent_authentication.sql
+printf 'account_sync = true\nsite_url = "https://example.org"\n' > "$tmp/test.toml"
+cat "$config" >> "$tmp/test.toml"
+./toiforge build -config "$tmp/test.toml" -content "$(dirname "$config")/example/content"
+test -s dist/history-merge.js
+test -s dist/sync.js
+grep -q 'src="/sync.js"' dist/index.html
