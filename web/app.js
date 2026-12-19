@@ -546,6 +546,7 @@ function parseBackup(raw) {
       ![r.version, r.attempts, r.correct, r.streak, r.last, r.due].every(
         (i) => Number.isSafeInteger(i) && i >= 0,
       ) ||
+      (r.last_variant !== undefined && typeof r.last_variant !== "string") ||
       !r.version ||
       !r.attempts ||
       r.correct > r.attempts ||
@@ -561,6 +562,7 @@ function parseBackup(raw) {
       streak: r.streak,
       last: r.last,
       due: r.due,
+      ...(r.last_variant ? {last_variant: r.last_variant} : {}),
     };
   }
   if (data.schema === 1) return { records: copy, events: [], archived: [] };
@@ -598,6 +600,12 @@ function parseBackup(raw) {
 function restore(data) {
   historyData = data.records;
   events = data.events;
+  // Backups made before rotation tracked variant IDs in events only.
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i], r = historyData[e.id];
+    if (r?.version === e.version && r.last === e.at && r.last_variant === undefined)
+      r.last_variant = e.variant_id || "";
+  }
   archived = data.archived;
 }
 function backup() {

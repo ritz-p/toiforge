@@ -141,6 +141,35 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 	return item, nil
 }
 
+// rotate keeps the original in the cycle. Explicit formats get first
+// preference, except for the exact task answered last time.
+func rotate(p Problem, rec Record, mode string) (Problem, string) {
+	if rec.Attempts == 0 || len(p.Variants) == 0 {
+		return p, mode
+	}
+	last := -1
+	var preferred []Variant
+	for i, v := range p.Variants {
+		if v.ID == rec.LastVariant {
+			last = i
+			continue
+		}
+		if v.Kind == mode {
+			preferred = append(preferred, v)
+		}
+	}
+	if len(preferred) > 0 {
+		p.Variants = preferred
+		return p, mode
+	}
+	if last+1 == len(p.Variants) {
+		return p, "standard"
+	}
+	v := p.Variants[last+1]
+	p.Variants = []Variant{v}
+	return p, v.Kind
+}
+
 type Session struct {
 	Groups   [][]string
 	Now      int64
@@ -184,6 +213,9 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 	out := make([]Item, 0, len(ps))
 	for _, p := range ps {
 		plan := plans[p.ID]
+		if s.Settings.RotateVariants {
+			p, plan.mode = rotate(p, Current(s.Records, p), plan.mode)
+		}
 		item, err := present(p, plan.mode, plan.settings.ShuffleChoices, r)
 		if err != nil {
 			return nil, err
