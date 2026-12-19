@@ -1083,6 +1083,8 @@ function conceptOrder(ids, count) {
   const order = [];
   let last;
   while (groups.length && order.length < count) {
+    // Save the small buckets as separators for the most frequent concept.
+    groups.sort((a,b) => b.length - a.length);
     if (groups.length > 1 && groups[0] === last) groups.push(groups.shift());
     last = groups.shift();
     order.push(last.shift());
