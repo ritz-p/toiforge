@@ -44,6 +44,7 @@ const accountSync = (() => {
     preferences = data.preferences;
     generation = data.generation;
     restore(data);
+    if (ready) applyPreferences();
   }
   async function open() {
     try {
@@ -79,25 +80,39 @@ const accountSync = (() => {
       flush();
     }, 60000);
   }
+  function locked(action) {
+    return navigator.locks ? navigator.locks.request(key, action) : Promise.resolve().then(action);
+  }
   function save(extra) {
     if (!writable) throw Error();
-    const disk = cached();
-    if (disk.generation !== generation) return location.reload();
-    let next = combine(disk, {records:historyData, events, archived, preferences});
-    if (extra) next = combine(next, extra);
-    install({...next, generation}, true);
-    message(paused ? "同期を停止中です。端末に未送信の変更があります。" : "端末に保存しました。同期を待っています。");
-    schedule();
+    const local = structuredClone({records:historyData, events, archived, preferences});
+    const revision = generation;
+    return locked(() => {
+      if (!own() || !writable) return;
+      const disk = cached();
+      if (disk.generation !== revision && !(revision === undefined && disk.generation === "0")) return location.reload();
+      generation = disk.generation;
+      let next = combine(disk, local);
+      if (extra) next = combine(next, extra);
+      install({...next, generation}, true);
+      message(paused ? "同期を停止中です。端末に未送信の変更があります。" : "端末に保存しました。同期を待っています。");
+      schedule();
+    }).catch(() => {
+      writable = false;
+      notice("端末に保存できませんでした。JSON を保存してください。");
+    });
   }
   function condition(response) {
     return response.status === 204 ? {"If-None-Match":"*"} : {"If-Match":response.headers.get("ETag")};
   }
   async function exchange() {
     for (let i = 0; i < 3; i++) {
+      const before = cached().generation;
       const response = await api("history");
       const remote = response.status === 204 ? {...empty(), generation:"0"} : read(await response.text());
       const local = cached();
       if (paused || !writable) return false;
+      if (before !== local.generation) continue;
       // A delete is authoritative, including when a paused device comes back.
       if (local.generation !== undefined && local.generation !== remote.generation) {
         clearSessions();
@@ -135,9 +150,7 @@ const accountSync = (() => {
     timer = undefined;
     message("同期しています…");
     // Serialize fetch/merge/upload across tabs using the same account.
-    const job = navigator.locks
-      ? navigator.locks.request(key, () => own() && !paused && exchange())
-      : exchange();
+    const job = locked(() => own() && !paused && exchange());
     running = job.catch(error => {
       if (error.status === 401) message("ログイン期限が切れました。再読み込みしてログインしてください。");
       else if (error.status === 409) message("保存済みの回答が欠けるため同期を中止しました。端末の履歴を JSON で保存してください。");
@@ -197,7 +210,7 @@ const accountSync = (() => {
   async function importGuest() {
     if (!confirm("ゲストの回答履歴をこのアカウントに追加しますか？ 元の履歴はこの端末に残ります。")) return;
     try {
-      save(parseBackup(localStorage.getItem(guest)));
+      await save(parseBackup(localStorage.getItem(guest)));
       await refresh();
     } catch { message("ゲスト履歴を取り込めませんでした。"); }
   }
