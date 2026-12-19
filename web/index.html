@@ -56,6 +56,12 @@
 <div id="loading" role="status">問題を読み込んでいます…</div>
 <section id="today" class="panel" hidden aria-label="今日の復習"></section>
 <section id="library" hidden aria-labelledby="heading">
+<div id="search-tools" class="panel">
+<label for="find">教材を検索</label>
+<div class="find-bar"><input id="find" type="search" autocomplete="off" placeholder="問題集・問題文・コマンド・#番号" maxlength="120">
+<button id="clear-find" type="button" hidden>クリア</button></div>
+<div id="found" aria-live="polite"></div>
+</div>
 <div class="library-tools panel">
 <button id="custom" type="button">条件を指定して解く</button>
 {{if .Sets}}{{template "counts" "set-"}}{{end}}
