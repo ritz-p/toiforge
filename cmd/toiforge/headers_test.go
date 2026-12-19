@@ -11,7 +11,7 @@ func TestStaticHeaders(t *testing.T) {
 	if err := os.Mkdir("dist", 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeHeaders(); err != nil {
+	if err := writeHeaders(false); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile("dist/_headers")
@@ -23,7 +23,7 @@ func TestStaticHeaders(t *testing.T) {
 	if err := os.WriteFile("dist/_headers", []byte("custom"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeHeaders(); err != nil {
+	if err := writeHeaders(true); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile("dist/_headers"); err != nil || string(b) != "custom" {

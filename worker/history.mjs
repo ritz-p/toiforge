@@ -72,8 +72,11 @@ const fail = status => new Response(null, {status});
 export async function history(req, bucket, uid) {
   const key = "v1/" + uid + ".json";
   if (req.method === "GET") {
-    const stored = await bucket.get(key);
+    const etag = req.headers.get("If-None-Match");
+    const stored = await bucket.get(key, /^"[a-f0-9]+"$/.test(etag)
+      ? {onlyIf:{etagDoesNotMatch:etag.slice(1,-1)}} : {});
     if (!stored) return fail(204);
+    if (!stored.body) return new Response(null,{status:304,headers:{ETag:stored.httpEtag}});
     return new Response(decoded(stored), {headers: {"Content-Type":"application/json", ETag:stored.httpEtag}});
   }
   if (!["PUT", "DELETE"].includes(req.method)) return fail(405);
@@ -105,7 +108,10 @@ export async function history(req, bucket, uid) {
         await previous?.body.cancel();
         return fail(412);
       }
-      if (!retains(await new Response(decoded(previous)).json(), data)) return fail(409);
+      const stored = await new Response(decoded(previous)).json();
+      if (JSON.stringify(stored) === JSON.stringify(data))
+        return new Response(null,{status:204,headers:{ETag:tag}});
+      if (!retains(stored, data)) return fail(409);
     }
   }
   const stream = new Response(JSON.stringify(data)).body.pipeThrough(new CompressionStream("gzip"));

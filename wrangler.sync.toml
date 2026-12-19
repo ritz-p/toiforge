@@ -5,7 +5,13 @@ compatibility_date = "2026-09-20"
 workers_dev = false
 preview_urls = false
 
+[observability]
+enabled = false
+redact_query_string = true
+
 [vars]
+SYNC_DISABLED = "0"
+REGISTRATION_DISABLED = "0"
 APP_ORIGIN = "http://localhost:8787"
 
 [assets]
@@ -30,3 +36,13 @@ simple = { limit = 30, period = 60 }
 
 [triggers]
 crons = ["17 * * * *"]
+
+[[ratelimits]]
+name = "SIGNUP_LIMIT"
+namespace_id = "1002"
+simple = { limit = 5, period = 60 }
+
+[[ratelimits]]
+name = "LOGIN_BURST"
+namespace_id = "1003"
+simple = { limit = 5, period = 60 }

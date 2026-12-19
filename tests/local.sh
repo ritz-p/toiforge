@@ -8,7 +8,7 @@ config=$(mktemp .sync-XXXXXXXX.toml)
 state=$(mktemp -d)
 trap 'if [[ -n "${pid:-}" ]]; then kill -- "-$pid" 2>/dev/null || true; fi; rm -f "$config"' EXIT
 # The suite uses a single loopback address for many separate browsers.
-sed -e 's|worker/index.mjs|tests/test-worker.mjs|' -e 's/limit = 30,/limit = 500,/' wrangler.sync.toml > "$config"
+sed -e 's|worker/index.mjs|tests/test-worker.mjs|' -e 's/limit = [0-9]*,/limit = 500,/' wrangler.sync.toml > "$config"
 wrangler=(npx --offline --yes wrangler@4.174.0)
 "${wrangler[@]}" d1 migrations apply DB --local --config "$config" --persist-to "$state"
 setsid "${wrangler[@]}" dev --local --ip 127.0.0.1 --port "$port" --config "$config" --persist-to "$state" >"$state/local.log" 2>&1 &
@@ -17,5 +17,6 @@ echo "Local Wrangler logs: $state/local.log"
 node tests/history-merge.cjs
 curl --noproxy '*' --retry 20 --retry-connrefused --retry-delay 1 -fsS -H 'X-ToiForge: 1' "$URL/api/session" || { cat "$state/local.log"; exit 1; }
 node tests/recent-auth.mjs
+node tests/guards.mjs
 node tests/api.mjs
 node tests/account.cjs

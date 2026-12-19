@@ -1,3 +1,4 @@
+import {limited,challenge} from "./guards.mjs";
 import {closeAccount,cleanup} from "./privacy.mjs";
 import {manage,purposes} from "./sessions.mjs";
 import {enabled, fresh, start, callback, logout, session} from "./auth.mjs";
@@ -11,14 +12,24 @@ async function route(req, env, send) {
       !["localhost", "127.0.0.1"].includes(url.hostname))) return fail(403);
   const path = url.pathname;
   const oauth = /^\/api\/(auth|callback)\/(google|github)$/.exec(path);
-  const providers = enabled(env);
+  const stopped = env.SYNC_DISABLED === "1";
+  const providers = stopped ? [] : enabled(env);
   const returning = oauth?.[1] === "callback";
   if (!returning && (req.headers.get("X-ToiForge") !== "1" ||
     (req.method !== "GET" && req.headers.get("Origin") !== url.origin))) return fail(403);
+  if (stopped && path !== "/api/logout") {
+    if (path === "/api/session") return Response.json({providers:[],linked:[],account:null,stopped:true});
+    return fail(503);
+  }
   if (oauth && !providers.includes(oauth[2])) return fail(404);
   if (oauth) {
-    const client = req.headers.get("CF-Connecting-IP") || "local";
-    if (!(await env.ACCOUNT_LIMIT.limit({key:oauth[1] + ":" + client})).success) return fail(429);
+    if (await limited(env,oauth[1],req)) return fail(429);
+    if (!returning && req.method === "POST") {
+      const required = await challenge(req,env,send);
+      if (required) return required;
+    }
+  } else if (path !== "/api/logout" && await limited(env,path === "/api/session" ? "session" : "data",req)) {
+    return fail(429);
   }
   const user = await session(req, env.DB);
   const allowed = purpose => !!fresh(user) && user.proof === purpose;
@@ -50,7 +61,8 @@ async function route(req, env, send) {
   if (path === "/api/logout" && req.method === "POST") return logout(req, env.DB, user);
   if (path === "/api/history") {
     if (req.method === "DELETE" && !allowed("history")) return fail(403);
-    if (req.method !== "GET" && !(await env.ACCOUNT_LIMIT.limit({key:"write:" + user.user_id})).success)
+    const operation = req.method === "GET" ? "read:" : "write:";
+    if (!(await env.ACCOUNT_LIMIT.limit({key:operation + user.user_id})).success)
       return fail(429);
     const result = await history(req, env.HISTORY, user.user_id);
     if (req.method !== "GET" && result.ok &&
@@ -69,6 +81,8 @@ export async function handle(req, env, send = fetch) {
   try { response = await route(req, env, send); }
   catch { response = fail(503); }
   response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Permissions-Policy","camera=(), microphone=(), geolocation=(), payment=()");
+  if (req.url.startsWith("https:")) response.headers.set("Strict-Transport-Security","max-age=31536000");
   response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");

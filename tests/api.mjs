@@ -9,6 +9,7 @@ async function request(path, session = {}, method = "GET", extra = {}, body) {
     headers: {"X-ToiForge":"1", Origin:origin, Cookie:session.cookie || "",
       ...(session.account && {"X-Account":session.account}), ...extra},
   });
+  assert.match(res.headers.get("permissions-policy") || "", /camera=/);
   assert.match(res.headers.get("cache-control") || "", /no-store/);
   assert.match(res.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
   return res;
@@ -98,6 +99,7 @@ const updated = await request("history",google,"PUT",match,{...snapshot,
   records:{q:{...record,version:2}}, archived:[...snapshot.archived,{...record,id:"q"}]});
 assert.equal(updated.status,204);
 match["If-Match"] = updated.headers.get("ETag");
+assert.equal((await request("history",google,"GET",{"If-None-Match":match["If-Match"]})).status,304);
 const clear = await request("history", google, "DELETE", match);
 assert.equal(clear.status, 200);
 assert.notEqual((await clear.json()).generation, "0");
