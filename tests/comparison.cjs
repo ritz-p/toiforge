@@ -27,13 +27,23 @@ const assert = require("node:assert/strict");
         events=[];
         for (const at of [1,2]) events.push({id:q.id,version:q.version,at,selected_ids:["b","a"]});
         results.push(confusions().size);
+        q.items=["A1","A2","B"];
+        q.answers=["a","a2","b"];
+        q.choices.push({id:"a2",text:"A2",concept_id:"a"});
+        for (const selected_ids of [["b","a","a2"],["a2","b","a"]]) {
+          events=[];
+          for (const at of [1,2]) {
+            events.push({id:q.id,version:q.version,at,selected_ids});
+            results.push(confusions().get("a")?.other || "");
+          }
+        }
         const view=document.createElement("div");
         view.id="demo";
         view.append(sequenceFigure("x","y",[[0,"x","y","one"],[1,"y","x","two"]]));
         document.body.append(view);
         readingTools(view);
         return results;
-      }),["","beta","beta","",2]);
+      }),["","beta","beta","",2,"","b","","b"]);
       const visible=page.locator("#demo li:visible");
       assert.equal(await visible.count(),2);
       for (const [label,n] of [["1手順ずつ見る",1],["次の手順",2],["前の手順",1],["全体を表示",2]]) {
