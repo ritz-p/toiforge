@@ -1878,3 +1878,18 @@ code {
 
 .stage-view.investigation .answer-steps small,.feedback .answer-steps small {white-space:pre-wrap;overflow-wrap:anywhere}
 .case-panels.state_compare {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}
+
+.reader-dialog {border:0;border-radius:16px;box-sizing:border-box;width:96vw;max-width:96vw;padding:0;color:inherit;overscroll-behavior:contain}
+.reader-dialog[open] {display:flex;flex-direction:column;max-height:92dvh}
+.reader-dialog::backdrop {background:#102c36a8}
+.reader-tools {display:flex;align-items:center;gap:8px;padding:12px;flex-wrap:wrap;border-bottom:1px solid #cddcdb}
+.reader-tools button {padding:8px 14px;min-height:44px}
+.reader-tools button:last-child {margin-left:auto}
+.reader-view {overflow:auto;padding:14px}
+.reader-view > :is(pre,figure,.source-view) {min-width:max-content;max-width:none;margin:0}
+button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
+.code-tools {flex-wrap:wrap}
+.worked,.glossary details {margin:10px 0;border:1px solid #cbdcd8;border-radius:12px;padding:0 14px;background:#fff}
+.worked summary,.glossary summary {font-weight:700;cursor:pointer;padding:12px 0;color:#126959}
+.worked-example mark {background:#ffe6a2;color:#29230f;box-shadow:0 0 0 2px #ffe6a2}
+.worked-example {padding:0 0 12px;overflow-wrap:anywhere}
