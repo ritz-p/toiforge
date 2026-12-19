@@ -32,3 +32,4 @@ for file in index.html questions.json style.css app.js quiz.wasm wasm_exec.js GO
     test -s "dist/$file"
 done
 cmp dist/quiz.wasm .cache/web/quiz.wasm
+grep -Fxq "  Content-Security-Policy: frame-ancestors 'none'" dist/_headers
