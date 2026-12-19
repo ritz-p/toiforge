@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ritz-p/toiforge/internal/content"
 	"github.com/ritz-p/toiforge/internal/quiz"
 )
 
@@ -63,11 +64,59 @@ func overlap(a, b map[string]bool) float64 {
 
 var outcome = regexp.MustCompile("結果は *[`「]([^`」]+)[`」]")
 
+var absolutes = regexp.MustCompile("絶対|必ず|常に|一切|例外なく|決して|無条件|すべての|だけで十分")
+
+func choiceBias(q quiz.Problem, label string) []hint {
+	if len(q.Answers) != 1 || len(q.Choices) < 3 {
+		return nil
+	}
+	switch q.Type {
+	case "single", "repair", "next_step", "log_diagnosis", "diff", "what_if", "insufficient_info", "minimal_fix", "log_correlation":
+	default:
+		return nil
+	}
+	var right, short, long, absolute int
+	var emphatic bool
+	short = int(^uint(0) >> 1)
+	for _, c := range q.Choices {
+		s := surface(c.Text)
+		n := utf8.RuneCountInString(s)
+		if c.ID == q.Answers[0] {
+			right = n
+			emphatic = absolutes.MatchString(s)
+			continue
+		}
+		short = min(short, n)
+		long = max(long, n)
+		if absolutes.MatchString(s) {
+			absolute++
+		}
+	}
+	if right == 0 || long == 0 {
+		return nil
+	}
+	var out []hint
+	put := func(rule, why string) {
+		out = append(out, hint{Number: q.Number, Variant: label, Rule: rule, Reason: why, Choices: q.Answers})
+	}
+	if right >= long*2 && right-long >= 10 || short >= right*2 && short-right >= 10 {
+		put("choice_length", "正答だけが他候補の倍以上または半分以下の長さです")
+	}
+	if emphatic && absolute == 0 || !emphatic && absolute == len(q.Choices)-1 {
+		put("choice_wording", "正答と全誤答で断定表現の使い方が偏っています")
+	}
+	return out
+}
+
 func reviewHints(base quiz.Problem) []hint {
 	var hints []hint
 	var keys, labels []string
 	var sets []map[string]bool
 	inspect := func(q quiz.Problem, label string) {
+		content.PresentationWarnings(q, func(rule, reason string) {
+			hints = append(hints, hint{Number: q.Number, Variant: label, Rule: rule, Reason: reason})
+		})
+		hints = append(hints, choiceBias(q, label)...)
 		key := fingerprint(q)
 		g := grams(key)
 		for i, previous := range keys {
@@ -110,7 +159,7 @@ func reviewHints(base quiz.Problem) []hint {
 				}
 				same := display(other) == t
 				outcomeA, outcomeB := outcome.FindStringSubmatch(c.Explanation), outcome.FindStringSubmatch(other.Explanation)
-				sameResult := len(outcomeA) > 1 && len(outcomeB) > 1 && outcomeA[1] == outcomeB[1]
+				sameResult := q.Type != "spot_error" && q.Type != "hotspot" && len(outcomeA) > 1 && len(outcomeB) > 1 && outcomeA[1] == outcomeB[1]
 				if same || sameResult {
 					why := "正答と別候補で解説の結果が一致しています"
 					if same {

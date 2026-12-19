@@ -156,6 +156,10 @@ func run(args []string) error {
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	cfgPath := flags.String("config", "toiforge.toml", "設定ファイル")
 	input := flags.String("content", "", "問題ディレクトリを上書き")
+	var links bool
+	if cmd == "audit" {
+		flags.BoolVar(&links, "check-links", false, "公開 HTTPS 参照先のページ到達性を確認する")
+	}
 	var f quiz.Filter
 	var span, count, seed string
 	if cmd != "validate" && cmd != "audit" {
@@ -214,7 +218,11 @@ func run(args []string) error {
 	if cmd == "audit" {
 		out := json.NewEncoder(os.Stdout)
 		out.SetIndent("", "  ")
-		return out.Encode(audit(bank, cfg.Sets...))
+		report := audit(bank, cfg.Sets...)
+		if links {
+			report.Links = references(bank)
+		}
+		return out.Encode(report)
 	}
 	if cmd == "validate" {
 		fmt.Printf("OK: %d 問\n", len(bank))
