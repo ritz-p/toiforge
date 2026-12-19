@@ -55,7 +55,10 @@ function mergeHistory(left, right, schedule) {
     for (const e of ordered) {
       e.first = r.attempts === 0;
       if (!e.first) e.related = false;
-      if (!base || r.attempts > base.attempts) e.elapsed_ms = e.first || e.at < r.last ? null : e.at - r.last;
+      // A real prefix has a known timestamp even for the first logged
+      // answer. A fallback aggregate may already cover later events.
+      if (!covered || r.attempts > base.attempts)
+        e.elapsed_ms = e.first || e.at < r.last ? null : e.at - r.last;
       r.attempts++;
       if (e.correct) r.correct++;
       if (base && e.at < base.last) continue;
