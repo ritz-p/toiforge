@@ -191,6 +191,12 @@ func Render(bank []quiz.Problem) error {
 		}
 		for j := range p.Variants {
 			v := &p.Variants[j]
+			if t := v.Task; t != nil {
+				fields = append(fields, &t.Question, &t.Explanation, &t.Situation)
+				for k := range t.Choices {
+					fields = append(fields, &t.Choices[k].Text, &t.Choices[k].Explanation)
+				}
+			}
 			fields = append(fields, &v.Question, &v.Explanation)
 			for k := range v.Choices {
 				fields = append(fields, &v.Choices[k].Text, &v.Choices[k].Explanation)

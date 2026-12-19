@@ -8,12 +8,43 @@ import (
 
 // Variants share the parent's ID and version; a transfer item needs its own problem ID.
 type Variant struct {
+	Task        *Task    `json:"task,omitempty"`
 	ID          string   `json:"id"`
 	Kind        string   `json:"kind"`
 	Question    string   `json:"question,omitempty"`
 	Choices     []Choice `json:"choices,omitempty"`
 	Answers     []string `json:"answers,omitempty"`
 	Explanation string   `json:"explanation,omitempty"`
+}
+
+// Task replaces all presentation and grading fields. Only identity, scope and
+// citations are shared with the original. In particular no old evidence leaks.
+type Task struct {
+	Type           string   `json:"type"`
+	Question       string   `json:"question"`
+	Explanation    string   `json:"explanation"`
+	Choices        []Choice `json:"choices"`
+	Answers        []string `json:"answers"`
+	Source         string   `json:"source,omitempty"`
+	Evidence       []int    `json:"evidence,omitempty"`
+	Items          []string `json:"items,omitempty"`
+	Pick           int      `json:"pick,omitempty"`
+	Diagram        *Diagram `json:"diagram,omitempty"`
+	Stages         []string `json:"stages,omitempty"`
+	Situation      string   `json:"situation,omitempty"`
+	Environment    string   `json:"environment,omitempty"`
+	FullCode       string   `yaml:"full_code" json:"full_code,omitempty"`
+	ShuffleChoices *bool    `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
+}
+
+func (t Task) apply(p Problem) Problem {
+	p.Type, p.Question, p.Explanation = t.Type, t.Question, t.Explanation
+	p.Choices, p.Answers, p.Source, p.Evidence = t.Choices, t.Answers, t.Source, t.Evidence
+	p.Items, p.Pick, p.Diagram, p.Stages, p.Situation = t.Items, t.Pick, t.Diagram, t.Stages, t.Situation
+	p.Environment, p.FullCode, p.ShuffleChoices = t.Environment, t.FullCode, t.ShuffleChoices
+	p.Bidirectional = false
+	p.Variants = nil
+	return p
 }
 
 type Item struct {
@@ -28,6 +59,12 @@ type Item struct {
 }
 
 func (p Problem) WithVariant(v Variant) (Problem, error) {
+	if v.Task != nil {
+		if !slices.Contains([]string{"application", "reverse", "paraphrase"}, v.Kind) || v.Question != "" || v.Choices != nil || v.Answers != nil || v.Explanation != "" {
+			return p, fmt.Errorf("task must be a standalone application, reverse or paraphrase")
+		}
+		return v.Task.apply(p), nil
+	}
 	// Alternate prompts may change the example or its assumptions.
 	if v.Question != "" {
 		p.FullCode = ""
@@ -96,7 +133,7 @@ func present(p Problem, format string, shuffle bool, r *rand.Rand) (Item, error)
 		item.VariantID = v.ID
 	}
 	item.Variants = nil
-	item.Shuffled = shuffle && p.canShuffle()
+	item.Shuffled = shuffle && item.canShuffle()
 	if item.Shuffled {
 		item.Choices = slices.Clone(item.Choices)
 		r.Shuffle(len(item.Choices), func(i, j int) { item.Choices[i], item.Choices[j] = item.Choices[j], item.Choices[i] })
@@ -154,7 +191,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		if plan.mode == "related" {
 			item.Format = "related"
 		}
-		item.Flipped = p.Bidirectional && Current(s.Records, p).Attempts%2 == 1
+		item.Flipped = item.Bidirectional && Current(s.Records, p).Attempts%2 == 1
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch item.Type {
