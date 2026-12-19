@@ -132,6 +132,7 @@ h1 {
 footer {
   color: var(--dim);
 }
+body[data-catalog]:not([data-catalog=""]) #loading:not([hidden]) ~ footer {visibility: hidden;}
 #subtitle {
   margin-top: 4px;
 }
@@ -1975,3 +1976,7 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .study-guide li > details { padding-inline-start:1em; }
 .related-links details > :is(a,button) {display:block;}
 .contents-list [hidden] { display:none; }
+
+.term-hints, .why-missed {margin: .7rem 0; padding: .6rem; border: 1px solid #c5d9d5; border-radius:.5rem;}
+.term-hints summary,.why-missed summary {cursor:pointer;}
+.study-guide button {min-height: 2.75rem;}

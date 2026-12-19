@@ -26,6 +26,7 @@ type setCategory struct {
 }
 
 type problemSet struct {
+	Target     string        `toml:"target"`
 	Slug       string        `toml:"slug"`
 	Title      string        `toml:"title"`
 	Category   string        `toml:"category"`
@@ -83,6 +84,7 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
+	Catalog       string              `toml:"-"`
 	Prerequisites map[string][]string `toml:"prerequisites"`
 	AccountSync   bool                `toml:"account_sync"`
 	Description   string              `toml:"description"`
@@ -347,6 +349,11 @@ func generate(cfg config, bank []quiz.Problem) error {
 			return err
 		}
 		files[filepath.Base(name)] = data
+	}
+	if cfg.SiteURL != "" && len(bank) > 256 {
+		if err := splitBank(&cfg, bank, files); err != nil {
+			return err
+		}
 	}
 	if err := os.MkdirAll("dist", 0755); err != nil {
 		return err

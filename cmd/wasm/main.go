@@ -68,6 +68,17 @@ func handle(req request) (any, error) {
 		return labels, nil
 	case "cidr":
 		return quiz.ParseCIDRDiagram(req.Source), nil
+	case "hydrate":
+		index := map[string]int{}
+		for i, p := range bank {
+			index[p.ID] = i
+		}
+		for _, p := range req.Bank {
+			if i, ok := index[p.ID]; ok && bank[i].Version == p.Version {
+				bank[i] = p
+			}
+		}
+		return len(req.Bank), nil
 	case "load":
 		bank = req.Bank
 		return len(bank), nil
