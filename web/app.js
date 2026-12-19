@@ -1316,8 +1316,12 @@ function confusions() {
         const other=b.concept_id;
         if (id===b.id) {
           if (!rows.has(a.concept_id)) rows.set(a.concept_id,true);
-        } else rows.set(a.concept_id,other && other!==a.concept_id ?
-          {other, term:q.items[j], contrast:q.items[q.answers.indexOf(b.id)], a,b} : false);
+        } else if (!rows.get(a.concept_id)?.other) {
+          // Prefer the first cross-concept error over any same-concept
+          // misses, regardless of their order within this attempt.
+          rows.set(a.concept_id,other && other!==a.concept_id ?
+            {other, term:q.items[j], contrast:q.items[q.answers.indexOf(b.id)], a,b} : false);
+        }
       }
     } else if (p.concept_id) {
       const b=q.type==="single" && !v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
