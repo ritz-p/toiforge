@@ -1875,3 +1875,6 @@ code {
 .source-row code .literal { color:#763b09 }
 .source-row code .alert-token { color:#a21d30; font-weight:700 }
 .prompt pre .alert-token { color:#ffabac; font-weight:700 }
+
+.stage-view.investigation .answer-steps small,.feedback .answer-steps small {white-space:pre-wrap;overflow-wrap:anywhere}
+.case-panels.state_compare {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}

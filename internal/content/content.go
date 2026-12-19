@@ -42,6 +42,9 @@ func validPanels(p quiz.Problem) bool {
 	if quiz.CaseName(p.Type) == "" {
 		return n == 0
 	}
+	if p.Type == "state_compare" && (n != 2 || strings.TrimSpace(p.Panels[0].Body) == strings.TrimSpace(p.Panels[1].Body)) {
+		return false
+	}
 	if n < 1 || (p.Type == "log_correlation" && n < 2) || ((p.Type == "diff" || p.Type == "what_if") && (n != 2 || strings.TrimSpace(p.Panels[0].Body) == strings.TrimSpace(p.Panels[1].Body))) {
 		return false
 	}
@@ -80,7 +83,8 @@ func validate(p quiz.Problem) error {
 	check(validStages(p), "stages / choice.stage / choice.next")
 	contextual := p.Type == "next_step" || p.Type == "repair"
 	check(contextual && strings.TrimSpace(p.Situation) != "" || !contextual && p.Situation == "", "situation")
-	check(p.Type == "matching" || p.Type == "grouping" || p.Type == "state_trace" || len(p.Items) == 0, "items")
+	mode := quiz.Interaction(p.Type)
+	check(mode == "matching" || mode == "grouping" || mode == "state_trace" || len(p.Items) == 0, "items")
 	ids := map[string]bool{}
 	for _, c := range p.Choices {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
@@ -92,18 +96,24 @@ func validate(p quiz.Problem) error {
 		ids[c.ID] = true
 	}
 	// A shorter key must be intentional and match the stated number of steps.
+	if p.Type == "command_build" {
+		check(len(p.Answers) >= 2, "command_build")
+	}
+	if p.Type == "multi_error" || p.Type == "minimal_config" {
+		check(len(p.Answers) < len(p.Choices), "distractor")
+	}
 	count := len(p.Choices)
 	if p.Pick != 0 {
-		check(p.Type == "ordering" && p.Pick >= 2 && p.Pick < len(p.Choices), "pick")
+		check(mode == "ordering" && p.Pick >= 2 && p.Pick < len(p.Choices), "pick")
 		count = p.Pick
 	}
-	check(((p.Type == "spot_error" || p.Type == "hotspot" || p.Type == "line_select") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
-		(p.Type == "single" || p.Type == "log_diagnosis" || contextual || (quiz.CaseName(p.Type) != "" && p.Type != "state_trace")) && len(p.Answers) == 1 || p.Type == "multiple" && len(p.Answers) >= 2 ||
-		p.Type == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
-		p.Type == "staged" || p.Type == "ordering" && len(p.Answers) == count ||
-		p.Type == "fill" && len(p.Answers) > 0) && validList(p.Answers) ||
-		p.Type == "state_trace" && validList(p.Items) && len(p.Items) >= 2 && len(p.Answers) == len(p.Items) ||
-		p.Type == "grouping" && validList(p.Items) && len(p.Items) == len(p.Answers) && len(p.Items) >= 2 &&
+	check(((mode == "spot_error" || mode == "hotspot" || mode == "line_select") && len(p.Answers) == 1 && (p.ShuffleChoices == nil || !*p.ShuffleChoices) ||
+		(mode == "single" || mode == "log_diagnosis" || contextual || (quiz.CaseName(mode) != "" && mode != "state_trace")) && len(p.Answers) == 1 || mode == "multiple" && len(p.Answers) >= 2 ||
+		mode == "matching" && len(p.Items) == count && validList(p.Items) && len(p.Answers) == count ||
+		mode == "staged" || mode == "ordering" && len(p.Answers) == count ||
+		mode == "fill" && len(p.Answers) > 0) && validList(p.Answers) ||
+		mode == "state_trace" && validList(p.Items) && len(p.Items) >= 2 && len(p.Answers) == len(p.Items) ||
+		mode == "grouping" && validList(p.Items) && len(p.Items) == len(p.Answers) && len(p.Items) >= 2 &&
 			!slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return !slices.Contains(p.Answers, c.ID) }), "type / answers")
 	for _, id := range p.Answers {
 		check(ids[id], "answer "+id)
