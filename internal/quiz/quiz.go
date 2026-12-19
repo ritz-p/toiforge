@@ -15,15 +15,16 @@ type Diagram struct {
 	Actors []string `json:"actors,omitempty"`
 }
 type Choice struct {
-	Line        int    `json:"line,omitempty"`
-	ConceptID   string `yaml:"concept_id" json:"concept_id,omitempty"`
-	Formal      string `json:"formal,omitempty"`
-	Stage       int    `json:"stage,omitempty"`
-	Next        int    `json:"next,omitempty"`
-	From        string `json:"from,omitempty"`
-	ID          string `json:"id"`
-	Text        string `json:"text"`
-	Explanation string `json:"explanation"`
+	ConfusedWith string `yaml:"confused_with" json:"confused_with,omitempty"`
+	Line         int    `json:"line,omitempty"`
+	ConceptID    string `yaml:"concept_id" json:"concept_id,omitempty"`
+	Formal       string `json:"formal,omitempty"`
+	Stage        int    `json:"stage,omitempty"`
+	Next         int    `json:"next,omitempty"`
+	From         string `json:"from,omitempty"`
+	ID           string `json:"id"`
+	Text         string `json:"text"`
+	Explanation  string `json:"explanation"`
 }
 type Article struct {
 	Slug string `json:"slug"`

@@ -1901,3 +1901,8 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .lab-edge {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;margin:6px 0;align-items:center}
 .lab-edge span {padding:8px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere;text-align:center}
 @media(max-width:700px){#quiz .pair-fields .triage-row{grid-template-columns:1fr}}
+
+.sequence li[hidden] { display: none; }
+.sequence-controls { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.75rem; }
+.sequence-controls button { padding:.4rem .6rem; font-size:.9rem; }
+.sequence-controls output { flex-basis:100%; overflow-wrap:anywhere; }
