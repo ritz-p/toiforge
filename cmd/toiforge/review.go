@@ -86,8 +86,18 @@ func reviewHints(base quiz.Problem) []hint {
 		}
 		prompt := surface(q.Question + " " + q.Situation)
 		var echoed []string
+		display := func(c quiz.Choice) string { return surface(c.Text) }
+		if q.Type == "line_select" {
+			lines := strings.Split(q.Source, "\n")
+			display = func(c quiz.Choice) string {
+				if c.Line < 1 || c.Line > len(lines) {
+					return c.ID
+				}
+				return surface(lines[c.Line-1])
+			}
+		}
 		for _, c := range q.Choices {
-			t := surface(c.Text)
+			t := display(c)
 			if utf8.RuneCountInString(t) >= 4 && strings.Contains(prompt, t) {
 				echoed = append(echoed, c.ID)
 			}
@@ -98,7 +108,7 @@ func reviewHints(base quiz.Problem) []hint {
 				if other.ID == c.ID {
 					continue
 				}
-				same := surface(other.Text) == t
+				same := display(other) == t
 				outcomeA, outcomeB := outcome.FindStringSubmatch(c.Explanation), outcome.FindStringSubmatch(other.Explanation)
 				sameResult := len(outcomeA) > 1 && len(outcomeB) > 1 && outcomeA[1] == outcomeB[1]
 				if same || sameResult {
