@@ -3529,7 +3529,12 @@ async function publicJSON(name) {
   return r.json();
 }
 async function hydrate(ids) {
-  const names=[...new Set(ids.map(id=>byId.get(id)?.chunk).filter(Boolean))];
+  const chunks=new Map();
+  for(const id of ids) {
+    const q=byId.get(id);
+    if(q?.chunk) chunks.set(q.chunk,q);
+  }
+  const pending=[...chunks.values()];
   async function load(name) {
     const chunk=await publicJSON(name);
     if (!Array.isArray(chunk) || !chunk.length || chunk.some(p=>{
@@ -3544,13 +3549,15 @@ async function hydrate(ids) {
     }
   }
   async function next() {
-    while(names.length) {
-      const name=names.pop();
+    while(pending.length) {
+      // A preview may finish loading this chunk while the round is queued.
+      const name=pending.pop().chunk;
+      if(!name) continue;
       if(!inFlight.has(name)) inFlight.set(name,load(name).finally(()=>inFlight.delete(name)));
       await inFlight.get(name);
     }
   }
-  await Promise.all(Array.from({length:Math.min(6,names.length)},next));
+  await Promise.all(Array.from({length:Math.min(6,pending.length)},next));
   if(ids.some(id=>byId.get(id)?.chunk)) throw Error("教材が不足しています");
 }
 function pendingStudy(ids,run) {

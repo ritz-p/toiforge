@@ -62,6 +62,32 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     const foundation = path.locator("li details").first();
     assert.equal(await foundation.locator("summary").innerText(),"先に確認する基礎 1問");
     assert.match(await foundation.locator("button").textContent(),/^#2 /);
+    // A preview can load the seventh chunk before the round reaches it.
+    const requests = await large.evaluate(async()=>{
+      const rows = bank.slice(2,9);
+      const chunks = new Map();
+      for (const q of rows) {
+        const name = q.id + ".json";
+        chunks.set(name, JSON.stringify([q]));
+        q.chunk = name;
+      }
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const reads = [];
+      window.fetch = async url => {
+        const name = url.split("/").pop();
+        reads.push(name);
+        if(name !== rows[0].id + ".json") await gate;
+        return new Response(chunks.get(name));
+      };
+      const roundLoad = hydrate(rows.map(q=>q.id));
+      await hydrate([rows[0].id]);
+      release();
+      await roundLoad;
+      return reads;
+    });
+    assert.equal(requests.length,7);
+    assert.equal(new Set(requests).size,7);
     await large.close();
     // The article collection overlaps the integer collection and also
     // contains a calculation. Filter within the card as well as between cards.
