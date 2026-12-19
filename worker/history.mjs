@@ -10,8 +10,12 @@ const eventKeys = ["id","version","concept_id","variant_id","exercise","format",
   "elapsed_ms","correct","first","related","layout","decoration","retrieval","flipped","shuffled",
   "order","selected_ids","pair_marks","event_id"];
 
-function record(r, archived = false) {
-  return r && only(r, archived ? [...recordKeys, "id"] : recordKeys)
+function record(r, archived = false, nested = false) {
+  const keys = nested ? recordKeys : [...recordKeys, "prefix"];
+  return r && only(r, archived ? [...keys, "id"] : keys)
+    && (r.prefix === undefined || (!nested && record(r.prefix,false,true) &&
+      r.prefix.version === r.version && r.prefix.attempts < r.attempts &&
+      r.prefix.correct <= r.correct && r.prefix.last <= r.last))
     && r.version <= 2147483647 && r.attempts < 2147483647 && [r.version, r.attempts, r.correct, r.streak, r.last, r.due].every(natural)
     && r.attempts && r.version && r.streak <= r.correct && r.correct <= r.attempts
     && r.last <= r.due && r.due <= 8640000000000000

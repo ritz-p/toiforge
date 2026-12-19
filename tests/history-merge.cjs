@@ -38,10 +38,18 @@ console.log("Legacy counters, independent attempts, version changes, deduplicati
 
 const newer = {...blank, records:{q:{...old.records.q,last:20,due:23}}};
 const merged = combine(newer,{...blank, events:[event(10,false)]});
-assert.deepEqual(merged.records.q,{...newer.records.q,attempts:9});
+assert.deepEqual(merged.records.q,{...newer.records.q,attempts:9,prefix:newer.records.q});
 assert.deepEqual(combine(merged,merged),merged);
 
 const mixed = combine(newer,{...blank,events:[event(10,false),event(30,true)]});
 assert.equal(mixed.records.q.streak,3);
 assert.deepEqual(combine(mixed,mixed),mixed);
 assert.equal(combine(mixed,{...blank,events:[event(40,true)]}).records.q.streak,4);
+
+const early = combine(old,{...blank,events:[event(20,false)]});
+const late = combine(old,{...blank,events:[event(30,true)]});
+const interleaved = combine(late,early);
+assert.equal(interleaved.records.q.streak,1);
+assert.equal(interleaved.records.q.attempts,10);
+assert.deepEqual(interleaved,combine(early,late));
+assert.deepEqual(interleaved,combine(interleaved,interleaved));
