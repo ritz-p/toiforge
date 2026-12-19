@@ -159,7 +159,7 @@ func reviewHints(base quiz.Problem) []hint {
 				}
 				same := display(other) == t
 				outcomeA, outcomeB := outcome.FindStringSubmatch(c.Explanation), outcome.FindStringSubmatch(other.Explanation)
-				sameResult := len(outcomeA) > 1 && len(outcomeB) > 1 && outcomeA[1] == outcomeB[1]
+				sameResult := q.Type != "spot_error" && q.Type != "hotspot" && len(outcomeA) > 1 && len(outcomeB) > 1 && outcomeA[1] == outcomeB[1]
 				if same || sameResult {
 					why := "正答と別候補で解説の結果が一致しています"
 					if same {
