@@ -1974,6 +1974,13 @@ function onDiagram(q) {
 }
 
 const casePrompts = new Map([
+  ["multi_error","複数の誤り ・ 資料にある誤りをすべて選択"],
+  ["command_build","コマンド組み立て ・ 必要な断片を入力順に選択。選んだコマンドは実行しません。"],
+  ["state_compare","前後比較 ・ 変化を項目ごとに判定。同じ値も使えます。"],
+  ["investigation","障害調査 ・ 調査の操作を選び、得られた情報から次の行動を決めます。"],
+  ["diagram_map","図とコードの対応 ・ 図の各部分と対応するコードや記録を1つずつ選択"],
+  ["minimal_config","最小構成 ・ 要件に必要な項目だけをすべて選択"],
+  ["case_series","共通資料の連問 ・ 同じ資料を見て順に回答。最後にまとめて採点します。"],
   ["diff","差分判定 ・ 変更による影響を1つ選択"],
   ["log_correlation","複数ログの照合 ・ 記録を突き合わせて1つ選択"],
   ["state_trace","状態追跡 ・ 各時点の値を選択。同じ値も使えます。"],
@@ -1992,7 +1999,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return q.type !== "state_trace";
+  if (casePrompts.has(q.type)) return ["diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2020,7 +2027,7 @@ function targets(q, buttons) {
 }
 
 function inOrder(q) {
-  return q.type === "ordering" || q.type === "fill";
+  return q.type === "command_build" || q.type === "ordering" || q.type === "fill";
 }
 
 function choiceFor(q, id) {
@@ -2070,6 +2077,11 @@ function fillFigure(q, ids) {
 }
 
 function answerFigure(q, ids) {
+  if (q.type === "command_build") {
+    const pre = el("pre");
+    pre.append(el("code", ids.map(id => markdown(choiceFor(q,id).text).textContent.trim()).join(" ") || "未選択"));
+    return pre;
+  }
   if (q.type === "fill") return fillFigure(q, ids);
   if (q.diagram?.kind === "sequence") {
     const [left, right] = q.diagram.actors;
@@ -2297,7 +2309,7 @@ function pathSummary(q, ids) {
 }
 
 function stageView(q, selected, choices, grade, box, save) {
-  box.className = "stage-view";
+  box.className = "stage-view " + q.type;
   return function render(focus) {
     const ids = [...selected];
     const stage = ids.length ? choiceFor(q, ids.at(-1)).next : 1;
@@ -2309,6 +2321,14 @@ function stageView(q, selected, choices, grade, box, save) {
       }, "link"));
     }
     const title = el("h3", stage ? q.stages[stage-1] : "選んだ手順を確認してください", "situation");
+    if (stage && q.type === "case_series") title.prepend((stage) + " / " + q.stages.length + "　");
+    if (stage && q.type === "investigation" && title.textContent.includes("\n")) {
+      const lines = title.textContent.split("\n");
+      const pre = el("pre");
+      pre.append(el("code", lines.slice(0,-1).join("\n")));
+      box.append(pre);
+      title.textContent = lines.at(-1);
+    }
     title.tabIndex = -1;
     box.append(title);
     const options = el("div",undefined,"choices vertical");
@@ -2328,7 +2348,7 @@ function validPairs(q, ids, grade) {
   if (!grade && !ids.length) return true;
   const filled = ids.filter(Boolean);
   return ids.length === q.items.length && (!grade || filled.length === ids.length) &&
-    (q.type === "grouping" || q.type === "state_trace" || new Set(filled).size === filled.length);
+    (q.type === "grouping" || q.type === "state_compare" || q.type === "state_trace" || new Set(filled).size === filled.length);
 }
 
 function pairFields(q, ids, grade, box) {
@@ -2353,7 +2373,7 @@ function pairFields(q, ids, grade, box) {
     const taken = new Set(fields.map(f => f.value));
     for (const field of fields) {
       for (const o of field.options)
-        o.disabled = q.type === "matching" && !!o.value && o.value !== field.value && taken.has(o.value);
+        o.disabled = (q.type === "matching" || q.type === "diagram_map") && !!o.value && o.value !== field.value && taken.has(o.value);
     }
     grade.disabled = taken.has("");
   }

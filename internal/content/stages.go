@@ -9,7 +9,7 @@ import (
 // Forward edges allow branching and joining without cycles.
 func validStages(p quiz.Problem) bool {
 	n := len(p.Stages)
-	if p.Type != "staged" {
+	if quiz.Interaction(p.Type) != "staged" {
 		for _, c := range p.Choices {
 			if c.Stage != 0 || c.Next != 0 {
 				return false
@@ -27,6 +27,15 @@ func validStages(p quiz.Problem) bool {
 	for _, c := range p.Choices {
 		if c.Stage < 1 || c.Stage > n || (c.Next != 0 && (c.Next <= c.Stage || c.Next > n)) {
 			return false
+		}
+		if p.Type == "case_series" {
+			expected := c.Stage + 1
+			if c.Stage == n {
+				expected = 0
+			}
+			if c.Next != expected {
+				return false
+			}
 		}
 		counts[c.Stage]++
 		incoming[c.Next] = true
