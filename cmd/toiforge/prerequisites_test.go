@@ -7,7 +7,7 @@ import (
 )
 
 func TestPrerequisites(t *testing.T) {
-	bank := []quiz.Problem{{ConceptID: "a"}, {ConceptID: "b"}, {ConceptID: "c"}}
+	bank := []quiz.Problem{{ConceptID: "a"}, {ConceptID: "b"}, {Type: "matching", Choices: []quiz.Choice{{ConceptID: "c"}}}}
 	if err := validatePrerequisites(map[string][]string{"a": {"b", "c"}, "b": {"c"}}, bank); err != nil {
 		t.Fatal(err)
 	}

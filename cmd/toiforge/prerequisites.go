@@ -13,6 +13,13 @@ func validatePrerequisites(graph map[string][]string, bank []quiz.Problem) error
 	}
 	known := map[string]bool{}
 	for _, q := range bank {
+		if q.Type == "matching" {
+			for _, choice := range q.Choices {
+				if choice.ConceptID != "" {
+					known[choice.ConceptID] = true
+				}
+			}
+		}
 		if q.ConceptID != "" {
 			known[q.ConceptID] = true
 		}

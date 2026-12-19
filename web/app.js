@@ -1210,7 +1210,7 @@ function updateSets() {
   }
   const area = $("library");
   area.querySelector(".recommended-books")?.remove();
-  if (model.items.size) study.recommendations(area, model, sets.filter(set => !set.card.hidden));
+  if (model.items.size) study.recommendations(area, model, sets.filter(set => !set.card.hidden), selected);
   const rec = area.querySelector(".recommended-books");
   if (rec) $("sets").before(rec);
   assessment(groups, child || selected, choice);

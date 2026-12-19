@@ -80,7 +80,7 @@ const study = (() => {
       for (const base of needed) {
         const result = progress.get(base);
         if (result && !result.weak && !result.recentMiss) continue;
-        const pool = (questions.get(base) || []).filter(q => q.concept_id === base);
+        const pool = questions.get(base) || [];
         if (pool.length) basics.push({id:base, pool, cause:state.example, tested:!!result});
       }
     }
@@ -156,14 +156,14 @@ const study = (() => {
     return [...pool].sort((a,b) => rank(a,model) - rank(b,model) || tie(a,b));
   }
 
-  function recommendationList(model, library) {
+  function recommendationList(model, library, selected) {
     const weak = new Set(model.weak.map(([id]) => id));
     const needed = new Set(model.basics.flatMap(b => b.pool.map(q => q.id)));
     const recentSubjects = new Set([...model.items.values()].slice(0,10).map(x => category(x.q)));
     const picks = [];
     for (const set of library) {
       let basics = 0, related = 0, next = 0, different = 0;
-      for (const id of set.ids) {
+      for (const id of set.categories?.get(selected)?.ids ?? set.ids) {
         const q = byId.get(id);
         if (needed.has(id)) basics++;
         if (weak.has(q.concept_id) || model.items.get(id)?.contrast) related++;
@@ -198,8 +198,8 @@ const study = (() => {
     return entry;
   }
 
-  function recommendations(panel, model, library) {
-    const picks = recommendationList(model, library);
+  function recommendations(panel, model, library, selected) {
+    const picks = recommendationList(model, library, selected);
     if (!picks.length) return;
     const list = section(panel, "おすすめの問題集", "前提知識・苦手な内容・別分野への応用・最近の学習から選んでいます。");
     list.classList.add("recommended-books");

@@ -29,6 +29,9 @@ async function check(engine) {
       const evidence = [answers().types.size,answers().categories.size];
       mark(b,false); mark(b,false);
       const m = study.profile();
+      const scoped = [{ids:["a","b"],categories:new Map([["first",{ids:["a"]}]])}];
+      const reason = study.recommendationList({...m,weak:[],items:new Map([["b",{q:b,contrast:true}]])},scoped,"first");
+      if (reason.some(p => p.related)) throw Error("unrelated category");
       const gap = m.peerGaps.get("shared").difficult[0].q.id;
       const difficulty = [study.rank(a,m), m.items.get(b.id).difficulty];
       mark(b,true); mark(b,true);
