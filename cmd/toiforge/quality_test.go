@@ -49,3 +49,17 @@ func TestReferenceChange(t *testing.T) {
 		t.Fatal(now)
 	}
 }
+
+func TestEveryDocumentAndTask(t *testing.T) {
+	if !invalidSyntax("yaml", "kind: Pod\n---\nitems: [") || invalidSyntax("yaml", "kind: Pod\n---\nitems: []") {
+		t.Fatal("second document")
+	}
+	p := quiz.Problem{Number: 7}
+	for _, label := range []string{"one", "two"} {
+		tsk := &quiz.Task{Type: "matching", Items: []string{"command"}, Answers: []string{"a"}, Choices: []quiz.Choice{{ID: "a", ConceptID: label}}}
+		p.Variants = append(p.Variants, quiz.Variant{Kind: "application", ID: label, Task: tsk})
+	}
+	if h := itemTopics([]quiz.Problem{p}); len(h) != 1 || h[0].Variant != "two" || h[0].Compared != "#7/one" {
+		t.Fatal(h)
+	}
+}

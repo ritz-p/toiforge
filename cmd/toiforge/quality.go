@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -145,8 +146,17 @@ func invalidSyntax(lang, src string) bool {
 	case "json":
 		return !json.Valid(b)
 	case "yaml", "yml":
-		var n yaml.Node
-		return yaml.Unmarshal(b, &n) != nil
+		decoder := yaml.NewDecoder(strings.NewReader(src))
+		for {
+			var n yaml.Node
+			err := decoder.Decode(&n)
+			if err == io.EOF {
+				return false
+			}
+			if err != nil {
+				return true
+			}
+		}
 	case "toml":
 		var n map[string]any
 		return toml.Unmarshal(b, &n) != nil
@@ -247,14 +257,15 @@ func inspectDetails(q quiz.Problem, label string) []hint {
 // Identical item text linked to different concepts is worth inspecting.
 func itemTopics(bank []quiz.Problem) []hint {
 	type prior struct {
-		topic string
-		n     int
+		topic   string
+		n       int
+		variant string
 	}
 	index := map[string]prior{}
 	var out []hint
-	for _, q := range bank {
+	inspect := func(q quiz.Problem, label string) {
 		if q.Type != "matching" {
-			continue
+			return
 		}
 		for i, id := range q.Answers {
 			if i >= len(q.Items) {
@@ -269,10 +280,22 @@ func itemTopics(bank []quiz.Problem) []hint {
 					continue
 				}
 				if last, ok := index[key]; ok && last.topic != c.ConceptID {
-					out = append(out, hint{Number: q.Number, Rule: "concept_mismatch", Reason: "同じ項目に異なる概念が割り当てられています", Choices: []string{id}, Compared: fmt.Sprintf("#%d", last.n)})
+					out = append(out, hint{Number: q.Number, Variant: label, Rule: "concept_mismatch", Reason: "同じ項目に異なる概念が割り当てられています", Choices: []string{id}, Compared: fmt.Sprintf("#%d", last.n) + last.variant})
 				} else {
-					index[key] = prior{c.ConceptID, q.Number}
+					suffix := ""
+					if label != "" {
+						suffix = "/" + label
+					}
+					index[key] = prior{c.ConceptID, q.Number, suffix}
 				}
+			}
+		}
+	}
+	for _, p := range bank {
+		inspect(p, "")
+		for _, v := range p.Variants {
+			if q, err := p.WithVariant(v); err == nil {
+				inspect(q, v.ID)
 			}
 		}
 	}
