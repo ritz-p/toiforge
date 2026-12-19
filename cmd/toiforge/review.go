@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ritz-p/toiforge/internal/content"
 	"github.com/ritz-p/toiforge/internal/quiz"
 )
 
@@ -68,6 +69,9 @@ func reviewHints(base quiz.Problem) []hint {
 	var keys, labels []string
 	var sets []map[string]bool
 	inspect := func(q quiz.Problem, label string) {
+		content.PresentationWarnings(q, func(rule, reason string) {
+			hints = append(hints, hint{Number: q.Number, Variant: label, Rule: rule, Reason: reason})
+		})
 		key := fingerprint(q)
 		g := grams(key)
 		for i, previous := range keys {
