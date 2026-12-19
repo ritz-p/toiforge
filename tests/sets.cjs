@@ -84,6 +84,16 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await mixed.locator(".set:visible .set-count").allTextContents(),
       ["2 問", "1 問"],
     );
+    // Both guide entry points must honor the category within the article book.
+    const guide = mixed.locator(".study-guide details").first();
+    await guide.locator("summary").first().click();
+    await guide.getByRole("button", {name:/初級から始める/}).click();
+    assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id).sort()), ["demo-add","demo-multiply"]);
+    await mixed.click("#home");
+    await guide.locator("summary").first().click();
+    await guide.locator("ol li").nth(1).getByRole("button",{name:"初級 0/1"}).click();
+    assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id)), ["demo-add"]);
+    await mixed.click("#home");
     await mixed.check("#library .counts [value=custom]");
     await mixed.fill("#set-n", "3");
     assert(await mixed.isDisabled("#mix-start"));

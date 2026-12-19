@@ -3332,7 +3332,7 @@ function finish() {
       const variants = ["",...byId.get(q.id).variants.map(v=>v.id)];
       return [q.id,variants[(variants.indexOf(q.variant_id || "")+1)%variants.length]];
     }));
-    panel.append(button("別パターンで解き直す（"+retry.length+"問）",()=>
+    panel.append(button("別パターンで再挑戦（"+retry.length+"問）",()=>
       start({filter:{ids:retry.map(q=>q.id)},mode:"standard",preferred,shuffle:false},"別パターンで復習")));
   }
   if (missed.length)
@@ -3487,7 +3487,8 @@ function libraryGuide(area,selected,model) {
     for (const s of recent) row.append(button(s.title,()=>browseBook(s),"link"));
     box.append(row);
   }
-  const beginner = active.flatMap(s=>s.ids).filter(id=>byId.get(id).difficulty==="beginner");
+  const scope = s => s.categories.get(selected)?.ids ?? s.ids;
+  const beginner = active.flatMap(scope).filter(id=>byId.get(id).difficulty==="beginner");
   const order = [...new Set(beginner)].filter(id=>!model.items.get(id)?.stable);
   if (order.length) {
     order.sort((a,b)=>Number(!!record(byId.get(a)))-Number(!!record(byId.get(b))));
@@ -3500,7 +3501,7 @@ function libraryGuide(area,selected,model) {
     for (const s of active) {
       const line = el("li");
       line.append(button(s.title,()=>browseBook(s),"link"));
-      const questions=s.ids.map(id=>byId.get(id));
+      const questions=scope(s).map(id=>byId.get(id));
       const prerequisites = [...new Set(questions.flatMap(q=>Object.hasOwn(foundations,q.concept_id)?foundations[q.concept_id]:[]))]
         .map(k=>paths.get(k)).filter(Boolean);
       if (prerequisites.length) {
@@ -3513,7 +3514,8 @@ function libraryGuide(area,selected,model) {
         const ids=questions.filter(q=>q.difficulty===level).map(q=>q.id);
         if (!ids.length) return;
         const pending=ids.filter(id=>!model.items.get(id)?.stable);
-        return button(label+" "+(ids.length-pending.length)+"/"+ids.length,()=>start({filter:{ids:pending.length?pending:ids},n:5,shuffle:true},s.title));
+        const pool = pending.length ? pending : ids;
+        return button(label+" "+(ids.length-pending.length)+"/"+ids.length,()=>start({filter:{ids:pool},n:Math.min(5,pool.length),shuffle:true},s.title));
       }).filter(Boolean);
       line.append(...steps);
       list.append(line);
