@@ -413,9 +413,11 @@ function recentAnswers() {
     const q = byId.get(a.id);
     if (!q || q.version !== a.version || !record(q)) continue;
     seen.add(a.id);
-    // A different task can have the same row count with unrelated terms.
-    const task = q.variants?.find(v => v.id === a.variant_id)?.task;
-    answers.push({ q, correct: a.correct, at: a.at, marks:task ? undefined : a.pair_marks });
+    const variant = a.variant_id && q.variants?.find(v => v.id === a.variant_id);
+    if (a.variant_id && !variant) continue;
+    const task = variant?.task;
+    answers.push({ q, correct:a.correct, at:a.at, marks:a.pair_marks,
+      task, type:task?.type || q.type, variant:a.variant_id || "" });
   }
   for (const q of bank) {
     const r = record(q);
@@ -428,9 +430,10 @@ function recentAnswers() {
 // Do not attribute a whole matching failure to the question's first concept.
 // A concept represented by several rows gets a single observation per attempt.
 function topicAnswers(answer) {
-  const {q, marks} = answer;
+  const {marks} = answer;
+  const q = answer.task || answer.q;
   if (q.type !== "matching" || !q.choices.some(c => c.concept_id))
-    return [[q.concept_id, answer]];
+    return [[answer.q.concept_id, answer]];
   if (marks?.length !== q.items.length) return [];
   const groups = new Map();
   q.answers.forEach((id,i) => {
@@ -568,9 +571,9 @@ function appendPatterns(panel, questions) {
   panel.append(section);
 }
 
-function appendWeakTopics(panel) {
+function appendWeakTopics(panel, model = study.profile()) {
   if (!defaults.concept_review) return;
-  const weak = [...conceptProgress(recentAnswers()).values()].filter(x => x.weak);
+  const weak = model.weak;
   if (!weak.length) return;
   const section = el("details", undefined, "weak-topics");
   section.append(
@@ -578,9 +581,12 @@ function appendWeakTopics(panel) {
     el("p", "同じテーマで直近5回までに2回以上誤答。2回連続で正解すると対象から外れます。", "muted"),
   );
   const list = el("ul");
-  for (const { example, term, misses, total } of weak) {
-    list.append(el("li", example.categories[0] + " ・ " + (term || example.title) +
-      "　直近" + total + "回中" + misses + "回誤答"));
+  for (const [id, {example, term, misses, total}] of weak) {
+    const entry = el("li", example.categories[0] + " ・ " + (term || example.title) +
+      "　直近" + total + "回中" + misses + "回誤答　");
+    const pool = [...(model.questions.get(id) || [example])].sort(study.compare(model));
+    entry.append(button("集中演習", () => study.practice(pool, "苦手な概念の集中演習", {concept:id}), "link"));
+    list.append(entry);
   }
   section.append(list);
   panel.append(section);
@@ -1175,6 +1181,7 @@ function updateSets() {
     sub.querySelector("input").checked = true;
   const child = sub?.querySelector(":checked")?.value || "";
   const groups = [];
+  const model = study.profile();
   for (const set of sets) {
     const { card } = set;
     const entry = set.categories.get(selected);
@@ -1190,6 +1197,7 @@ function updateSets() {
     card.querySelector(".set-count").textContent = ids.length + " 問";
     card.querySelector(".set-progress").textContent =
       "回答済み " + done + " / " + ids.length + " 問";
+    study.mastery(card, ids, model);
     card.disabled = count === null;
     card.querySelector(".set-action b").textContent =
       count === null
@@ -1200,6 +1208,11 @@ function updateSets() {
         start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
     };
   }
+  const area = $("library");
+  area.querySelector(".recommended-books")?.remove();
+  if (model.items.size) study.recommendations(area, model, sets.filter(set => !set.card.hidden));
+  const rec = area.querySelector(".recommended-books");
+  if (rec) $("sets").before(rec);
   assessment(groups, child || selected, choice);
   $("mix-hint").hidden = !!selected || !canMix;
   $("mix").hidden = !selected || groups.length < 2;
@@ -1395,7 +1408,8 @@ function appendRelated(box,q) {
     else if ([...concepts(p)].some(k=>keys.has(k))) itemMatches.push(p);
     else if (p.tags?.some(t=>origin.tags?.includes(t))) alternatives.push(p);
   }
-  const links = [...direct,...itemMatches,...alternatives].slice(0,3);
+  const order = study.compare(study.profile());
+  const links = [direct, itemMatches, alternatives].flatMap(group => group.sort(order)).slice(0,3);
   if (!links.length) return;
   const list = el("nav",undefined,"related-links");
   list.setAttribute("aria-label","関連問題");
@@ -1447,7 +1461,7 @@ function shareQuestion(q) {
 function browseBook(set, expanded) {
   if (!set) throw Error("問題集が見つかりません。");
   const selected = $("category-picks").querySelector(":checked")?.value;
-  const ids = selected ? set.categories.get(selected)?.ids : set.ids;
+  const ids = set.categories.get(selected)?.ids ?? set.ids;
   if (!ids?.length) throw Error("問題集の対象がありません。");
   const panel = $("book");
   panel.dataset.title = set.title;
@@ -1604,9 +1618,9 @@ function subjectLevels(answers) {
   return levels;
 }
 
-function distance(q, targets) {
+function distance(q, targets, model) {
   const target = targets.get(subjectKey(q)) ?? 0;
-  return Math.abs(target - difficultyRank[q.difficulty]);
+  return Math.abs(target - (model ? study.rank(q,model) : difficultyRank[q.difficulty]));
 }
 
 // For ordinary single-book samples keep the existing random draw, but
@@ -1614,14 +1628,16 @@ function distance(q, targets) {
 // filters, a full run, a category mix or a requested presentation mode.
 function bookPool(ids, count) {
   if (!count || count >= ids.length || $("mode").value !== "standard") return ids;
-  const targets = subjectLevels(recentAnswers());
+  const answers = recentAnswers();
+  const targets = subjectLevels(answers);
+  const model = study.profile(answers);
   const pool = ids.map(id => byId.get(id));
   if (!pool.every(q => targets.has(subjectKey(q)))) return ids;
   const now = Date.now();
   const score = q => {
     const r = record(q);
     if (r && r.due <= now) return -1;
-    return distance(q, targets) + (r ? 3 : 0);
+    return distance(q, targets, model) + (r ? 3 : 0);
   };
   return pool.map(q => ({ id: q.id, rank: score(q), draw: Math.random() }))
     .sort((a, b) => a.rank - b.rank || a.draw - b.draw)
@@ -1633,8 +1649,8 @@ function todayPlan(now) {
   const due = [], missed = [], peers = [], fresh = [];
   const answers = recentAnswers();
   const targets = subjectLevels(answers);
-  const progress = defaults.concept_review
-    ? conceptProgress(answers) : new Map();
+  const model = study.profile(answers);
+  const progress = model.progress;
   // A single recent error warrants a first transfer exercise. Reserve a
   // separate slot for repeated difficulty, even after a correct retry.
   const candidates = new Map();
@@ -1650,7 +1666,7 @@ function todayPlan(now) {
     else if (!(q.type === "matching" && q.choices.some(c => c.concept_id)) && topic && (topic.weak || topic.recentMiss) &&
       topic.example.id !== q.id && (!r || (topic.weak && r.last < topic.missedAt))) {
       const old = candidates.get(q.concept_id);
-      const rank = item => topic.weak ? difficultyRank[item.difficulty] : distance(item, targets);
+      const rank = item => topic.weak ? study.rank(item,model) : distance(item, targets,model);
       const prior = old && record(old);
       if (!old || (prior && !r) || (!!r === !!prior &&
           (rank(q) < rank(old) || (rank(q) === rank(old) && r && r.last < prior.last))))
@@ -1669,19 +1685,27 @@ function todayPlan(now) {
   // subject. A cold start begins with the fundamentals.
   fresh.sort((a, b) => distance(a, targets) - distance(b, targets)
     || Number(targets.has(subjectKey(b))) - Number(targets.has(subjectKey(a))));
-  const reserved = new Set(peers);
+  // Reserve at most one additional place for a foundation. If it is
+  // already in a review queue, keep its original label and count it once.
+  const basics = [];
   const first = [due[0], missed[0], peers[0]].filter(Boolean);
-  const items = [...first, ...due.slice(1), ...missed.slice(1), ...peers.slice(1),
-    ...fresh.filter(q => !reserved.has(q))].slice(0, 10);
-  return { due, missed, peers, items };
+  const used = new Set([...due,...missed,...peers]);
+  const pool = model.basics[0]?.pool;
+  if (pool && !pool.some(item => first.includes(item))) {
+    const q = study.easiest(pool, model)[0];
+    if (!used.has(q)) basics.push(q);
+    first.push(q);
+  }
+  const items = [...new Set([...first, ...due, ...missed, ...peers, ...fresh])].slice(0, 10);
+  return { due, missed, peers, basics, items };
 }
 function showToday() {
   const panel = $("today");
-  const { due, missed, peers, items } = todayPlan(Date.now());
+  const { due, missed, peers, basics, items } = todayPlan(Date.now());
   // Count only the questions in this round, not the entire review queue.
   const selected = new Set(items);
   const count = group => group.filter(q => selected.has(q)).length;
-  const counts = [["期限到来", count(due)], ["期限前の誤答", count(missed)], ["類題", count(peers)]];
+  const counts = [["期限到来", count(due)], ["期限前の誤答", count(missed)], ["類題", count(peers)], ["基礎", count(basics)]];
   const reviewCount = counts.reduce((sum, [, n]) => sum + n, 0);
   panel.replaceChildren();
   panel.hidden = false;
@@ -1825,7 +1849,9 @@ function showHistory() {
     actions,
   );
   sync?.render(panel);
-  appendWeakTopics(panel);
+  const model = study.profile();
+  appendWeakTopics(panel, model);
+  study.report(panel, model);
   appendPairHistory(panel);
   appendPatterns(panel, rows);
   const stats = call("stats", { events });
@@ -1895,11 +1921,17 @@ function showHistory() {
       "wrong",
     ),
   );
+  if (model.items.size)
+    panel.append(el("p","体感難易度は直近5回までの正答率から推定します。3回未満は保留、80%以上は初級、50%以上は中級、それ以外は上級です。", "muted"));
   for (const q of rows.sort((a, b) => record(b).last - record(a).last)) {
     const r = record(q),
       row = el("div", undefined, "item");
+    const title = el("b", q.title);
+    const estimate = model.items.get(q.id)?.difficulty;
+    if (estimate != null)
+      title.append(el("small","教材 " + levels[q.difficulty] + " ・ 体感 " + ["初級","中級","上級"][estimate],"personal-level"));
     row.append(
-      el("b", q.title),
+      title,
       el("span", r.correct + " / " + r.attempts + " 正解"),
       el(
         "span",
@@ -2003,10 +2035,14 @@ function deal(params) {
     shuffle_decoration: $("varyDecoration").checked,
     retrieval_practice: $("retrieval").checked,
   };
+  const {focus, ...request} = params;
+  const mode = params.mode ?? $("mode").value;
+  const now = Date.now();
+  const preferred = (focus || defaults.rotate_variants) && ["standard","adaptive"].includes(mode)
+    ? study.suggestions(params.filter?.ids || Object.keys(historyData), study.profile(), now, focus)
+    : undefined;
   const items = call("start", {
-    ...params,
-    mode: params.mode ?? $("mode").value,
-    now: Date.now(),
+    ...request, preferred, mode, now,
     settings,
     records: historyData,
   });

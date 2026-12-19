@@ -177,12 +177,14 @@ func rotate(p Problem, rec Record, mode string) (Problem, string) {
 }
 
 type Session struct {
-	Groups   [][]string
-	Now      int64
-	Mode     string
-	Shuffle  bool
-	Settings Settings
-	Records  map[string]Record
+	// An empty variant ID explicitly requests the original question.
+	Preferred map[string]string
+	Groups    [][]string
+	Now       int64
+	Mode      string
+	Shuffle   bool
+	Settings  Settings
+	Records   map[string]Record
 }
 
 func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error) {
@@ -219,7 +221,19 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 	out := make([]Item, 0, len(ps))
 	for _, p := range ps {
 		plan := plans[p.ID]
-		if s.Settings.RotateVariants {
+		if id, ok := s.Preferred[p.ID]; ok && (s.Mode == "standard" || s.Mode == "adaptive") {
+			// Resolve suggestions against the original bank. The browser only
+			// supplies IDs and cannot replace a task or its grading key.
+			plan.mode = "standard"
+			if id != "" {
+				i := slices.IndexFunc(p.Variants, func(v Variant) bool { return v.ID == id })
+				if i < 0 {
+					return nil, fmt.Errorf("unknown practice variant %q for %s", id, p.ID)
+				}
+				p.Variants = p.Variants[i : i+1]
+				plan.mode = p.Variants[0].Kind
+			}
+		} else if s.Settings.RotateVariants {
 			p, plan.mode = rotate(p, Current(s.Records, p), plan.mode)
 		}
 		item, err := present(p, plan.mode, plan.settings.ShuffleChoices, r)

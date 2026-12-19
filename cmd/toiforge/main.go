@@ -83,13 +83,14 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
-	AccountSync   bool   `toml:"account_sync"`
-	Description   string `toml:"description"`
-	ShareImage    string `toml:"share_image"`
-	ShareImageAlt string `toml:"share_image_alt"`
-	ImagePath     string `toml:"-"`
-	ImageWidth    int    `toml:"-"`
-	ImageHeight   int    `toml:"-"`
+	Prerequisites map[string][]string `toml:"prerequisites"`
+	AccountSync   bool                `toml:"account_sync"`
+	Description   string              `toml:"description"`
+	ShareImage    string              `toml:"share_image"`
+	ShareImageAlt string              `toml:"share_image_alt"`
+	ImagePath     string              `toml:"-"`
+	ImageWidth    int                 `toml:"-"`
+	ImageHeight   int                 `toml:"-"`
 	preview       []byte
 	SiteURL       string            `toml:"site_url"`
 	CategorySlugs map[string]string `toml:"category_slugs"`
@@ -142,6 +143,11 @@ func (c config) GlossaryJSON() (string, error) {
 	b, e := json.Marshal(c.Glossary)
 	return string(b), e
 }
+func (c config) PrerequisitesJSON() (string, error) {
+	b, err := json.Marshal(c.Prerequisites)
+	return string(b), err
+}
+
 func (c config) LearningJSON() (string, error) {
 	b, e := json.Marshal(c.Learning)
 	return string(b), e
@@ -223,6 +229,9 @@ func run(args []string) error {
 	}
 	bank, err := content.Load(cfg.Content)
 	if err != nil {
+		return err
+	}
+	if err := validatePrerequisites(cfg.Prerequisites, bank); err != nil {
 		return err
 	}
 	if err := validateSets(cfg.Sets, bank); err != nil {
@@ -328,7 +337,7 @@ func generate(cfg config, bank []quiz.Problem) error {
 	if cfg.icon != nil {
 		files["favicon.png"] = cfg.icon
 	}
-	assets := []string{"web/style.css", "web/app.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"}
+	assets := []string{"web/style.css", "web/app.js", "web/learning.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"}
 	if cfg.AccountSync {
 		assets = append(assets, "web/history-merge.js", "web/sync.js")
 	}
