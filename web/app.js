@@ -2144,25 +2144,41 @@ function magnify(target, label) {
   dialog.showModal();
 }
 function sequenceControls(figure) {
-  const steps=[...figure.querySelectorAll("ol > li")];
+  const steps=[...figure.querySelectorAll("ol:not(.linked-steps) > li")];
   if (steps.length<2 || figure.querySelector("button,input,select")) return;
   let at=steps.findIndex(step=>step.hidden);
   const tools=el("div",undefined,"sequence-controls");
   const status=el("output");
   status.setAttribute("aria-live","polite");
   const back=button("前の手順",()=>show(at-1));
+  const first=button("最初から",()=>show(1));
   const next=button("",()=>show(at<0 ? 1 : at+1));
   const all=button("全体を表示",()=>show(-1));
   function show(n) {
     at=n;
-    steps.forEach((step,i)=>{step.hidden=n>=0 && i>=n;});
+    steps.forEach((step,i)=>{
+      step.hidden=n>=0 && i>=n;
+      if (i===n-1) step.setAttribute("aria-current","step");
+      else step.removeAttribute("aria-current");
+    });
+    first.disabled=n===1;
     back.disabled=n<=1;
     next.textContent=n<0 ? "1手順ずつ見る" : "次の手順";
     next.disabled=n===steps.length;
     all.disabled=n<0;
     status.textContent=n<0 ? "全"+steps.length+"手順" : n+" / "+steps.length+"　"+steps[n-1].textContent;
+    const notes = figure.querySelector(".linked-steps") || figure.nextElementSibling;
+    if (notes?.matches("ol") && notes.children.length === steps.length)
+      [...notes.children].forEach((li,i)=>li.classList.toggle("linked-note",i===n-1));
   }
-  tools.append(back,next,all,status);
+  tools.append(back,next,all,first,status);
+  tools.addEventListener("keydown",e=>{
+    if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+    e.preventDefault();
+    const control = {ArrowLeft:back,ArrowRight:next,Home:first,End:all}[e.key];
+    if (!control.disabled) control.click();
+    if (e.target.disabled) (next.disabled ? back : next).focus();
+  });
   figure.append(tools);
   show(at);
 }
@@ -2170,7 +2186,14 @@ function readingTools(root) {
   for (const target of root.querySelectorAll("figure,pre,.source-view")) {
     if (target.closest("button,figure figure") || target.parentElement.closest("figure") || target.dataset.reader) continue;
     target.dataset.reader = "ready";
-    if (target.matches(".sequence")) sequenceControls(target);
+    if (target.matches(".sequence")) {
+      const notes = target.nextElementSibling;
+      sequenceControls(target);
+      if (notes?.matches("ol") && notes.children.length === target.querySelectorAll("ol > li").length) {
+        target.append(notes);
+        notes.classList.add("linked-steps");
+      }
+    }
     const label = target.matches("figure") ? "図を拡大" : "コード・ログを拡大";
     const tool=button(label,()=>magnify(target,label),"link expand-material");
     if (target.previousElementSibling?.matches(".code-tools")) target.previousElementSibling.append(tool);
@@ -2284,6 +2307,8 @@ const casePrompts = new Map([
   ["multi_error","複数の誤り ・ 資料にある誤りをすべて選択"],
   ["command_build","コマンド組み立て ・ 必要な断片を入力順に選択。選んだコマンドは実行しません。"],
   ["state_compare","前後比較 ・ 変化を項目ごとに判定。同じ値も使えます。"],
+  ["terminal","仮想ターミナル ・ コマンドを選ぶと模擬出力が表示されます。実際の操作は行いません。"],
+  ["design_choice","設計比較 ・ 各案を要件と照らし合わせて1つ選択"],
   ["investigation","障害調査 ・ 調査の操作を選び、得られた情報から次の行動を決めます。"],
   ["diagram_map","図とコードの対応 ・ 図の各部分と対応するコードや記録を1つずつ選択"],
   ["minimal_config","最小構成 ・ 要件に必要な項目だけをすべて選択"],
@@ -2306,7 +2331,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2578,6 +2603,15 @@ function codeTools(prompt, q) {
     const language = code.className.match(/\blanguage-([\w+-]+)/)?.[1] || "";
     bar.append(el("span", language), copy);
     code.parentElement.before(bar);
+    if (language === "diff" || (q.type === "diff_review" && /^[-+]/m.test(raw))) {
+      code.replaceChildren();
+      raw.split("\n").forEach((line,i) => {
+        if (i) code.append("\n");
+        const cls = /^(@@|\+\+\+|---)/.test(line) ? "hunk" : line[0] === "+" ? "addition" : line[0] === "-" ? "deletion" : "context-line";
+        code.append(el("span",line,"patch-line "+cls));
+      });
+      continue;
+    }
     if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) {
       if (/^(|text|log|logs|yaml|yml|json|http|ini|toml|dockerfile|console|diff)$/i.test(language)) highlightRecord(code);
       continue;
@@ -2631,9 +2665,14 @@ function stageView(q, selected, choices, grade, box, save) {
     }
     const title = el("h3", stage ? q.stages[stage-1] : "選んだ手順を確認してください", "situation");
     if (stage && q.type === "case_series") title.prepend((stage) + " / " + q.stages.length + "　");
-    if (stage && q.type === "investigation" && title.textContent.includes("\n")) {
+    if (stage && ["investigation","terminal"].includes(q.type) && title.textContent.includes("\n")) {
       const lines = title.textContent.split("\n");
       const pre = el("pre");
+      if (q.type === "terminal" && ids.length) {
+        pre.className = "console-output";
+        pre.append(el("samp","$ " + plainText(choiceFor(q,ids.at(-1)).text).trim() + "\n"));
+        pre.setAttribute("aria-label","模擬端末の出力");
+      }
       pre.append(el("code", lines.slice(0,-1).join("\n")));
       box.append(pre);
       title.textContent = lines.at(-1);
@@ -2966,6 +3005,18 @@ function question() {
     // Keep expansion outside the selectable row or hotspot.
     readingTools(optionsBox);
   }
+  panel.onkeydown = e => {
+    if (e.defaultPrevented || e.altKey || e.metaKey || e.target.closest("dialog,input,textarea,select")) return;
+    if (e.ctrlKey && e.key === "Enter" && !grade.disabled && grade.isConnected) {
+      e.preventDefault();
+      grade.click();
+    }
+    if (!e.ctrlKey && !e.shiftKey && /^[1-9]$/.test(e.key) && !e.repeat && !session.grades[pos]) {
+      const options = choices.filter(node => node.isConnected && !node.disabled && node.getClientRects().length);
+      const option = options[Number(e.key)-1];
+      if (option) { e.preventDefault(); option.focus(); option.click(); }
+    }
+  };
   if (previous) feedback(previous.correct);
   else started = performance.now() - session.elapsed;
   function evaluate() {
@@ -3019,6 +3070,36 @@ function question() {
       box.append(pairs(q, session.grades[pos].selected));
     } else if (!correct) box.append(compareAnswers(q, selected));
     box.append(answerSummary(q));
+    for (const [i,code] of prompt.querySelectorAll(".case-panels pre>code").entries()) {
+      const focus = q.panels?.[i]?.focus;
+      if (!focus?.length) continue;
+      const raw = code.textContent;
+      code.replaceChildren();
+      raw.split("\n").forEach((line,j) => {
+        if (j) code.append("\n");
+        const marked = focus.includes(j+1);
+        code.append(el(marked ? "mark":"span", line, "patch-line "+(line.startsWith("+")?"addition":line.startsWith("-")?"deletion":"context-line")));
+      });
+    }
+    const review = el("details",undefined,"pinned-review");
+    review.append(el("summary","問題と回答を固定表示"));
+    const material = el("div");
+    material.append(markdown(q.question,"prompt"));
+    if (q.panels) material.append(casePanels(q));
+    if (q.source) material.append(sourceView(q));
+    if (q.situation) material.append(markdown(q.situation));
+    const response = session.grades[pos].selected;
+    material.append(el("h3","あなたの回答"));
+    for (const [i,id] of response.entries()) {
+      const choice = choiceFor(q,id);
+      if (!choice) continue;
+      const line = el("div",undefined,"answer-line");
+      if (q.items) line.append(el("b",q.items[i]));
+      line.append(choiceBody(q,choice));
+      material.append(line);
+    }
+    review.append(material);
+    box.prepend(review);
     if (q.type !== "matching")
       box.append(el("h3", q.type === "next_step" ? "それぞれの行動の結果" : "選択肢ごとの解説"));
     choices.forEach((b, i) => {

@@ -75,3 +75,37 @@ func TestFocusRows(t *testing.T) {
 		}
 	}
 }
+
+func TestScenarioBranches(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "terminal"
+	p.Panels = []quiz.Panel{{Title: "Linux", Body: "example"}}
+	p.Stages = []string{"Which command?", "one\nWhat next?", "two\nWhat next?"}
+	p.Choices = nil
+	for i, stage := range []int{1, 1, 2, 2, 3, 3} {
+		id := string(rune('a' + i))
+		choice := quiz.Choice{ID: id, Stage: stage, Text: id, Explanation: "why"}
+		if stage == 1 {
+			choice.Next = i + 2
+		}
+		p.Choices = append(p.Choices, choice)
+	}
+	p.Answers = []string{"a", "c"}
+	if err := validate(p); err != nil || !p.Correct(p.Answers) || p.Correct([]string{"b", "c"}) {
+		t.Fatal(err)
+	}
+	p.Choices[1].Next = 2
+	if validate(p) == nil {
+		t.Fatal("missing branch")
+	}
+	p = orderingProblem()
+	p.Type, p.Answers = "design_choice", []string{"a"}
+	p.Panels = []quiz.Panel{{Title: "A", Body: "one"}, {Title: "B", Body: "two"}}
+	if err := validate(p); err != nil || !p.Correct(p.Answers) {
+		t.Fatal(err)
+	}
+	p.Panels = p.Panels[:1]
+	if validate(p) == nil {
+		t.Fatal("missing alternative")
+	}
+}

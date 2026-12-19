@@ -42,6 +42,9 @@ func validPanels(p quiz.Problem) bool {
 	if quiz.CaseName(p.Type) == "" {
 		return n == 0
 	}
+	if p.Type == "design_choice" && n < 2 {
+		return false
+	}
 	if p.Type == "state_compare" && (n != 2 || strings.TrimSpace(p.Panels[0].Body) == strings.TrimSpace(p.Panels[1].Body)) {
 		return false
 	}
