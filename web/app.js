@@ -3037,11 +3037,17 @@ function termPractice(word, current, d){
     try{
       const content=searchFile?await publicJSON(searchFile):null;
       const key=normalizeSearch(word);
-      const pool=bank.filter((p,i)=>p.id!==current.id &&
-        normalizeSearch([p.title,...(content?.[i]||[searchText(p,p)])].join(" ")).includes(key));
+      const pool=[];
+      for(const [i,p] of bank.entries()){
+        if(p.id===current.id)continue;
+        const forms=content?.[i]||[searchText(p,p),...(p.variants||[]).map(v=>searchText(p,presentation(p,v)))];
+        const index=forms.findIndex(text=>normalizeSearch(p.title+" "+text).includes(key));
+        if(index>=0)pool.push([p,index?p.variants[index-1]:null]);
+        if(pool.length===4)break;
+      }
       if(!pool.length){related.textContent="ほかの問題はありません";return;}
-      for(const p of pool.slice(0,4))d.append(button("#"+p.number+" "+p.title,()=>{
-        if(leave())openResult(p,null);
+      for(const [p,v] of pool)d.append(button("#"+p.number+" "+p.title,()=>{
+        if(leave())openResult(p,v);
       },"link"));
       related.remove();
     }catch{related.disabled=false;related.textContent="もう一度検索";}
