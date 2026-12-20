@@ -49,6 +49,9 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
         document.getElementById("start").textContent === "10 問の演習を始める",
     );
     await large.click("#home");
+    await large.locator(".quick-study button").nth(1).click();
+    assert.equal(await large.evaluate(()=>round.length),3);
+    await large.click("#home");
     await large.evaluate(()=>{
       bank[0].concept_id="advanced";
       bank[1].type="matching";
@@ -131,7 +134,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id).sort()), ["demo-add","demo-multiply"]);
     await mixed.click("#home");
     await guide.locator("summary").first().click();
-    await guide.locator("ol li").nth(1).getByRole("button",{name:"初級 0/1"}).click();
+    await guide.locator(".study-tree > li > ol > li").nth(1).getByRole("button",{name:"初級 0/1"}).click();
     assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id)), ["demo-add"]);
     await mixed.click("#home");
     await mixed.check("#library .counts [value=custom]");
