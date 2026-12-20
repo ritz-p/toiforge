@@ -8,6 +8,15 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
   const p=await b.newPage();
   await p.goto(url);
   await p.waitForFunction(()=>typeof renderLessons==="function");
+  await p.waitForFunction(()=>typeof bank!=="undefined" && bank.length>0);
+  await p.evaluate(async()=>{
+    const q=bank[0];
+    if(q.chunk) await hydrate([q.id]);
+    openResult(q,null);
+    round[0].question='<p>例</p><pre><code class="language-timespan">時間\nA | 0 | 3</code></pre>';
+    question();
+  });
+  await p.waitForSelector("#quiz .prompt figure.visual-timespan");
   for(const width of [320,390,1280]){
    await p.setViewportSize({width,height:740});
    const res=await p.evaluate(()=>{
