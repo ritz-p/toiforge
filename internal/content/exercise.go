@@ -51,7 +51,7 @@ func validExercise(p quiz.Problem) bool {
 		return len(p.Panels) >= 2
 	case "config_log":
 		return len(p.Panels) == 2
-	case "change_reason":
+	case "reason_pair", "change_reason":
 		if len(p.Items) != 2 || len(p.Answers) != 2 || !strings.HasPrefix(p.Answers[0], "edit_") || !strings.HasPrefix(p.Answers[1], "why_") {
 			return false
 		}

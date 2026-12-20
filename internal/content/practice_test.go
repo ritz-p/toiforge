@@ -6,7 +6,7 @@ import (
 )
 
 func TestPracticeInteractions(t *testing.T) {
-	for _, kind := range []string{"multi_error", "command_build", "state_compare", "investigation", "diagram_map", "minimal_config", "case_series"} {
+	for _, kind := range []string{"step_run", "log_extract", "option_build", "multi_error", "command_build", "state_compare", "investigation", "diagram_map", "minimal_config", "case_series"} {
 		t.Run(kind, func(t *testing.T) {
 			p := orderingProblem()
 			p.Type = kind
@@ -43,7 +43,7 @@ func TestPracticeInteractions(t *testing.T) {
 			if !p.Correct(p.Answers) || p.Correct(wrong) != (quiz.Interaction(kind) == "multiple") {
 				t.Fatal("grade")
 			}
-			if kind == "case_series" {
+			if kind == "step_run" || kind == "case_series" {
 				p.Choices[2].Next = 0
 				if validate(p) == nil {
 					t.Fatal("skipped prompt")

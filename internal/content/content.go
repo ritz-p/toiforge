@@ -113,7 +113,7 @@ func validate(p quiz.Problem) error {
 	if p.Type == "command_build" || p.Type == "pipeline" || p.Type == "packet_path" || p.Type == "timeline" {
 		check(len(p.Answers) >= 2, p.Type)
 	}
-	if p.Type == "multi_error" || p.Type == "minimal_config" {
+	if p.Type == "log_extract" || p.Type == "option_build" || p.Type == "multi_error" || p.Type == "minimal_config" {
 		check(len(p.Answers) < len(p.Choices), "distractor")
 	}
 	count := len(p.Choices)

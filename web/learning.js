@@ -76,12 +76,147 @@ const study = (() => {
     }
     return [...plans.values()].sort((a,b)=>b.priority-a.priority);
   }
-  function interleave(items){
-    for(let i=2;i<items.length;i++){
-      if(items[i].type!==items[i-1].type||items[i].type!==items[i-2].type)continue;
-      const j=items.findIndex((p,k)=>k>i && p.type!==items[i].type);
-      if(j>=0)items.splice(i,0,items.splice(j,1)[0]);
+  const day=86400000;
+  const needsReview=(q,model)=>{
+    const item=model.items.get(q.id);
+    return item ? !item.stable && (!item.rows[0].correct || !!item.gaps.length) : record(q)?.streak===0;
+  };
+  function deadline(q,r,model) {
+    if(!r?.streak || r.due-r.last<=day || !q.concept_id) return r?.due;
+    const rows=model.topics.get(q.concept_id)?.rows || [];
+    const delayed=rows.filter(a=>a.elapsed>=day).slice(0,5);
+    if(delayed.filter(a=>!a.correct).length<2 || delayed.slice(0,2).every(a=>a.correct)) return r.due;
+    return r.last+Math.max(day,Math.floor((r.due-r.last)/day/2)*day);
+  }
+
+  function interleave(items) {
+    // Compare concepts (including matching rows) and distinctive answer strings.
+    const keys=new Map(items.map(q=>[q,new Set([q.concept_id,...(q.choices||[]).map(c=>c.concept_id)].filter(Boolean))]));
+    const hints=new Map(items.map(q=>[q,(q.choices||[]).filter(c=>q.answers?.includes(c.id))
+      .map(c=>c.text.replaceAll("`","").trim()).filter(s=>s.length>=5)]));
+    const prompt=new Map(items.map(q=>[q,[q.question,q.situation,...(q.items||[]),...(q.panels||[]).map(p=>p.body)].join("\n").replaceAll("`","")]));
+    function cost(p,q){
+      if(!p) return 0;
+      if([...keys.get(p)].some(k=>keys.get(q).has(k))) return 3;
+      if(hints.get(p).some(s=>prompt.get(q).includes(s)) || hints.get(q).some(s=>prompt.get(p).includes(s))) return 2;
+      return 0;
     }
+    for(let i=1;i<items.length;i++){
+      const score=q=>cost(items[i-1],q)*4+cost(items[i-2],q)+
+        Number(i>1 && q.type===items[i-1].type && q.type===items[i-2].type);
+      let best=i, low=score(items[i]);
+      for(let j=i+1;low && j<items.length;j++){
+        const value=score(items[j]);
+        if(value<low){best=j;low=value;}
+      }
+      if(best!==i)items.splice(i,0,items.splice(best,1)[0]);
+    }
+  }
+
+  function covered(q){
+    return new Set([q.concept_id,...(q.type==="matching"?q.choices.map(c=>c.concept_id):[])].filter(Boolean));
+  }
+  function prerequisites(q){
+    return new Set([...covered(q)].flatMap(key=>Object.hasOwn(foundations,key)?foundations[key]:[]));
+  }
+  function route(ids,model) {
+    const pool=ids.map(id=>byId.get(id)), path=[], visited=new Set();
+    const concepts=new Map();
+    for(const q of pool) for(const key of covered(q))add(concepts,key,q);
+    function visit(q) {
+      if(visited.has(q.id))return;
+      visited.add(q.id);
+      for(const key of prerequisites(q)) for(const p of concepts.get(key)||[]) visit(p);
+      path.push(q);
+    }
+    const priority=q=>model.items.get(q.id)?.stable?2:needsReview(q,model)?0:1;
+    pool.sort((a,b)=>priority(a)-priority(b)||difficultyRank[a.difficulty]-difficultyRank[b.difficulty]||a.number-b.number);
+    pool.forEach(visit);
+    return path;
+  }
+
+  function roadmap(area,selected,model) {
+    area.querySelector(".roadmap")?.remove();
+    const list=sets.filter(s=>!s.card.hidden);
+    if(!list.length)return;
+    const box=section(area,"学習ロードマップ","復習が必要な冊子、基礎の多い冊子から順に表示します。通常編と実践編が揃っている場合は通常編を先に案内します。");
+    box.classList.add("roadmap");
+    $("sets").before(box);
+    box.ontoggle=()=>{
+      if(!box.open||box.childElementCount>2)return;
+      const titles=new Map();
+      const plans=list.map(set=>{
+        const pool=(set.categories.get(selected)?.ids??set.ids).map(id=>byId.get(id));
+        const stable=pool.filter(q=>model.items.get(q.id)?.stable).length;
+        const weight=stable===pool.length?4:pool.some(q=>needsReview(q,model))?-1:
+          pool.reduce((t,q)=>t+difficultyRank[q.difficulty],0)/pool.length;
+        const item={set,stable,total:pool.length,weight};
+        titles.set(set.title,item);
+        return item;
+      });
+      const added=new Set();
+      function show(item){
+        if(!item||added.has(item))return;
+        const {set,total,stable}=item;
+        if(set.title.endsWith(suffix))show(titles.get(set.title.slice(0,-suffix.length)));
+        added.add(item);
+        row(box,added.size+"　"+set.title,"定着 "+stable+" / "+total+" 問",button("学習順を見る",()=>browseBook(set)));
+      }
+      plans.sort((a,b)=>a.weight-b.weight).forEach(show);
+    };
+  }
+
+  function bookGuide(panel,ids,model) {
+    const path=route(ids,model);
+    const box=section(panel,"おすすめの学習順と前提知識","冊子内の前提を先に、要復習と初級を優先します。矢印は前提から応用への関係です。");
+    box.classList.add("route");
+    const order=path.map(q=>q.id);
+    box.append(button("この順で解く",()=>start({filter:{ids:order},mode:"standard"},"おすすめ順",order)));
+    const list=el("ol");
+    for(const q of path){
+      const entry=el("li"), graph=el("div",undefined,"route-edge");
+      const bases=prerequisites(q);
+      for(const key of bases){
+        const source=(model.questions.get(key)||[]).find(p=>p.id!==q.id);
+        if(source)graph.append(button("前提　"+source.title,()=>study.practice([source],"前提の確認"),"link"),el("span","→"));
+      }
+      graph.append(button("#"+q.number+" "+q.title,()=>study.practice([q],"おすすめ順"),"link"));
+      entry.append(graph);list.append(entry);
+    }
+    box.append(list);
+    const samples=ids.flatMap(id=>model.items.get(id)?.rows||[]);
+    if(!samples.length)return;
+    const result=rows=>rows.length?score(rows):"記録なし";
+    const status=section(panel,"習熟度と正答率","基礎は直近正解、実践は定着条件を満たした問題、総合はさらに24時間以上空けて直近も正解した問題です。直後は前回の回答から10分以内を目安にしています。");
+    const data=ids.map(id=>model.items.get(id)).filter(Boolean);
+    const stable=data.filter(a=>a.stable);
+    status.append(el("p",["基礎 "+data.filter(a=>a.rows[0].correct).length,"実践 "+stable.length,
+      "総合 "+stable.filter(a=>a.rows[0].elapsed>=day).length].join(" → ")+"　全"+ids.length+"問"));
+    for(const [label,filter] of [["初見",a=>a.first===true],["復習",a=>a.first===false],["直後",a=>a.elapsed!=null&&a.elapsed<=600000],["後日",a=>a.elapsed>=day]])
+      status.append(el("p",label+"　"+result(samples.filter(filter))));
+    for(const [key,name] of Object.entries(levels)){
+      const all=samples.filter(a=>(a.task?.difficulty||a.q.difficulty)===key);
+      if(all.length)status.append(el("p","教材 "+name+"　"+score(all)+(all.length>=5 && ((key==="beginner"&&rate(all)<.6)||(key==="advanced"&&rate(all)>=.8))?"　設定と実績に差があります":"")));
+    }
+  }
+
+  function graduation(panel,model,now) {
+    const selected=new Map();
+    for(const [id,{rows}] of model.topics){
+      if(!rows[0].correct || !rows[1]?.correct || now-rows[0].at<day)continue;
+      const miss=rows.findIndex(a=>!a.correct);
+      if(miss<2 || !rows.slice(miss+1).some(a=>!a.correct) || rows.slice(0,miss-1).some(a=>a.elapsed>=day))continue;
+      // topicAnswers includes concepts covered only by matching rows.
+      // Replay a form that actually supplied an observation for this concept.
+      const sample=rows.find(a=>!selected.has(a.q.id) && (a.q.concept_id===id ||
+        (a.type==="matching" && covered(a.task||a.q).has(id))));
+      if(sample)selected.set(sample.q.id,sample.variant||"");
+      if(selected.size>=10)break;
+    }
+    if(!selected.size)return;
+    const ids=[...selected.keys()];
+    const box=section(panel,"苦手の卒業テスト","2回以上間違えた後で連続正解し、最後の回答から24時間以上空いた概念を最大10問出題します。全問正解で合格です。");
+    box.append(button("卒業テストを受ける（"+ids.length+"問）",()=>start({filter:{ids},mode:"standard",shuffle:true,preferred:Object.fromEntries(selected)},"苦手の卒業テスト",null,true)));
   }
 
   function profile(answers = recentAnswers()) {
@@ -175,7 +310,7 @@ const study = (() => {
       const q = byId.get(id);
       if (!q?.variants?.length) continue;
       const r = record(q), data = model.items.get(id);
-      const due = r?.streak && r.due <= now && defaults.rotate_variants;
+      const due = r?.streak && deadline(q,r,model) <= now && defaults.rotate_variants;
       if (!focus && !due && !(defaults.rotate_variants && data?.contrast)) continue;
       const topic = model.topics.get(q.concept_id);
       let pool = variants(q);
@@ -273,7 +408,7 @@ const study = (() => {
       card.querySelector(".set-progress").parentElement.before(block);
     }
     const stable = ids.filter(id => model.items.get(id)?.stable).length;
-    const count = ids.filter(id => model.items.has(id)).length;
+    const count = ids.filter(id => model.items.has(id)||record(byId.get(id))).length;
     block.hidden = false;
     const bar = el("progress");
     bar.max = ids.length;
@@ -281,7 +416,7 @@ const study = (() => {
     bar.setAttribute("aria-label","習熟の目安を満たした問題の割合");
     const segments=el("span",undefined,"study-segments");
     segments.setAttribute("aria-hidden","true");
-    const review=ids.filter(id=>{const item=model.items.get(id);return item && !item.stable && (!item.rows[0].correct||item.gaps.length);}).length;
+    const review=ids.filter(id=>needsReview(byId.get(id),model)).length;
     for(const size of [stable,count-stable-review,ids.length-count,review]){
       const segment=el("span");segment.style.flex=String(size);segments.append(segment);
     }
@@ -395,10 +530,11 @@ const study = (() => {
     if (!model.items.size) return;
     panel.append(el("h3","学習の傾向"),
       el("p","現行版の回答が対象です。2回連続で正解し、別パターンがある問題では2つ以上の型で直近の回答が正解なら、問題集の習熟度に加えます。二択だけでの正解は確認中とします。", "muted"));
+    graduation(panel,model,Date.now());
     support(panel, model);
     formatReport(panel, model);
     topicReport(panel, model);
     recommendations(panel, model, sets);
   }
-  return {partner, nextExercises, interleave, profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
+  return {deadline, needsReview, bookGuide, roadmap, route, graduation, partner, nextExercises, interleave, profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
 })();

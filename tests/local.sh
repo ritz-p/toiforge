@@ -22,3 +22,6 @@ node tests/guards.mjs
 node tests/api.mjs
 node tests/account.cjs
 node tests/lesson.cjs
+node tests/appearance.cjs
+node tests/history-security.cjs
+node tests/cases.cjs

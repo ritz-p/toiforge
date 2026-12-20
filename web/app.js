@@ -548,7 +548,7 @@ function recentAnswers() {
     const variant = a.variant_id && q.variants?.find(v => v.id === a.variant_id);
     if (a.variant_id && !variant) continue;
     const task = variant?.task;
-    answers.push({ q, correct:a.correct, at:a.at, marks:a.pair_marks, count:a.order?.length,
+    answers.push({ q, correct:a.correct, at:a.at, first:a.first, elapsed:a.elapsed_ms, marks:a.pair_marks, count:a.order?.length,
       task, type:task?.type || q.type, variant:a.variant_id || "" });
   }
   for (const q of bank) {
@@ -1373,6 +1373,7 @@ function updateSets() {
   if (rec) $("sets").before(rec);
   assessment(groups, child || selected, choice);
   libraryGuide(area,selected,model);
+  study.roadmap(area,selected,model);
   $("mix-hint").hidden = !!selected || !canMix;
   $("mix").hidden = !selected || groups.length < 2;
   if ($("mix").hidden) return;
@@ -1679,9 +1680,10 @@ function browseBook(set, expanded) {
   const picker = el("select");
   picker.setAttribute("aria-label","学習状況で絞り込む");
   const model = study.profile();
+  study.bookGuide(panel,ids,model);
   const filters = [
     ["すべて",()=>true], ["未回答",q=>!record(q)],
-    ["要復習",q=>record(q)?.streak===0], ["習熟済み",q=>model.items.get(q.id)?.stable]
+    ["要復習",q=>study.needsReview(q,model)], ["習熟済み",q=>model.items.get(q.id)?.stable]
   ];
   for (const [title,test] of filters)
     picker.add(new Option(title+"（"+ids.filter(id=>test(byId.get(id))).length+"問）"));
@@ -1707,8 +1709,8 @@ function browseBook(set, expanded) {
       el("span", "#" + q.number, "num"),
       el("b", q.title),
       el("span", levels[q.difficulty], "pill"),
-      el("span", !r ? "未回答" : r.streak ? "正解" : "要復習",
-        !r ? "muted" : r.streak ? "right" : "wrong"),
+      el("span", !r ? "未回答" : study.needsReview(q,model) ? "要復習" : "正解",
+        !r ? "muted" : study.needsReview(q,model) ? "wrong" : "right"),
     );
     row.append(summary);
     row.ontoggle = async () => {
@@ -1857,7 +1859,7 @@ function bookPool(ids, count) {
   const now = Date.now();
   const score = q => {
     const r = record(q);
-    if (r && r.due <= now) return -1;
+    if (r && study.deadline(q,r,model) <= now) return -1;
     return distance(q, targets, model) + (r ? 3 : 0);
   };
   return pool.map(q => ({ id: q.id, rank: score(q), draw: Math.random() }))
@@ -1878,7 +1880,7 @@ function todayPlan(now) {
   for (const q of bank) {
     const r = record(q);
     const topic = progress.get(q.concept_id);
-    if (r && r.due <= now) due.push(q);
+    if (r && study.deadline(q,r,model) <= now) due.push(q);
     else if (r && !r.streak) missed.push(q);
     else if (topic?.practice && !r && q.type !== "matching") {
       const old = candidates.get(q.concept_id);
@@ -1899,7 +1901,7 @@ function todayPlan(now) {
   const priority = q => pairs.has(q.concept_id) ? 2 : progress.get(q.concept_id)?.weak ? 1 : 0;
   peers.push(...candidates.values());
   peers.sort((a, b) => priority(b) - priority(a) || Number(!!record(a)) - Number(!!record(b)));
-  const earliest = (a, b) => record(a).due - record(b).due;
+  const earliest = (a, b) => study.deadline(a,record(a),model) - study.deadline(b,record(b),model);
   due.sort(earliest);
   missed.sort((a, b) => priority(b) - priority(a) || earliest(a, b));
   // After review slots, prefer an appropriate next step in a practised
@@ -2178,7 +2180,7 @@ function showHistory() {
       el("span", r.correct + " / " + r.attempts + " 正解"),
       el(
         "span",
-        "次回 " + new Date(r.due).toLocaleDateString("ja-JP"),
+        "次回 " + new Date(study.deadline(q,r,model)).toLocaleDateString("ja-JP"),
         "muted",
       ),
     );
@@ -2198,6 +2200,7 @@ function current() {
     filter[key] = Number($(key).value);
   }
   const status = $("review").value;
+  const model = status && status!=="new" ? study.profile() : null;
   if (status)
     filter.ids = bank
       .filter((q) => {
@@ -2206,7 +2209,7 @@ function current() {
           ? !r
           : status === "missed"
             ? r?.streak === 0
-            : r && r.due <= Date.now();
+            : r && study.deadline(q,r,model) <= Date.now();
       })
       .map((q) => q.id);
   $("stageNote").hidden = $("mode").value !== "adaptive";
@@ -2281,13 +2284,19 @@ function roundRequest(params) {
   const {focus, reasons, overrides, ...request} = params;
   const mode = params.mode ?? $("mode").value;
   const now = Date.now();
+  const model = study.profile();
+  const records = {...historyData};
+  for(const q of bank){
+    const r=record(q), due=study.deadline(q,r,model);
+    if(r && due!==r.due) records[q.id]={...r,due};
+  }
   const preferred = (focus || defaults.rotate_variants) && ["standard","adaptive"].includes(mode)
-    ? study.suggestions(params.filter?.ids || Object.keys(historyData), study.profile(), now, focus)
+    ? study.suggestions(params.filter?.ids || Object.keys(historyData), model, now, focus)
     : undefined;
   return {
     ...request, preferred:params.preferred ?? (overrides ? {...preferred,...overrides} : preferred), mode, now,
     settings,
-    records: historyData,
+    records,
   };
 }
 function deal(params, request=roundRequest(params)) {
@@ -2316,7 +2325,7 @@ function beginRound(params,title,order,exam,request) {
   if (book) rememberBook(book);
   round = deal(params, request);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  if(!exam && (params.reasons || (!order && params.shuffle))) study.interleave(round);
+  if(params.reasons || (!order && (params.shuffle || exam))) study.interleave(round);
   setTitle = title;
   pos = 0;
   newSession(exam,params.reasons);
@@ -2649,6 +2658,16 @@ function onDiagram(q) {
 }
 
 const casePrompts = new Map([
+  ["step_run","ステップ実行 ・ 1行ずつ実行した直後の値を選択"],
+  ["first_fault","最初の異常 ・ 最初に条件を破った行を1つ選択"],
+  ["log_extract","ログ抽出 ・ 条件に合う記録をすべて選択"],
+  ["config_fill","設定ファイルの完成 ・ 空欄ごとに値を選択して設定を確認"],
+  ["option_build","オプション組み立て ・ 必要なオプションだけをすべて選択。順序は問いません"],
+  ["output_command","出力から逆算 ・ 表示結果に合うコマンドを1つ選択"],
+  ["tradeoff","設計のトレードオフ ・ 利点と引き換えに受け入れる点を1つ選択"],
+  ["constraint","制約付き問題解決 ・ すべての条件を満たす案を1つ選択"],
+  ["reason_pair","根拠付き回答 ・ 結論とそれを裏付ける記録をそれぞれ選択"],
+  ["correct_text","説明の部分訂正 ・ 指定された部分の置き換えを1つ選択"],
   ["chart","グラフ読解 ・ 値の変化を確認して1つ選択"],
   ["files","複数ファイルの照合 ・ ファイルを切り替えて1つ選択"],
   ["config_log","設定とログ ・ 2つの資料を照らし合わせて1つ選択"],
@@ -2735,7 +2754,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["first_fault","output_command","tradeoff","constraint","correct_text","chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -3158,7 +3177,7 @@ function stageView(q, selected, choices, grade, box, save) {
       }, "link"));
     }
     const title = el("h3", stage ? q.stages[stage-1] : "選んだ手順を確認してください", "situation");
-    if (stage && q.type === "case_series") title.prepend((stage) + " / " + q.stages.length + "　");
+    if (stage && (q.type === "case_series" || q.type === "step_run")) title.prepend((stage) + " / " + q.stages.length + "　");
     if (stage && ["investigation","terminal","incident","terminal_session","branch_case"].includes(q.type) && title.textContent.includes("\n")) {
       const lines = title.textContent.split("\n");
       const pre = el("pre");
@@ -3191,7 +3210,7 @@ function uniquePairs(q) {
   return q.type === "matching" || q.type === "diagram_map";
 }
 function allowedSlot(q, i, id) {
-  if(q.type==="change_reason") return id.startsWith(i===0?"edit_":"why_");
+  if(q.type==="reason_pair" || q.type==="change_reason") return id.startsWith(i===0?"edit_":"why_");
   return q.type !== "triage" || id.startsWith(i % 2 ? "fix_" : "cause_");
 }
 function validPairs(q, ids, grade) {
@@ -3216,14 +3235,14 @@ function labPreview(q,box,fields) {
     }
     return;
   }
-  if (!["dependency","placement","shared_fill","code_trace"].includes(q.type)) return;
+  if (!["dependency","placement","config_fill","shared_fill","code_trace"].includes(q.type)) return;
   const preview=el("section",undefined,"lab-preview");
   preview.setAttribute("aria-live","polite");
   box.append(preview);
   return ()=>{
     const values=fields.map(f=>f.value ? f.selectedOptions[0].textContent : "…");
     preview.replaceChildren();
-    if (q.type==="placement" || q.type==="shared_fill") {
+    if (q.type==="placement" || q.type==="config_fill" || q.type==="shared_fill") {
       const pre=el("pre");
       pre.append(el("code",q.panels[0].body.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)-1])));
       preview.append(pre);
@@ -3873,6 +3892,8 @@ function finish() {
     el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
   );
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
+  if (session.exam && setTitle==="苦手の卒業テスト")
+    panel.append(el("h3",missed.length?"再確認　間違えた内容を復習しましょう":"合格　苦手を克服できました"));
   if (session.exam) testResults(panel);
   const retry = round.filter(q=>missed.includes(q.id) && byId.get(q.id)?.variants?.length);
   if (retry.length) {

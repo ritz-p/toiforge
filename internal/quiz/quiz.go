@@ -43,13 +43,13 @@ type Panel struct {
 // Interaction selects the answer model without losing the case name in history.
 func Interaction(kind string) string {
 	switch kind {
-	case "change_reason", "code_trace", "dependency", "placement", "shared_fill", "triage":
+	case "reason_pair", "config_fill", "change_reason", "code_trace", "dependency", "placement", "shared_fill", "triage":
 		return "state_trace"
-	case "chart", "files", "config_log", "diff_review", "test_case", "design_choice":
+	case "first_fault", "output_command", "tradeoff", "constraint", "correct_text", "chart", "files", "config_log", "diff_review", "test_case", "design_choice":
 		return "single"
 	case "packet_path", "pipeline", "timeline":
 		return "ordering"
-	case "multi_hotspot", "multi_error":
+	case "log_extract", "option_build", "multi_hotspot", "multi_error":
 		return "multiple"
 	case "command_build":
 		return "ordering"
@@ -61,7 +61,7 @@ func Interaction(kind string) string {
 		return "matching"
 	case "minimal_config":
 		return "multiple"
-	case "case_series":
+	case "step_run", "case_series":
 		return "staged"
 	}
 	return kind
@@ -69,6 +69,26 @@ func Interaction(kind string) string {
 
 func CaseName(kind string) string {
 	switch kind {
+	case "step_run":
+		return "ステップ実行"
+	case "first_fault":
+		return "最初の異常"
+	case "log_extract":
+		return "ログ抽出"
+	case "config_fill":
+		return "設定ファイルの完成"
+	case "option_build":
+		return "オプション組み立て"
+	case "output_command":
+		return "出力から逆算"
+	case "tradeoff":
+		return "設計のトレードオフ"
+	case "constraint":
+		return "制約付き問題解決"
+	case "reason_pair":
+		return "根拠付き回答"
+	case "correct_text":
+		return "説明の部分訂正"
 	case "chart":
 		return "グラフ読解"
 	case "files":
