@@ -75,7 +75,7 @@ func validExercise(p quiz.Problem) bool {
 		}
 		return len(targets) > 1
 	case "terminal_session", "incident":
-		if len(p.Answers) < 3 {
+		if len(p.Stages) < 3 || len(p.Answers) < 3 {
 			return false
 		}
 		for _, stage := range p.Stages[1:] {

@@ -738,7 +738,7 @@ function update(q, answers) {
     else if (!events.some(e => e.id === q.id && e.version === q.version)) next.prefix = old;
   }
   historyData[q.id] = next;
-  if (q.type === "matching" || q.type === "single") event.selected_ids = [...answers];
+  if (q.type === "matching" || q.type === "single" || q.choices.some(c=>c.confused_with)) event.selected_ids = [...answers];
   if (sync && crypto.randomUUID) event.event_id = crypto.randomUUID();
   events.push(event);
   save();
@@ -1402,7 +1402,7 @@ function confusions() {
         }
       }
     } else if (p.concept_id) {
-      const b=q.type==="single" && !v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
+      const b=!v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
       const a=q.choices.find(c=>c.id===q.answers[0]);
       rows.set(p.concept_id,e.correct || (b?.confused_with ? {other:b.confused_with,a,b} : false));
     }
