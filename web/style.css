@@ -2071,3 +2071,12 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .console-log .console-command {color:#8af5d2;font-weight:700}
 .console-log .console-result {color:#ebf4fa}
 .console-log mark.console-command,.console-log mark.console-result {background:#fff1ae;color:#352d14;box-shadow:inset 3px 0 #bf8c19;padding-inline:.35em}
+
+.material-nav,.material-fold {margin-block:.5rem}
+.material-fold summary,.glossary summary {cursor:pointer}
+.material-nav button,.material-fold summary {min-height:40px}
+pre code[data-gutter] {display:block;white-space:pre;overflow-wrap:normal;min-width:max-content}
+pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;float:left;user-select:none;opacity:.75;text-align:right;min-width:3ch;padding-right:1ch;margin-right:1ch;border-right:1px solid currentColor}
+.visual-codesteps .active-effect {outline:2px solid currentColor;outline-offset:-2px;border-radius:.35rem}
+.glossary details button {display:block;overflow-wrap:anywhere}
+.study-segments span.review {background:#bb5347}

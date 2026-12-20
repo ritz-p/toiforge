@@ -28,6 +28,24 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
     consoleLines(code,[2]);
     return [code.querySelector(".console-command").textContent,code.querySelector("mark.console-result").textContent];
   }),["$ df -i","IFree 0"]);
+  assert.deepEqual(await p.evaluate(()=>{
+    const root=el("div"), options=el("div");
+    const code=el("code",Array(12).fill("sample").join("\n"));
+    const pre=el("pre");
+    pre.append(code);
+    root.append(pre);
+    document.body.append(root,options);
+    codeTools(root,{});
+    materialTools(root,options);
+    root.querySelector(".code-tools button:last-child").click();
+    const fold=root.querySelector("details");
+    fold.open=false;
+    focusMaterial(code);
+    const result=[fold.open,code.dataset.gutter.split("\n").length,code.textContent.split("\n").length];
+    options.previousElementSibling.remove();
+    root.remove();options.remove();
+    return result;
+  }),[true,12,12]);
   for(const width of [320,390,1280]){
    await p.setViewportSize({width,height:740});
    const res=await p.evaluate(()=>{
