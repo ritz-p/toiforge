@@ -738,7 +738,7 @@ function update(q, answers) {
     else if (!events.some(e => e.id === q.id && e.version === q.version)) next.prefix = old;
   }
   historyData[q.id] = next;
-  if (q.type === "matching" || q.type === "single") event.selected_ids = [...answers];
+  if (q.type === "matching" || q.type === "single" || q.choices.some(c=>c.confused_with)) event.selected_ids = [...answers];
   if (sync && crypto.randomUUID) event.event_id = crypto.randomUUID();
   events.push(event);
   save();
@@ -1402,7 +1402,7 @@ function confusions() {
         }
       }
     } else if (p.concept_id) {
-      const b=q.type==="single" && !v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
+      const b=!v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
       const a=q.choices.find(c=>c.id===q.answers[0]);
       rows.set(p.concept_id,e.correct || (b?.confused_with ? {other:b.confused_with,a,b} : false));
     }
@@ -2364,10 +2364,18 @@ function sourceView(q, buttons) {
 }
 
 function onDiagram(q) {
-  return (q.type === "spot_error" || q.type === "hotspot") && q.diagram;
+  return (q.type === "spot_error" || q.type === "hotspot" || q.type === "multi_hotspot") && q.diagram;
 }
 
 const casePrompts = new Map([
+  ["chart","グラフ読解 ・ 値の変化を確認して1つ選択"],
+  ["files","複数ファイルの照合 ・ ファイルを切り替えて1つ選択"],
+  ["config_log","設定とログ ・ 2つの資料を照らし合わせて1つ選択"],
+  ["incident","時系列調査 ・ 新たな情報をもとに判断を進めます"],
+  ["terminal_session","端末操作の履歴 ・ 操作と模擬出力をたどります。実際の実行はありません"],
+  ["branch_case","分岐演習 ・ 選んだ行動に応じて次の問いが変わります"],
+  ["multi_hotspot","図の複数選択 ・ 該当する箇所をすべて選択"],
+  ["change_reason","修正と理由 ・ 変更箇所と根拠をそれぞれ選択"],
   ["code_trace","コード実行トレース ・ 各時点の変数の値を選択。同じ値も使えます。"],
   ["diff_review","差分レビュー ・ 不具合を生む変更を1つ選択"],
   ["packet_path","パケット経路 ・ 経路図を読み、通過する地点を順に選択"],
@@ -2394,10 +2402,49 @@ const casePrompts = new Map([
   ["insufficient_info","不足情報の判定 ・ 提示された情報から判断して1つ選択"],
   ["minimal_fix","最小修正 ・ 要件を満たす最小の修正を1つ選択"],
 ]);
+function trendChart(part) {
+  const fig=el("figure",undefined,"trend");
+  const points=part.body.trim().split("\n").map(s=>s.split(" | "));
+  const values=points.map(([,v])=>Number(v));
+  const low=Math.min(0,...values), high=Math.max(0,...values);
+  const y=v=>136-120*(v-low)/(high-low || 1);
+  const x=i=>16+288*i/(points.length-1);
+  const svg=(tag,attrs)=>{
+    const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+    return node;
+  };
+  const plot=svg("svg",{viewBox:"0 0 320 152","aria-hidden":"true"});
+  plot.append(svg("line",{x1:16,x2:304,y1:y(0),y2:y(0),stroke:"currentColor",opacity:.45}),
+    svg("polyline",{points:values.map((v,i)=>x(i)+","+y(v)).join(" "),fill:"none",stroke:"currentColor","stroke-width":2}));
+  const table=el("table"),row=el("tr"),data=el("tr");
+  points.forEach(([label,value],i)=>{
+    const point=svg("circle",{cx:x(i),cy:y(values[i]),r:3,fill:"currentColor"});
+    const title=svg("title",{}); title.textContent=label+" · "+value;
+    point.append(title);plot.append(point);
+    row.append(el("th",label));data.append(el("td",value));
+  });
+  table.append(row,data);
+  const scroll=el("div");scroll.append(table);
+  fig.append(el("figcaption",part.title),plot,scroll);
+  return fig;
+}
 function casePanels(q) {
   const group = el("div", undefined, "case-panels " + q.type);
+  if(q.type==="chart") { group.append(trendChart(q.panels[0]));return group; }
+  const tabs=el("div",undefined,"file-switch");
+  if(q.type==="files") group.append(tabs);
   for (const part of q.panels) {
     const card = el("section"), pre = el("pre");
+    if(q.type==="files") {
+      card.hidden=tabs.childElementCount>0;
+      const pick=button(part.title,()=>{
+        for(const node of group.children) if(node!==tabs) node.hidden=node!==card;
+        for(const node of tabs.children) node.setAttribute("aria-pressed",String(node===pick));
+      },"link");
+      pick.setAttribute("aria-pressed",String(!card.hidden));
+      tabs.append(pick);
+    }
     pre.append(el("code", part.body, "language-" + (part.language || "text")));
     card.append(el("h3", part.title), pre);
     group.append(card);
@@ -2405,7 +2452,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2719,7 +2766,10 @@ function pathSummary(q, ids) {
   for (const id of ids) {
     const c = choiceFor(q,id);
     const item = el("li");
-    item.append(el("small",q.stages[c.stage - 1]), choiceBody(q,c));
+    const details=q.stages[c.stage-1].split("\n");
+    const prompt=details.pop();
+    if(details.length) item.append(el("pre",details.join("\n")));
+    item.append(el("small",prompt),choiceBody(q,c));
     list.append(item);
   }
   return list;
@@ -2739,10 +2789,10 @@ function stageView(q, selected, choices, grade, box, save) {
     }
     const title = el("h3", stage ? q.stages[stage-1] : "選んだ手順を確認してください", "situation");
     if (stage && q.type === "case_series") title.prepend((stage) + " / " + q.stages.length + "　");
-    if (stage && ["investigation","terminal"].includes(q.type) && title.textContent.includes("\n")) {
+    if (stage && ["investigation","terminal","incident","terminal_session","branch_case"].includes(q.type) && title.textContent.includes("\n")) {
       const lines = title.textContent.split("\n");
       const pre = el("pre");
-      if (q.type === "terminal" && ids.length) {
+      if (["terminal","terminal_session"].includes(q.type) && ids.length) {
         pre.className = "console-output";
         pre.append(el("samp","$ " + plainText(choiceFor(q,ids.at(-1)).text).trim() + "\n"));
         pre.setAttribute("aria-label","模擬端末の出力");
@@ -2771,6 +2821,7 @@ function uniquePairs(q) {
   return q.type === "matching" || q.type === "diagram_map";
 }
 function allowedSlot(q, i, id) {
+  if(q.type==="change_reason") return id.startsWith(i===0?"edit_":"why_");
   return q.type !== "triage" || id.startsWith(i % 2 ? "fix_" : "cause_");
 }
 function validPairs(q, ids, grade) {
@@ -2900,7 +2951,7 @@ function matchingView(q) {
 function question() {
   playing = true;
   const panel = $("quiz"),
-    q = matchingView(round[pos]),
+    q = {...matchingView(round[pos])},
     previous = session.grades[pos],
     selected = new Set(previous ? previous.selected : session.selected);
   const top = el("div", undefined, "row"),
@@ -3130,6 +3181,12 @@ function question() {
   }
   function feedback(correct) {
     grade.remove();
+    const responseKey=session.grades[pos].selected;
+    const keys=[q.answers,...(q.alternatives || [])];
+    if (correct && q.alternatives?.length) {
+      const key=keys.find(k=>k.length===responseKey.length && k.every((v,i)=>responseKey[i]===v));
+      if(key) q.answers=key;
+    }
     prompt.querySelector(".revision")?.remove();
     const box = el("div", undefined, "feedback");
     const result = el(
@@ -3158,6 +3215,16 @@ function question() {
       optionsBox.remove();
       box.append(pairs(q, session.grades[pos].selected));
     } else if (!correct) box.append(compareAnswers(q, selected));
+    if(q.type==="matching") {
+      const hits=q.answers.filter((id,i)=>responseKey[i]===id).length;
+      result.after(el("p","項目別得点 "+hits+" / "+q.answers.length+" 点（全項目正解で1問正解）","pair-score"));
+    }
+    if(keys.length>1) {
+      const also=el("details");
+      also.append(el("summary","ほかの正解手順"));
+      for(const path of keys) if(path!==q.answers) also.append(q.stages?pathSummary(q,path):answerFigure(q,path));
+      box.append(also);
+    }
     box.append(answerSummary(q));
     for (const [i,code] of prompt.querySelectorAll(".case-panels pre>code").entries()) {
       const focus = q.panels?.[i]?.focus;
@@ -3200,7 +3267,7 @@ function question() {
         b.draggable = false;
         b.classList.toggle("bad", [...selected].indexOf(c.id) !== q.answers.indexOf(c.id));
       } else if (good || selected.has(c.id)) b.classList.add(good ? "good" : "bad");
-      const label = q.stages ? q.stages[c.stage - 1] + (good ? " ・ 正解の手順" : " ・ 別の選択") :
+      const label = q.stages ? q.stages[c.stage - 1] + (good ? " ・ 正解の手順" : keys.some(k=>k.includes(c.id)) ? " ・ 別の正解手順で使用" : " ・ 別の選択") :
         fields ? q.items.filter((_, j) => q.answers[j] === c.id).join("、") || "該当なし" :
         ordered ? String.fromCharCode(65 + i) +
         (good ? " ・ 正しい位置 " + (q.answers.indexOf(c.id) + 1) + " 番目" : " ・ 対象外") :

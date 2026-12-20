@@ -20,29 +20,31 @@ type Variant struct {
 // Task replaces all presentation and grading fields. Only identity, scope and
 // citations are shared with the original. In particular no old evidence leaks.
 type Task struct {
-	Difficulty     string   `json:"difficulty,omitempty"`
-	Panels         []Panel  `json:"panels,omitempty"`
-	Type           string   `json:"type"`
-	Question       string   `json:"question"`
-	Explanation    string   `json:"explanation"`
-	Choices        []Choice `json:"choices"`
-	Answers        []string `json:"answers"`
-	Source         string   `json:"source,omitempty"`
-	Evidence       []int    `json:"evidence,omitempty"`
-	Items          []string `json:"items,omitempty"`
-	Pick           int      `json:"pick,omitempty"`
-	Diagram        *Diagram `json:"diagram,omitempty"`
-	Stages         []string `json:"stages,omitempty"`
-	Situation      string   `json:"situation,omitempty"`
-	Environment    string   `json:"environment,omitempty"`
-	FullCode       string   `yaml:"full_code" json:"full_code,omitempty"`
-	ShuffleChoices *bool    `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
+	Alternatives   [][]string `json:"alternatives,omitempty"`
+	Difficulty     string     `json:"difficulty,omitempty"`
+	Panels         []Panel    `json:"panels,omitempty"`
+	Type           string     `json:"type"`
+	Question       string     `json:"question"`
+	Explanation    string     `json:"explanation"`
+	Choices        []Choice   `json:"choices"`
+	Answers        []string   `json:"answers"`
+	Source         string     `json:"source,omitempty"`
+	Evidence       []int      `json:"evidence,omitempty"`
+	Items          []string   `json:"items,omitempty"`
+	Pick           int        `json:"pick,omitempty"`
+	Diagram        *Diagram   `json:"diagram,omitempty"`
+	Stages         []string   `json:"stages,omitempty"`
+	Situation      string     `json:"situation,omitempty"`
+	Environment    string     `json:"environment,omitempty"`
+	FullCode       string     `yaml:"full_code" json:"full_code,omitempty"`
+	ShuffleChoices *bool      `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
 }
 
 func (t Task) apply(p Problem) Problem {
 	if t.Difficulty != "" {
 		p.Difficulty = t.Difficulty
 	}
+	p.Alternatives = t.Alternatives
 	p.Panels = t.Panels
 	p.Type, p.Question, p.Explanation = t.Type, t.Question, t.Explanation
 	p.Choices, p.Answers, p.Source, p.Evidence = t.Choices, t.Answers, t.Source, t.Evidence
@@ -105,6 +107,7 @@ func (p Problem) WithVariant(v Variant) (Problem, error) {
 		if v.Question == "" || v.Explanation == "" || len(v.Answers) != len(p.Answers) {
 			return p, fmt.Errorf("requires a new prompt, explanation and the original number of correct answers")
 		}
+		p.Alternatives = nil
 		p.Question, p.Choices, p.Answers = v.Question, v.Choices, v.Answers
 	default:
 		return p, fmt.Errorf("unknown kind %q", v.Kind)
@@ -291,10 +294,10 @@ func (s Session) presentRound(ps []Problem, plans map[string]plan, r *rand.Rand)
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch Interaction(item.Type) {
-		case "line_select", "spot_error", "hotspot", "matching", "grouping", "state_trace", "staged":
+		case "line_select", "spot_error", "hotspot", "multi_hotspot", "matching", "grouping", "state_trace", "staged":
 			item.Layout = "vertical"
 		}
-		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot"
+		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot" && item.Type != "multi_hotspot"
 		out = append(out, item)
 	}
 	return out, nil
