@@ -2221,6 +2221,58 @@ function magnify(target, label) {
     copy.querySelector(".sequence-controls").remove();
     sequenceControls(copy);
   }
+  view.tabIndex=0;
+  view.setAttribute("aria-label","拡大表示。矢印キーで移動できます");
+  const toggle=(name,enabled,apply)=>{
+    const control=button(name,()=>{
+      enabled=!enabled;
+      control.setAttribute("aria-pressed",String(enabled));
+      apply(enabled);
+    });
+    control.setAttribute("aria-pressed",String(enabled));
+    tools.insertBefore(control,tools.lastElementChild);
+    apply(enabled);
+  };
+  toggle("全画面",true,on=>dialog.classList.toggle("reader-full",on));
+  if(copy.matches("figure")) {
+    view.classList.add("pan-view");
+    let drag;
+    view.onpointerdown=e=>{
+      if(e.button!==0 || e.target.closest("button,select,a,summary")) return;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:view.scrollLeft,top:view.scrollTop};
+      view.setPointerCapture(e.pointerId);
+    };
+    view.onpointermove=e=>{
+      if(drag?.id!==e.pointerId) return;
+      view.scrollTo(drag.left+(drag.x-e.clientX)/scale,drag.top+(drag.y-e.clientY)/scale);
+    };
+    view.onlostpointercapture=()=>{drag=null;};
+  } else {
+    const pre=copy.matches("pre");
+    if(pre) {
+      const walker=document.createTreeWalker(copy,NodeFilter.SHOW_TEXT);
+      const nodes=[];
+      while(walker.nextNode()) nodes.push(walker.currentNode);
+      let i=0;
+      const gutter=()=>{
+        const span=el("span",undefined,"reader-line");
+        span.dataset.index=String(++i);
+        span.setAttribute("aria-hidden","true");
+        return span;
+      };
+      nodes[0]?.before(gutter());
+      for(const node of nodes) {
+        if(!node.data.includes("\n")) continue;
+        const parts=node.data.split("\n");
+        const out=document.createDocumentFragment();
+        out.append(parts.shift());
+        for(const line of parts) out.append("\n",gutter(),line);
+        node.replaceWith(out);
+      }
+    }
+    toggle("行番号",true,on=>view.classList.toggle("line-numbers",on));
+    toggle("折り返し",false,on=>view.classList.toggle("reader-wrap",on));
+  }
   view.append(copy);
   dialog.append(tools,view);
   document.body.append(dialog);
@@ -2668,6 +2720,7 @@ function compareOrder(q, selected) {
         const mark = cls === "mine"
           ? q.answers.includes(id) ? "位置違い" : "対象外"
           : selected.has(id) ? "正しい位置" : "未選択";
+        list.children[i].classList.add("answer-difference");
         list.children[i].prepend(el("b", mark, cls === "mine" ? "wrong" : "right"));
       }
     });
@@ -2691,6 +2744,7 @@ function compareAnswers(q, selected) {
     const letter = c.line ? c.line + "行目" : String.fromCharCode(65 + i);
     function add(column, state, cls) {
       const row = el("div");
+      if(picked!==good) row.classList.add("answer-difference");
       row.append(el("b", letter + " ・ " + state, cls), markdown(c.text));
       column.append(row);
     }
@@ -2772,11 +2826,12 @@ function validPath(q, ids, grade) {
   return !grade || !stage;
 }
 
-function pathSummary(q, ids) {
+function pathSummary(q, ids, compare) {
   const list = el("ol", undefined, "answer-steps");
   for (const id of ids) {
     const c = choiceFor(q,id);
     const item = el("li");
+    if(compare && compare[list.children.length]!==id) item.classList.add("answer-difference");
     const details=q.stages[c.stage-1].split("\n");
     const prompt=details.pop();
     if(details.length) item.append(el("pre",details.join("\n")));
@@ -2951,6 +3006,7 @@ function pairs(q, ids) {
     row.append(el("dt",name));
     if (ids) {
       const correct = ids[i] === q.answers[i];
+      if(!correct) row.classList.add("answer-difference");
       const value = el("dd",correct ? "正解" : "誤答",correct ? "right" : "wrong");
       value.append(markdown(choiceFor(q,ids[i]).text));
       row.append(value);
@@ -3254,8 +3310,8 @@ function question() {
       box.append(compareOrder(q, selected));
     } else if (q.stages) {
       optionsBox.remove();
-      if (!correct) box.append(el("h3","あなたの手順"),pathSummary(q,selected));
-      box.append(el("h3","正しい手順"),pathSummary(q,q.answers));
+      if (!correct) box.append(el("h3","あなたの手順"),pathSummary(q,selected,q.answers));
+      box.append(el("h3","正しい手順"),pathSummary(q,q.answers,[...selected]));
     } else if (fields) {
       optionsBox.remove();
       box.append(pairs(q, session.grades[pos].selected));
