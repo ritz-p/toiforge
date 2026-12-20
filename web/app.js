@@ -1914,12 +1914,18 @@ function todayPlan(now) {
     if (!used.has(q)) basics.push(q);
     first.push(q);
   }
+  const plans=study.nextExercises(model,now,pairs);
+  const selectedPlans=plans.slice(0,2);
+  for(const {q} of selectedPlans){
+    if(!used.has(q) && !basics.includes(q)) peers.push(q);
+    first.push(q);
+  }
   const items = [...new Set([...first, ...due, ...missed, ...peers, ...fresh])].slice(0, 10);
-  return { due, missed, peers, basics, items };
+  return { due, missed, peers, basics, items, selectedPlans };
 }
 function showToday() {
   const panel = $("today");
-  const { due, missed, peers, basics, items } = todayPlan(Date.now());
+  const { due, missed, peers, basics, items, selectedPlans } = todayPlan(Date.now());
   // Count only the questions in this round, not the entire review queue.
   const selected = new Set(items);
   const count = group => group.filter(q => selected.has(q)).length;
@@ -1949,10 +1955,15 @@ function showToday() {
     peers.includes(q)?"苦手な概念を別の問題で確認します。":
     basics.includes(q)?"つまずいた問題の前提知識を確認します。":
     "まだ解いていない問題です。"]));
+  const overrides=Object.create(null);
+  for(const {q,reason,variant} of selectedPlans){
+    reasons[q.id]=reason;
+    if(variant!==undefined) overrides[q.id]=variant;
+  }
   const label = reviewCount ? "今日の復習" : "新しい問題";
   panel.append(button(items.length + "問を始める →", () => {
     const ids = items.map(q => q.id);
-    start({ filter: {ids}, shuffle: false, reasons }, label, ids);
+    start({ filter: {ids}, shuffle: false, reasons, overrides }, label, ids);
   }, "primary"));
 }
 function home() {
@@ -2264,14 +2275,14 @@ function roundRequest(params) {
     shuffle_decoration: $("varyDecoration").checked,
     retrieval_practice: $("retrieval").checked,
   };
-  const {focus, reasons, ...request} = params;
+  const {focus, reasons, overrides, ...request} = params;
   const mode = params.mode ?? $("mode").value;
   const now = Date.now();
   const preferred = (focus || defaults.rotate_variants) && ["standard","adaptive"].includes(mode)
     ? study.suggestions(params.filter?.ids || Object.keys(historyData), study.profile(), now, focus)
     : undefined;
   return {
-    ...request, preferred:params.preferred ?? preferred, mode, now,
+    ...request, preferred:params.preferred ?? (overrides ? {...preferred,...overrides} : preferred), mode, now,
     settings,
     records: historyData,
   };
@@ -2302,6 +2313,7 @@ function beginRound(params,title,order,exam,request) {
   if (book) rememberBook(book);
   round = deal(params, request);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  if(!exam && (params.reasons || (!order && params.shuffle))) study.interleave(round);
   setTitle = title;
   pos = 0;
   newSession(exam,params.reasons);

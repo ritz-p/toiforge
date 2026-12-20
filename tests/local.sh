@@ -15,6 +15,7 @@ setsid "${wrangler[@]}" dev --local --ip 127.0.0.1 --port "$port" --config "$con
 pid=$!
 echo "Local Wrangler logs: $state/local.log"
 node tests/history-merge.cjs
+node tests/transfer.cjs
 curl --noproxy '*' --retry 20 --retry-connrefused --retry-delay 1 -fsS -H 'X-ToiForge: 1' "$URL/api/session" || { cat "$state/local.log"; exit 1; }
 node tests/recent-auth.mjs
 node tests/guards.mjs

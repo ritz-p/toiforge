@@ -31,6 +31,58 @@ const study = (() => {
   const variants = q => [{id:"", type:q.type}, ...(q.variants || []).map(v =>
     ({id:v.id, type:v.task?.type || q.type}))];
 
+  const suffix = "・実践編";
+  function partner(q, candidates) {
+    const name=q.categories?.[0];
+    if (!name || !q.concept_id) return;
+    const target=name.endsWith(suffix) ? name.slice(0,-suffix.length) : name+suffix;
+    return candidates.find(p=>p.concept_id===q.concept_id && p.categories?.[0]===target);
+  }
+  function nextExercises(model, now, pairs) {
+    const plans=new Map();
+    const offer=(q,reason,priority,variant)=>{
+      if (q && (!plans.has(q.id)||plans.get(q.id).priority<priority))
+        plans.set(q.id,{q,reason,priority,variant});
+    };
+    for(const [id,pair] of pairs){
+      for(const key of [id,pair.other]){
+        const q=model.questions.get(key)?.find(p=>p.concept_id===key && p.id!==pair.source);
+        if(!model.items.get(q?.id)?.rows[0].correct) offer(q,"取り違えた選択肢を別の問題で区別します。",6);
+      }
+    }
+    for(const {q,rows,stable,patterns,gaps} of model.items.values()){
+      const last=rows[0], related=model.questions.get(q.concept_id)||[];
+      const peer=partner(q,related), seen=model.items.get(peer?.id);
+      if(peer && (!seen || seen.rows[0].at<last.at)){
+        if(q.categories[0].endsWith(suffix)){
+          if(!last.correct)offer(peer,"実践で迷ったので、同じ概念の基礎に戻ります。",5);
+        }else if(stable)offer(peer,"通常編で定着した知識を実践で使います。",3);
+      }
+      if(!last.correct && last.type==="matching"){
+        for(const [key,item] of topicAnswers(last)){
+          if(item.correct) continue;
+          const other=model.questions.get(key)?.find(p=>p.id!==q.id && p.concept_id===key);
+          if(other && !(model.items.get(other.id)?.rows[0].at>=last.at))
+            offer(other,"間違えた組を別の問題で確かめます。",5);
+        }
+      }
+      if(gaps.length && !last.correct)offer(q,"苦手な形式をもう一度確認します。",4,gaps[0]);
+      if(stable && now-last.at>=30*86400000)offer(q,"定着から30日以上たった知識を再確認します。",2);
+      if(last.correct && !stable && rows[1]?.correct){
+        const unseen=variants(q).find(v=>v.type!==last.type && !patterns.has(v.id));
+        if(unseen)offer(q,"別形式でも説明できるか確認します。",1,unseen.id);
+      }
+    }
+    return [...plans.values()].sort((a,b)=>b.priority-a.priority);
+  }
+  function interleave(items){
+    for(let i=2;i<items.length;i++){
+      if(items[i].type!==items[i-1].type||items[i].type!==items[i-2].type)continue;
+      const j=items.findIndex((p,k)=>k>i && p.type!==items[i].type);
+      if(j>=0)items.splice(i,0,items.splice(j,1)[0]);
+    }
+  }
+
   function profile(answers = recentAnswers()) {
     const items = new Map(), topics = new Map(), formats = new Map(), questions = new Map();
     const progress = defaults.concept_review ? conceptProgress(answers) : new Map();
@@ -55,7 +107,11 @@ const study = (() => {
       const patterns = group(rows, a => a.variant);
       const strong = [...patterns.values()].some(confident);
       const gaps = [...patterns].filter(([, list]) => shaky(list)).map(([key]) => key);
-      const stable = rows[0].correct && rows[1]?.correct &&
+      const confirmed = [...patterns.values()].some(([a])=>{
+        const task=a.task || q;
+        return a.correct && !(a.type==="single" && (task.binary || task.choices?.length===2));
+      });
+      const stable = confirmed && rows[0].correct && rows[1]?.correct &&
         (!q.variants?.length || [...patterns.values()].filter(list => list[0].correct).length >= 2);
       const difficulty = sample.length < 3 ? null : rate(sample) >= 0.8 ? 0 : rate(sample) >= 0.5 ? 1 : 2;
       items.set(id, {q, rows, patterns, stable, difficulty, gaps, contrast:strong && gaps.length > 0});
@@ -333,11 +389,11 @@ const study = (() => {
   function report(panel, model) {
     if (!model.items.size) return;
     panel.append(el("h3","学習の傾向"),
-      el("p","現行版の回答が対象です。2回連続で正解し、別パターンがある問題では2つ以上の型で直近の回答が正解なら、問題集の習熟度に加えます。", "muted"));
+      el("p","現行版の回答が対象です。2回連続で正解し、別パターンがある問題では2つ以上の型で直近の回答が正解なら、問題集の習熟度に加えます。二択だけでの正解は確認中とします。", "muted"));
     support(panel, model);
     formatReport(panel, model);
     topicReport(panel, model);
     recommendations(panel, model, sets);
   }
-  return {profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
+  return {partner, nextExercises, interleave, profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
 })();
