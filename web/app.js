@@ -313,7 +313,7 @@ function visualTree(rows) {
 }
 
 // All fields are plain text. Invalid data leaves the original Markdown visible.
-const lessonKinds = ["timespan","messages","topology","memory","setmap","queryplan","rangeplot","beforeafter"];
+const lessonKinds = ["timespan","messages","topology","memory","setmap","queryplan","rangeplot","beforeafter","codesteps"];
 function lessonBody(kind, rows) {
   if (!rows.length || rows.length>40 ||
       rows.some(row=>row.length!==3 || row.some(v=>!v))) return;
@@ -408,6 +408,13 @@ function lessonBody(kind, rows) {
         pair.append(cell);
       }
       item.append(el("b",a),pair);
+    } else if(kind==="codesteps") {
+      if(rows.length<2) return;
+      const line=el("button"),effect=el("div",undefined,"effect");
+      line.type="button";
+      line.append(el("small",a),el("code",b));
+      effect.append(el("small","この行の意味"),el("strong",c));
+      item.append(line,effect);
     } else if(kind==="memory") {
       item.append(el("code",a),el("strong",b),el("span",c));
     } else return;
@@ -428,6 +435,7 @@ function renderLessons(root) {
     if(kind==="queryplan") fig.classList.add("visual-tree");
     fig.append(el("figcaption",title),body);
     code.parentElement.replaceWith(fig);
+    lessonControls(fig);
   }
 }
 
@@ -2344,6 +2352,10 @@ function magnify(target, label) {
     node.removeAttribute("tabindex");
     if (node.matches("button,input,select")) node.disabled=true;
   }
+  if(copy.querySelector(".lesson-controls")) {
+    copy.querySelector(".lesson-controls").remove();
+    lessonControls(copy);
+  }
   if (copy.querySelector(".sequence-controls")) {
     copy.querySelector(".sequence-controls").remove();
     sequenceControls(copy);
@@ -2407,6 +2419,65 @@ function magnify(target, label) {
   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
   dialog.showModal();
 }
+// Keep code and state in the same figure so enlarged copies stay self-contained.
+function lessonControls(figure) {
+  const rows=[...figure.querySelectorAll(".lesson-rows > li:not(.lane-head)")];
+  if(rows.length<2 || figure.querySelector(".lesson-controls")) return;
+  const linked=figure.classList.contains("visual-codesteps");
+  const tools=el("div",undefined,"lesson-controls");
+  const status=el("output");
+  status.setAttribute("aria-live","polite");
+  const first=button("最初から",()=>show(1)), previous=button("前へ",()=>show(at-1));
+  const next=button("次へ",()=>show(at+1)), all=button("全体を表示",()=>show(0));
+  let at=0;
+  function show(n) {
+    at=n;
+    rows.forEach((row,i)=>{
+      row.hidden=!linked && !!n && i>=n;
+      if(n===i+1) row.setAttribute("aria-current","step");
+      else row.removeAttribute("aria-current");
+      if(linked){
+        row.querySelector("button").setAttribute("aria-pressed",String(n===i+1));
+        row.querySelector(".effect").hidden=!!n && i+1!==n;
+      }
+    });
+    figure.dataset.step=String(n);
+    previous.disabled=n<=1;
+    first.disabled=n===1;
+    next.disabled=n===rows.length;
+    next.textContent=n?"次へ":"順に見る";
+    all.disabled=!n;
+    status.textContent=n?n+" / "+rows.length+"　"+rows[n-1].textContent:"全"+rows.length+"件";
+  }
+  if(linked) rows.forEach((row,i)=>{
+    const b=row.querySelector("button");
+    b.disabled=false;
+    b.onclick=()=>show(i+1);
+  });
+  tools.append(first,previous,next,all,status);
+  figure.append(tools);
+  figure.onkeydown=e=>{
+    if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const key={ArrowLeft:previous,ArrowRight:next,Home:first,End:all}[e.key];
+    if(!key.disabled) key.click();
+    if(e.target.disabled) (next.disabled?previous:next).focus();
+  };
+  const saved=Number(figure.dataset.step);
+  show(saved>=1 && saved<=rows.length ? saved : 0);
+}
+
+function consoleLines(code) {
+  const lines=code.textContent.split("\n");
+  code.replaceChildren();
+  code.parentElement.classList.add("console-log");
+  for(const [i,text] of lines.entries()) {
+    if(i) code.append("\n");
+    code.append(el("span",text,text.startsWith("$ ")?"console-command":"console-result"));
+  }
+}
+
 function sequenceControls(figure) {
   const steps=[...figure.querySelectorAll("ol:not(.linked-steps) > li")];
   if (steps.length<2 || figure.querySelector("button,input,select")) return;
@@ -2635,7 +2706,9 @@ function casePanels(q) {
       pick.setAttribute("aria-pressed",String(!card.hidden));
       tabs.append(pick);
     }
-    pre.append(el("code", part.body, "language-" + (part.language || "text")));
+    const code=el("code",part.body,"language-"+(part.language||"text"));
+    pre.append(code);
+    if(part.language==="terminal") consoleLines(code);
     card.append(el("h3", part.title), pre);
     group.append(card);
   }
@@ -2916,6 +2989,10 @@ function codeTools(prompt, q) {
     const language = code.className.match(/\blanguage-([\w+-]+)/)?.[1] || "";
     bar.append(el("span", language), copy);
     code.parentElement.before(bar);
+    if (language === "terminal") {
+      consoleLines(code);
+      continue;
+    }
     if (language === "diff" || (q.type === "diff_review" && /^[-+]/m.test(raw))) {
       code.replaceChildren();
       raw.split("\n").forEach((line,i) => {
@@ -3474,6 +3551,7 @@ function question() {
     if (q.panels) material.append(casePanels(q));
     if (q.source) material.append(sourceView(q));
     if (q.situation) material.append(markdown(q.situation));
+    for (const code of material.querySelectorAll("pre code.language-terminal")) consoleLines(code);
     const response = session.grades[pos].selected;
     material.append(el("h3","あなたの回答"));
     for (const [i,id] of response.entries()) {

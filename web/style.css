@@ -2057,3 +2057,16 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .visual-memory strong {border:2px solid var(--accent);border-radius:.4em;padding:.4em;text-align:center}
 .visual-memory li>* {min-width:0}
 .lesson .trend .range-in {font-weight:700}
+
+.lesson-controls {display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.9rem;align-items:center}
+.lesson-controls output {flex-basis:100%;font-size:.9em;overflow-wrap:anywhere}
+.lesson-controls button {min-height:40px;padding:.45rem .75rem;font-size:.94em}
+.lesson-rows [aria-current=step] {outline:2px solid var(--teal);outline-offset:3px;border-radius:.4rem}
+.visual-codesteps li {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13em),1fr));gap:.5rem;background:#f2f7f6;border-radius:.5rem}
+.visual-codesteps li button {min-width:0;color:var(--ink);text-align:left;padding:.55em;background:white;border:1px solid var(--line);white-space:normal}
+.visual-codesteps li button[aria-pressed=true] {background:#d8f4ec}
+.visual-codesteps .effect {border-inline-start:.25rem solid var(--teal);padding:.5rem}
+.console-log {background:#122f3d!important;color:#e5f2f5!important}
+.console-log code {color:inherit;background:transparent}
+.console-log .console-command {color:#8af5d2;font-weight:700}
+.console-log .console-result {color:#ebf4fa}

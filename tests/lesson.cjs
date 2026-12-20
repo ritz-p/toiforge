@@ -32,6 +32,22 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
       getComputedStyle(root.querySelector(".time-rail div")).backgroundColor!=="rgba(0, 0, 0, 0)"];
    });
    assert.deepEqual(res,[8,1,0,1,1,true,true]);
+   await p.evaluate(()=>{
+     const root=el("div"),pre=el("pre");
+     pre.append(el("code","例\n1 | foo() | start\n2 | bar() | finish","language-codesteps"));
+     root.append(pre);
+     renderLessons(root);
+     readingTools(root);
+     document.body.replaceChildren(root);
+   });
+   await p.locator(".lesson-rows button").last().click();
+   assert.equal(await p.locator(".effect:visible strong").innerText(),"finish");
+   await p.locator(".expand-material").click();
+   await p.locator("dialog .lesson-rows button").first().click();
+   assert.equal(await p.locator("dialog .effect:visible strong").innerText(),"start");
+   await p.keyboard.press("ArrowRight");
+   assert.equal(await p.locator("dialog .effect:visible strong").innerText(),"finish");
+   await p.keyboard.press("Escape");
   }
   console.log("Lesson layouts and fallback OK");
  }finally{await b.close()}
