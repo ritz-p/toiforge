@@ -3,6 +3,9 @@ package main
 import (
 	"fmt"
 	"github.com/ritz-p/toiforge/internal/quiz"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 	"strings"
 	"unicode/utf8"
 )
@@ -22,12 +25,22 @@ func transferHints(bank []quiz.Problem) []hint {
 		if p.Diagram != nil {
 			figures.WriteString(strings.Join(p.Diagram.Rows, " "))
 		}
-		parts := strings.Split(p.Question, "~~~")
-		for i := 1; i < len(parts); i += 2 {
-			lang, body, ok := strings.Cut(parts[i], "\n")
-			if ok && strings.TrimSpace(lang) != "" && strings.TrimSpace(lang) != "terminal" {
-				figures.WriteString(" " + body)
+		for _, prompt := range []string{p.Question, p.Situation} {
+			if !strings.Contains(prompt, "~~~") && !strings.Contains(prompt, "```") {
+				continue
 			}
+			data := []byte(prompt)
+			root := goldmark.New().Parser().Parse(text.NewReader(data))
+			_ = ast.Walk(root, func(node ast.Node, enter bool) (ast.WalkStatus, error) {
+				if code, ok := node.(*ast.FencedCodeBlock); ok && enter {
+					switch string(code.Language(data)) {
+					case "table", "tree", "flow", "graph", "array", "state", "sequence", "messages", "memory", "topology", "timespan", "setmap", "queryplan", "rangeplot", "beforeafter", "codesteps":
+						figures.WriteString(" ")
+						figures.Write(code.Lines().Value(data))
+					}
+				}
+				return ast.WalkContinue, nil
+			})
 		}
 		visual := surface(figures.String())
 		correct := ""
