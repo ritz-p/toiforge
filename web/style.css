@@ -1993,3 +1993,16 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .answer-steps li { min-width:0; overflow-wrap:anywhere; }
 .answer-steps pre { white-space:pre-wrap; }
 .pair-score { font-weight:700; }
+
+.quick-study,.study-segments {display:flex; align-items:center; gap:.45rem; flex-wrap:wrap}
+.quick-study button {padding:.35em .85em; border-radius:1.5em}
+.study-segments {width:100%;height:.45rem;gap:0;border-radius:1em;overflow:hidden}
+.study-segments span {height:100%;background:#dfe6e5}
+.study-segments span:first-child {background:#167564}
+.study-segments span:nth-child(2) {background:#e4a340}
+.study-tree ol {border-inline-start:2px solid #b8cfcb; padding-inline-start:1.3em}
+.study-tree ol ol {display:flex; flex-wrap:wrap;gap:.5rem; list-style:none}
+.retry-pairs label {display:grid;gap:.4rem;margin-bottom:.75em}
+.retry-pairs select {width:100%;min-width:0}
+.study-reason {border-inline-start:.25em solid #187666;padding-inline-start:.8em}
+.mastery progress.visually-hidden {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}

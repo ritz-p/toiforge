@@ -215,13 +215,18 @@ const study = (() => {
     }
     const stable = ids.filter(id => model.items.get(id)?.stable).length;
     const count = ids.filter(id => model.items.has(id)).length;
-    block.hidden = !count;
-    if (!count) return;
+    block.hidden = false;
     const bar = el("progress");
     bar.max = ids.length;
     bar.value = stable;
     bar.setAttribute("aria-label","習熟の目安を満たした問題の割合");
-    block.replaceChildren(el("span", "習熟度の目安　" + stable + " / " + ids.length + "問"), bar);
+    const segments=el("span",undefined,"study-segments");
+    segments.setAttribute("aria-hidden","true");
+    for(const size of [stable,count-stable,ids.length-count]){
+      const segment=el("span");segment.style.flex=String(size);segments.append(segment);
+    }
+    bar.className="visually-hidden";
+    block.replaceChildren(el("span","未着手 "+(ids.length-count)+" ・ 学習中 "+(count-stable)+" ・ 定着 "+stable),segments,bar);
   }
 
   function support(panel, model) {
@@ -279,7 +284,8 @@ const study = (() => {
       const line = el("details", undefined, "concept-line");
       const current = recent(rows), prev = rows.slice(5,10);
       const result = map => [...map.values()].filter(group => group[0].correct).length;
-      const badges = [result(types) >= 2 ? "複数形式で正解" : "正解した形式 " + result(types) + "種",
+      const transfer=[...types.values()].filter(list=>list[0].correct && confident(list)).length;
+      const badges = [transfer>=2 ? "複数形式で安定" : result(types) >= 2 ? "複数形式で正解" : "正解した形式 " + result(types) + "種",
         result(categories) >= 2 ? "別カテゴリでも正解" : ""].filter(Boolean);
       const header = el("summary");
       header.append(el("b",name),el("span", (prev.length ? percent(prev) + " → " : "") + percent(current)));
@@ -299,6 +305,21 @@ const study = (() => {
             (map === types ? format(key) : key) + " " + score(recent(list))).join("　");
           line.append(el("p",label + "別　" + detail));
         }
+        const next=[];
+        for(const q of candidates) {
+          for(const v of variants(q)) {
+            if(q.concept_id!==id) continue;
+            const previous=types.get(v.type);
+            if(previous?.[0].correct && confident(previous)) continue;
+            next.push({q,v,weight:!previous?1:!previous[0].correct?0:2});
+          }
+        }
+        const target=next.sort((a,b)=>a.weight-b.weight)[0];
+        if(target) line.append(button(format(target.v.type)+"で確認",()=>{
+          const {q,v}=target;
+          start({filter:{ids:[q.id]},preferred:{[q.id]:v.id},mode:"standard"},"形式を変えて確認");
+        }));
+        line.append(el("p","各形式の直近5回以内で3回以上解き、正答率80%以上かつ直近も正解なら安定と判定します。","muted"));
         const other = candidates.filter(q => q.concept_id === id && category(q) !== category(rows[0].q))
           .sort(compare(model));
         if (other.length) line.append(button("別カテゴリで試す", () => practice(other, "別カテゴリで応用", {concept:id})));

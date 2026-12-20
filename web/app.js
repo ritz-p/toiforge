@@ -478,13 +478,13 @@ function conceptProgress(answers) {
 }
 
 // Pair marks follow the author's item order, independent of the order of options.
-function pairProgress(q) {
+function pairProgress(q, taskID="") {
   const rows = q.items.map((name, index) => ({name, index, total:0, misses:0, streak:0}));
   let remaining = 5;
   for (let i = events.length - 1; i >= 0 && remaining; i--) {
     const a = events[i];
     if (a.id !== q.id || a.version !== q.version || a.pair_marks?.length !== rows.length ||
-        byId.get(q.id)?.variants?.some(v => v.id === a.variant_id && v.task)) continue;
+        (taskID ? a.variant_id!==taskID : byId.get(q.id)?.variants?.some(v => v.id === a.variant_id && v.task))) continue;
     remaining--;
     rows.forEach(row => {
       if (!a.pair_marks[row.index]) row.misses++;
@@ -501,17 +501,21 @@ function appendPairHistory(panel) {
   const list = el("ul");
   let weak = 0;
   for (const q of bank) {
-    if (q.type !== "matching" || !record(q)) continue;
-    for (const row of pairProgress(q)) {
+    if (!record(q)) continue;
+    for(const v of [null,...(q.variants||[]).filter(v=>v.task?.type==="matching")]) {
+    const task=v?.task||q;
+    if (task.type!=="matching") continue;
+    for (const row of pairProgress({...task,id:q.id,version:q.version},v?.id)) {
       if (!row.total) continue;
       const item = el("li");
       const label = "#" + q.number + " " + row.name + "　" + (row.total - row.misses) + " / " + row.total;
-      item.append(button(label, () => start({filter:{ids:[q.id]}}), "link"));
+      item.append(button(label, () => start({filter:{ids:[q.id]},mode:"standard",preferred:{[q.id]:v?.id || ""}},"項目の復習"), "link"));
       if (row.weak) {
         weak++;
         item.append(el("b"," 要復習","wrong"));
         list.prepend(item);
       } else list.append(item);
+    }
     }
   }
   if (!list.childElementCount) return;
@@ -908,12 +912,13 @@ function resumeItems(saved) {
   });
   return items;
 }
-function newSession(exam = false) {
+function newSession(exam = false, reasons) {
   const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
   const saved = round.map(saveItem);
   session = {
     id,
     setTitle,
+    reasons,
     exam,
     saved,
     grades: [],
@@ -1804,10 +1809,16 @@ function showToday() {
   }
   panel.append(summary);
   if (!items.length) return;
+  const reasons=Object.fromEntries(items.map(q=>[q.id,
+    due.includes(q)?"復習予定日を迎えた問題です。":
+    missed.includes(q)?"直近で間違えた問題を、予定日より前に確認します。":
+    peers.includes(q)?"苦手な概念を別の問題で確認します。":
+    basics.includes(q)?"つまずいた問題の前提知識を確認します。":
+    "まだ解いていない問題です。"]));
   const label = reviewCount ? "今日の復習" : "新しい問題";
   panel.append(button(items.length + "問を始める →", () => {
     const ids = items.map(q => q.id);
-    start({ filter: {ids}, shuffle: false }, label, ids);
+    start({ filter: {ids}, shuffle: false, reasons }, label, ids);
   }, "primary"));
 }
 function home() {
@@ -2119,7 +2130,7 @@ function roundRequest(params) {
     shuffle_decoration: $("varyDecoration").checked,
     retrieval_practice: $("retrieval").checked,
   };
-  const {focus, ...request} = params;
+  const {focus, reasons, ...request} = params;
   const mode = params.mode ?? $("mode").value;
   const now = Date.now();
   const preferred = (focus || defaults.rotate_variants) && ["standard","adaptive"].includes(mode)
@@ -2159,7 +2170,7 @@ function beginRound(params,title,order,exam,request) {
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   setTitle = title;
   pos = 0;
-  newSession(exam);
+  newSession(exam,params.reasons);
   navigate("quiz");
   display("quiz");
   question();
@@ -2901,6 +2912,38 @@ function pairFields(q, ids, grade, box) {
   return fields;
 }
 
+// Extra practice never records a full success for a subset of the question.
+function missedPairs(q, response) {
+  const box=el("details",undefined,"retry-pairs");
+  box.append(el("summary","間違えた組だけもう一度"),el("p","この練習は正答率と復習日に影響しません。","muted"));
+  const rows=[];
+  for(const [i,key] of q.answers.entries()) {
+    if(response[i]===key) continue;
+    const row=el("label"), field=el("select"), status=el("small");
+    field.append(new Option("選んでください",""));
+    for(const c of q.choices) field.append(new Option(markdown(c.text).textContent.trim(),c.id));
+    row.append(el("span",q.items[i]),field,status);
+    rows.push({key,field,status});
+    box.append(row);
+  }
+  const note=el("p");note.setAttribute("role","status");
+  const grade=button("組を確認",()=>{
+    for(const {field,key,status} of rows) {
+      const ok=field.value===key;
+      status.textContent=ok?"正解":"もう一度";
+      status.className=ok?"right":"wrong";
+      field.disabled=ok;
+    }
+    const hits=rows.filter(r=>r.field.disabled).length;
+    note.textContent=hits+" / "+rows.length+" 組正解";
+    grade.disabled=hits===rows.length;
+  });
+  grade.disabled=true;
+  for(const {field} of rows) field.onchange=()=>{grade.disabled=rows.some(r=>!r.field.value);};
+  box.append(grade,note);
+  return box;
+}
+
 function pairs(q, ids) {
   const list = el("dl", undefined, "pair-fields");
   q.items.forEach((name, i) => {
@@ -3007,6 +3050,8 @@ function question() {
     meta.replaceWith(row);
     row.append(meta, shareQuestion(q));
   }
+  const reason=session.reasons?.[q.id];
+  if(typeof reason==="string") panel.prepend(el("p","今回の出題理由　"+reason,"study-reason"));
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
@@ -3217,6 +3262,7 @@ function question() {
     } else if (!correct) box.append(compareAnswers(q, selected));
     if(q.type==="matching") {
       const hits=q.answers.filter((id,i)=>responseKey[i]===id).length;
+      if(hits<q.answers.length) result.after(missedPairs(q,responseKey));
       result.after(el("p","項目別得点 "+hits+" / "+q.answers.length+" 点（全項目正解で1問正解）","pair-score"));
     }
     if(keys.length>1) {
@@ -3714,6 +3760,17 @@ function libraryGuide(area,selected,model) {
     box.append(row);
   }
   const scope = s => s.categories.get(selected)?.ids ?? s.ids;
+  const quick=el("div",undefined,"quick-study");
+  const candidates=[...new Set(active.flatMap(scope))].map(id=>byId.get(id));
+  quick.append(el("span","すきま時間に"));
+  for(const n of [1,3,5]) if(candidates.length>=n) {
+    quick.append(button(n+"問",()=>{
+      const pool=candidates.slice().sort(study.compare(model));
+      const ids=pool.slice(0,n).map(q=>q.id);
+      start({filter:{ids},mode:"adaptive",shuffle:false},"短時間学習",ids);
+    }));
+  }
+  box.append(quick);
   const beginner = active.flatMap(scope).filter(id=>byId.get(id).difficulty==="beginner");
   const order = [...new Set(beginner)].filter(id=>!model.items.get(id)?.stable);
   if (order.length) {
@@ -3723,7 +3780,8 @@ function libraryGuide(area,selected,model) {
   }
   shelf.ontoggle = () => {
     if (!shelf.open || shelf.querySelector("ol")) return;
-    const list=el("ol");
+    const list=el("ol",undefined,"study-tree");
+    const groups=new Map();
     for (const s of active) {
       const line = el("li");
       line.append(button(s.title,()=>browseBook(s),"link"));
@@ -3743,8 +3801,19 @@ function libraryGuide(area,selected,model) {
         const pool = pending.length ? pending : ids;
         return button(label+" "+(ids.length-pending.length)+"/"+ids.length,()=>start({filter:{ids:pool},n:Math.min(5,pool.length),shuffle:true},s.title));
       }).filter(Boolean);
-      line.append(...steps);
-      list.append(line);
+      const branch=el("ol");
+      for(const step of steps) {
+        const node=el("li");
+        node.append(step); branch.append(node);
+      }
+      line.append(branch);
+      const parent=selected || [...s.categories.keys()][0] || "その他";
+      if(!groups.has(parent)){
+        const section=el("li"),children=el("ol");
+        section.append(el("b",parent),children);
+        list.append(section);groups.set(parent,children);
+      }
+      groups.get(parent).append(line);
     }
     shelf.append(list);
   };
