@@ -39,3 +39,11 @@ func TestChartData(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingStages(t *testing.T) {
+	for _, kind := range []string{"incident", "terminal_session"} {
+		if validExercise(quiz.Problem{Type: kind, Answers: []string{"a", "b", "c"}}) {
+			t.Fatal(kind)
+		}
+	}
+}
