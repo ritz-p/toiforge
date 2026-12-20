@@ -877,3 +877,9 @@ audit の single_sizes は単一選択式の選択肢数ごとの出題数です
 `log_extract` と `option_build` は正解2つ以上と誤答1つ以上を用意します。ログ行は番号で識別します。
 `config_fill` は先頭資料の {{1}} から順に items と対応させます。
 `reason_pair` は items に結論・根拠の順で2項目を置き、候補 ID にそれぞれ edit_ と why_ を付けて各2つ以上用意します。残りは単一選択です。
+
+## 教材と同期機能の配布
+
+通常のリリースに含めるのは静的教材用の `toiforge-linux-amd64.tar.gz` だけです。ユーザー管理の Worker、マイグレーション、設定例、同期用 JavaScript は含みません。
+
+同期をローカルで検証するときは同じコミットで `.github/scripts/package.sh` を実行し、通常版に `toiforge-sync.tar.gz` を重ねて展開します。Actions から取得する場合は手動実行で sync_overlay を選び、同じ実行の両ファイルを使用します。同期用ファイルのアップロードは手動実行時だけで、リリースやデプロイは行いません。
