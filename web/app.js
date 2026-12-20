@@ -548,7 +548,7 @@ function recentAnswers() {
     const variant = a.variant_id && q.variants?.find(v => v.id === a.variant_id);
     if (a.variant_id && !variant) continue;
     const task = variant?.task;
-    answers.push({ q, correct:a.correct, at:a.at, marks:a.pair_marks, count:a.order?.length,
+    answers.push({ q, correct:a.correct, at:a.at, first:a.first, elapsed:a.elapsed_ms, marks:a.pair_marks, count:a.order?.length,
       task, type:task?.type || q.type, variant:a.variant_id || "" });
   }
   for (const q of bank) {
@@ -1373,6 +1373,7 @@ function updateSets() {
   if (rec) $("sets").before(rec);
   assessment(groups, child || selected, choice);
   libraryGuide(area,selected,model);
+  study.roadmap(area,selected,model);
   $("mix-hint").hidden = !!selected || !canMix;
   $("mix").hidden = !selected || groups.length < 2;
   if ($("mix").hidden) return;
@@ -1679,9 +1680,10 @@ function browseBook(set, expanded) {
   const picker = el("select");
   picker.setAttribute("aria-label","学習状況で絞り込む");
   const model = study.profile();
+  study.bookGuide(panel,ids,model);
   const filters = [
     ["すべて",()=>true], ["未回答",q=>!record(q)],
-    ["要復習",q=>record(q)?.streak===0], ["習熟済み",q=>model.items.get(q.id)?.stable]
+    ["要復習",q=>study.needsReview(q,model)], ["習熟済み",q=>model.items.get(q.id)?.stable]
   ];
   for (const [title,test] of filters)
     picker.add(new Option(title+"（"+ids.filter(id=>test(byId.get(id))).length+"問）"));
@@ -1707,8 +1709,8 @@ function browseBook(set, expanded) {
       el("span", "#" + q.number, "num"),
       el("b", q.title),
       el("span", levels[q.difficulty], "pill"),
-      el("span", !r ? "未回答" : r.streak ? "正解" : "要復習",
-        !r ? "muted" : r.streak ? "right" : "wrong"),
+      el("span", !r ? "未回答" : study.needsReview(q,model) ? "要復習" : "正解",
+        !r ? "muted" : study.needsReview(q,model) ? "wrong" : "right"),
     );
     row.append(summary);
     row.ontoggle = async () => {
@@ -1857,7 +1859,7 @@ function bookPool(ids, count) {
   const now = Date.now();
   const score = q => {
     const r = record(q);
-    if (r && r.due <= now) return -1;
+    if (r && study.deadline(q,r,model) <= now) return -1;
     return distance(q, targets, model) + (r ? 3 : 0);
   };
   return pool.map(q => ({ id: q.id, rank: score(q), draw: Math.random() }))
@@ -1878,7 +1880,7 @@ function todayPlan(now) {
   for (const q of bank) {
     const r = record(q);
     const topic = progress.get(q.concept_id);
-    if (r && r.due <= now) due.push(q);
+    if (r && study.deadline(q,r,model) <= now) due.push(q);
     else if (r && !r.streak) missed.push(q);
     else if (topic?.practice && !r && q.type !== "matching") {
       const old = candidates.get(q.concept_id);
@@ -1899,7 +1901,7 @@ function todayPlan(now) {
   const priority = q => pairs.has(q.concept_id) ? 2 : progress.get(q.concept_id)?.weak ? 1 : 0;
   peers.push(...candidates.values());
   peers.sort((a, b) => priority(b) - priority(a) || Number(!!record(a)) - Number(!!record(b)));
-  const earliest = (a, b) => record(a).due - record(b).due;
+  const earliest = (a, b) => study.deadline(a,record(a),model) - study.deadline(b,record(b),model);
   due.sort(earliest);
   missed.sort((a, b) => priority(b) - priority(a) || earliest(a, b));
   // After review slots, prefer an appropriate next step in a practised
@@ -2178,7 +2180,7 @@ function showHistory() {
       el("span", r.correct + " / " + r.attempts + " 正解"),
       el(
         "span",
-        "次回 " + new Date(r.due).toLocaleDateString("ja-JP"),
+        "次回 " + new Date(study.deadline(q,r,model)).toLocaleDateString("ja-JP"),
         "muted",
       ),
     );
@@ -2198,6 +2200,7 @@ function current() {
     filter[key] = Number($(key).value);
   }
   const status = $("review").value;
+  const model = status && status!=="new" ? study.profile() : null;
   if (status)
     filter.ids = bank
       .filter((q) => {
@@ -2206,7 +2209,7 @@ function current() {
           ? !r
           : status === "missed"
             ? r?.streak === 0
-            : r && r.due <= Date.now();
+            : r && study.deadline(q,r,model) <= Date.now();
       })
       .map((q) => q.id);
   $("stageNote").hidden = $("mode").value !== "adaptive";
@@ -2281,13 +2284,19 @@ function roundRequest(params) {
   const {focus, reasons, overrides, ...request} = params;
   const mode = params.mode ?? $("mode").value;
   const now = Date.now();
+  const model = study.profile();
+  const records = {...historyData};
+  for(const q of bank){
+    const r=record(q), due=study.deadline(q,r,model);
+    if(r && due!==r.due) records[q.id]={...r,due};
+  }
   const preferred = (focus || defaults.rotate_variants) && ["standard","adaptive"].includes(mode)
-    ? study.suggestions(params.filter?.ids || Object.keys(historyData), study.profile(), now, focus)
+    ? study.suggestions(params.filter?.ids || Object.keys(historyData), model, now, focus)
     : undefined;
   return {
     ...request, preferred:params.preferred ?? (overrides ? {...preferred,...overrides} : preferred), mode, now,
     settings,
-    records: historyData,
+    records,
   };
 }
 function deal(params, request=roundRequest(params)) {
@@ -2316,7 +2325,7 @@ function beginRound(params,title,order,exam,request) {
   if (book) rememberBook(book);
   round = deal(params, request);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  if(!exam && (params.reasons || (!order && params.shuffle))) study.interleave(round);
+  if(params.reasons || (!order && (params.shuffle || exam))) study.interleave(round);
   setTitle = title;
   pos = 0;
   newSession(exam,params.reasons);
@@ -3883,6 +3892,8 @@ function finish() {
     el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
   );
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
+  if (session.exam && setTitle==="苦手の卒業テスト")
+    panel.append(el("h3",missed.length?"再確認　間違えた内容を復習しましょう":"合格　苦手を克服できました"));
   if (session.exam) testResults(panel);
   const retry = round.filter(q=>missed.includes(q.id) && byId.get(q.id)?.variants?.length);
   if (retry.length) {
