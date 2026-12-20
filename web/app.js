@@ -548,7 +548,7 @@ function recentAnswers() {
     const variant = a.variant_id && q.variants?.find(v => v.id === a.variant_id);
     if (a.variant_id && !variant) continue;
     const task = variant?.task;
-    answers.push({ q, correct:a.correct, at:a.at, marks:a.pair_marks,
+    answers.push({ q, correct:a.correct, at:a.at, marks:a.pair_marks, count:a.order?.length,
       task, type:task?.type || q.type, variant:a.variant_id || "" });
   }
   for (const q of bank) {
@@ -1664,6 +1664,9 @@ function browseBook(set, expanded) {
     set.browse.focus();
   }, "link");
   panel.replaceChildren(back);
+  const partnerTitle=set.title.endsWith("・実践編")?set.title.slice(0,-4):set.title+"・実践編";
+  const paired=sets.find(s=>s.title===partnerTitle);
+  if(paired)panel.append(button("対応する問題集　"+paired.title,()=>browseBook(paired),"link"));
   const amount = countFor(readCount($("library")), ids.length);
   if (amount !== null && (amount || ids.length)>1 &&
       new Set(ids.map(id=>byId.get(id).concept_id || id)).size > 1) {
@@ -1914,12 +1917,18 @@ function todayPlan(now) {
     if (!used.has(q)) basics.push(q);
     first.push(q);
   }
+  const plans=study.nextExercises(model,now,pairs);
+  const selectedPlans=plans.slice(0,2);
+  for(const {q} of selectedPlans){
+    if(!used.has(q) && !basics.includes(q)) peers.push(q);
+    first.push(q);
+  }
   const items = [...new Set([...first, ...due, ...missed, ...peers, ...fresh])].slice(0, 10);
-  return { due, missed, peers, basics, items };
+  return { due, missed, peers, basics, items, selectedPlans };
 }
 function showToday() {
   const panel = $("today");
-  const { due, missed, peers, basics, items } = todayPlan(Date.now());
+  const { due, missed, peers, basics, items, selectedPlans } = todayPlan(Date.now());
   // Count only the questions in this round, not the entire review queue.
   const selected = new Set(items);
   const count = group => group.filter(q => selected.has(q)).length;
@@ -1949,10 +1958,15 @@ function showToday() {
     peers.includes(q)?"苦手な概念を別の問題で確認します。":
     basics.includes(q)?"つまずいた問題の前提知識を確認します。":
     "まだ解いていない問題です。"]));
+  const overrides=Object.create(null);
+  for(const {q,reason,variant} of selectedPlans){
+    reasons[q.id]=reason;
+    if(variant!==undefined) overrides[q.id]=variant;
+  }
   const label = reviewCount ? "今日の復習" : "新しい問題";
   panel.append(button(items.length + "問を始める →", () => {
     const ids = items.map(q => q.id);
-    start({ filter: {ids}, shuffle: false, reasons }, label, ids);
+    start({ filter: {ids}, shuffle: false, reasons, overrides }, label, ids);
   }, "primary"));
 }
 function home() {
@@ -2264,14 +2278,14 @@ function roundRequest(params) {
     shuffle_decoration: $("varyDecoration").checked,
     retrieval_practice: $("retrieval").checked,
   };
-  const {focus, reasons, ...request} = params;
+  const {focus, reasons, overrides, ...request} = params;
   const mode = params.mode ?? $("mode").value;
   const now = Date.now();
   const preferred = (focus || defaults.rotate_variants) && ["standard","adaptive"].includes(mode)
     ? study.suggestions(params.filter?.ids || Object.keys(historyData), study.profile(), now, focus)
     : undefined;
   return {
-    ...request, preferred:params.preferred ?? preferred, mode, now,
+    ...request, preferred:params.preferred ?? (overrides ? {...preferred,...overrides} : preferred), mode, now,
     settings,
     records: historyData,
   };
@@ -2302,6 +2316,7 @@ function beginRound(params,title,order,exam,request) {
   if (book) rememberBook(book);
   round = deal(params, request);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  if(!exam && (params.reasons || (!order && params.shuffle))) study.interleave(round);
   setTitle = title;
   pos = 0;
   newSession(exam,params.reasons);
@@ -2323,6 +2338,7 @@ function termsFor(q, box) {
     if (hit < 0) continue;
     const d = el("details");
     d.append(el("summary",word),el("p",meaning));
+    termPractice(word,q,d);
     panel.append(d);
   }
   if (panel.childElementCount) {
@@ -2346,6 +2362,7 @@ function magnify(target, label) {
   };
   tools.append(button("縮小",()=>adjust(-.2)),size,button("拡大",()=>adjust(.2)),button("閉じる",()=>dialog.close()));
   const copy = target.cloneNode(true);
+  for(const code of copy.querySelectorAll("[data-gutter]"))delete code.dataset.gutter;
   for (const node of [copy,...copy.querySelectorAll("*")]) {
     node.removeAttribute("id");
     node.removeAttribute("tabindex");
@@ -2440,6 +2457,9 @@ function lessonControls(figure) {
         row.querySelector(".effect").hidden=!!n && i+1!==n;
       }
     });
+    for(const row of rows){
+      if(linked) row.querySelector(".effect").classList.toggle("active-effect",row.hasAttribute("aria-current"));
+    }
     figure.dataset.step=String(n);
     previous.disabled=n<=1;
     first.disabled=n===1;
@@ -2927,7 +2947,10 @@ function compareOrder(q, selected) {
     column.append(el("h3", title), list);
     columns.append(column);
   }
-  if (q.diagram) box.append(el("h3", "完成図"), answerFigure(q, q.answers));
+  if (q.diagram || q.type==="packet_path") {
+    if(first>=0 && ids.length)box.append(el("h3","選んだ経路"),answerFigure(q,ids));
+    box.append(el("h3", "完成図"), answerFigure(q, q.answers));
+  }
   if (first >= 0 || !q.diagram) box.append(columns);
   return box;
 }
@@ -2956,6 +2979,82 @@ function compareAnswers(q, selected) {
 }
 
 // Use text nodes for both authored examples and highlighted tokens.
+function focusMaterial(node) {
+  for(let p=node.parentElement;p;p=p.parentElement) if(p.tagName==="DETAILS")p.open=true;
+  const file=node.closest(".case-panels.files > section");
+  if(file?.hidden){
+    const group=file.parentElement;
+    group.querySelectorAll(".file-switch button")[[...group.querySelectorAll(":scope > section")].indexOf(file)]?.click();
+  }
+  node.tabIndex=-1;
+  node.focus({preventScroll:true});
+  node.scrollIntoView({block:"center"});
+}
+function materialTools(prompt,options){
+  const files=prompt.querySelectorAll("pre > code");
+  for(const code of files){
+    const count=code.textContent.trimEnd().split("\n").length;
+    if(count<2)continue;
+    const pre=code.parentElement;
+    const toggle=button("行番号",()=>{
+      const on=toggle.getAttribute("aria-pressed")!=="true";
+      toggle.setAttribute("aria-pressed",String(on));
+      if(on) code.dataset.gutter=Array.from({length:count},(_,i)=>i+1).join("\n");
+      else delete code.dataset.gutter;
+    },"link");
+    toggle.setAttribute("aria-pressed","false");
+    pre.previousElementSibling?.matches(".code-tools") && pre.previousElementSibling.append(toggle);
+  }
+  const jump=()=>{const dest=options.isConnected&&!options.hidden?options:$("quiz").querySelector(".feedback,.primary");if(dest)focusMaterial(dest)};
+  for(const pre of prompt.querySelectorAll("pre")){
+    if(pre.closest("details,figure") || pre.textContent.split("\n").length<9)continue;
+    const d=el("details",undefined,"material-fold");
+    d.open=true;
+    pre.before(d);
+    if(d.previousElementSibling?.matches(".code-tools"))d.append(d.previousElementSibling);
+    d.prepend(el("summary","資料を開閉"));
+    d.append(pre);
+  }
+  if(!files.length&&!prompt.querySelector("figure,.source-view"))return;
+  const nav=el("div",undefined,"material-nav");
+  nav.append(button("回答へ",jump,"link"));
+  prompt.prepend(nav);
+  const back=button("資料へ",()=>focusMaterial(prompt),"link");
+  if(options.isConnected)options.before(back);
+}
+function reviewLinks(box,prompt){
+  const target=prompt.querySelector(".case-panels mark,.source-row.evidence,.source-row.good");
+  const point=box.querySelector(".takeaway");
+  if(point)box.querySelector("h2")?.after(point);
+  if(target){
+    const go=button("根拠の行を見る",()=>focusMaterial(target),"link");
+    (point||box.querySelector("h2")).after(go);
+  }
+}
+function termPractice(word, current, d){
+  const related=button("この用語の問題を探す",async()=>{
+    related.disabled=true;
+    try{
+      const content=searchFile?await publicJSON(searchFile):null;
+      const key=normalizeSearch(word);
+      const pool=[];
+      for(const [i,p] of bank.entries()){
+        if(p.id===current.id)continue;
+        const forms=content?.[i]||[searchText(p,p),...(p.variants||[]).map(v=>searchText(p,presentation(p,v)))];
+        const index=forms.findIndex(text=>normalizeSearch(p.title+" "+text).includes(key));
+        if(index>=0)pool.push([p,index?p.variants[index-1]:null]);
+        if(pool.length===4)break;
+      }
+      if(!pool.length){related.textContent="ほかの問題はありません";return;}
+      for(const [p,v] of pool)d.append(button("#"+p.number+" "+p.title,()=>{
+        if(leave())openResult(p,v);
+      },"link"));
+      related.remove();
+    }catch{related.disabled=false;related.textContent="もう一度検索";}
+  },"link");
+  d.append(related);
+}
+
 function codeTools(prompt, q) {
   renderLessons(prompt);
   if (q.panels) prompt.append(casePanels(q));
@@ -3393,8 +3492,8 @@ function question() {
     for(const [term,description] of dictionary) {
       if(!topic.includes(term) || q.choices.some(c=>plainText(c.text).trim()===term)) continue;
       if (/^[a-z0-9]+$/i.test(term) && !new RegExp("(^|[^a-zA-Z0-9_])"+term+"($|[^a-zA-Z0-9_])").test(topic)) continue;
-      const note=el("p");
-      note.append(el("strong",term+"　"),description);
+      const note=el("details");
+      note.append(el("summary",term),el("p",description));
       terms.append(note);
     }
     if(terms.children.length>1) prompt.append(terms);
@@ -3444,6 +3543,7 @@ function question() {
     }
     panel.append(reveal);
   } else panel.append(...controls);
+  materialTools(prompt,optionsBox);
   prompt.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   readingTools(prompt);
@@ -3634,6 +3734,7 @@ function question() {
       }
       explainRepeat(q,box);
     }
+    reviewLinks(box,prompt);
     termsFor(q,box);
     compareConcepts(box,q);
     readingTools(box);
