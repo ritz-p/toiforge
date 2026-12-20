@@ -2649,6 +2649,16 @@ function onDiagram(q) {
 }
 
 const casePrompts = new Map([
+  ["step_run","ステップ実行 ・ 1行ずつ実行した直後の値を選択"],
+  ["first_fault","最初の異常 ・ 最初に条件を破った行を1つ選択"],
+  ["log_extract","ログ抽出 ・ 条件に合う記録をすべて選択"],
+  ["config_fill","設定ファイルの完成 ・ 空欄ごとに値を選択して設定を確認"],
+  ["option_build","オプション組み立て ・ 必要なオプションだけをすべて選択。順序は問いません"],
+  ["output_command","出力から逆算 ・ 表示結果に合うコマンドを1つ選択"],
+  ["tradeoff","設計のトレードオフ ・ 利点と引き換えに受け入れる点を1つ選択"],
+  ["constraint","制約付き問題解決 ・ すべての条件を満たす案を1つ選択"],
+  ["reason_pair","根拠付き回答 ・ 結論とそれを裏付ける記録をそれぞれ選択"],
+  ["correct_text","説明の部分訂正 ・ 指定された部分の置き換えを1つ選択"],
   ["chart","グラフ読解 ・ 値の変化を確認して1つ選択"],
   ["files","複数ファイルの照合 ・ ファイルを切り替えて1つ選択"],
   ["config_log","設定とログ ・ 2つの資料を照らし合わせて1つ選択"],
@@ -2735,7 +2745,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["first_fault","output_command","tradeoff","constraint","correct_text","chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -3158,7 +3168,7 @@ function stageView(q, selected, choices, grade, box, save) {
       }, "link"));
     }
     const title = el("h3", stage ? q.stages[stage-1] : "選んだ手順を確認してください", "situation");
-    if (stage && q.type === "case_series") title.prepend((stage) + " / " + q.stages.length + "　");
+    if (stage && (q.type === "case_series" || q.type === "step_run")) title.prepend((stage) + " / " + q.stages.length + "　");
     if (stage && ["investigation","terminal","incident","terminal_session","branch_case"].includes(q.type) && title.textContent.includes("\n")) {
       const lines = title.textContent.split("\n");
       const pre = el("pre");
@@ -3191,7 +3201,7 @@ function uniquePairs(q) {
   return q.type === "matching" || q.type === "diagram_map";
 }
 function allowedSlot(q, i, id) {
-  if(q.type==="change_reason") return id.startsWith(i===0?"edit_":"why_");
+  if(q.type==="reason_pair" || q.type==="change_reason") return id.startsWith(i===0?"edit_":"why_");
   return q.type !== "triage" || id.startsWith(i % 2 ? "fix_" : "cause_");
 }
 function validPairs(q, ids, grade) {
@@ -3216,14 +3226,14 @@ function labPreview(q,box,fields) {
     }
     return;
   }
-  if (!["dependency","placement","shared_fill","code_trace"].includes(q.type)) return;
+  if (!["dependency","placement","config_fill","shared_fill","code_trace"].includes(q.type)) return;
   const preview=el("section",undefined,"lab-preview");
   preview.setAttribute("aria-live","polite");
   box.append(preview);
   return ()=>{
     const values=fields.map(f=>f.value ? f.selectedOptions[0].textContent : "…");
     preview.replaceChildren();
-    if (q.type==="placement" || q.type==="shared_fill") {
+    if (q.type==="placement" || q.type==="config_fill" || q.type==="shared_fill") {
       const pre=el("pre");
       pre.append(el("code",q.panels[0].body.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)-1])));
       preview.append(pre);
