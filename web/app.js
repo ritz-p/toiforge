@@ -312,6 +312,125 @@ function visualTree(rows) {
   return root;
 }
 
+// All fields are plain text. Invalid data leaves the original Markdown visible.
+const lessonKinds = ["timespan","messages","topology","memory","setmap","queryplan","rangeplot","beforeafter"];
+function lessonBody(kind, rows) {
+  if (!rows.length || rows.length>40 ||
+      rows.some(row=>row.length!==3 || row.some(v=>!v))) return;
+  const list=el("ol",undefined,"lesson-rows");
+  list.setAttribute("role","list");
+  const number=s=>/^-?\d+(?:\.\d+)?$/.test(s) && Math.abs(Number(s))<=1e12;
+  const names=[...new Set(rows.flatMap(([a,b])=>[a,b]))];
+  if (kind==="messages") {
+    if (names.length>6 || rows.some(([a,b])=>a===b)) return;
+    const header=el("li",undefined,"lane-head");
+    for (const name of names) header.append(el("b",name));
+    list.append(header);
+  }
+  if (kind==="queryplan") {
+    const tree=visualTree(rows.map(([node,time,detail])=>[node,time+" · "+detail]));
+    if (tree) tree.classList.add("plan-tree");
+    return tree;
+  }
+  if (kind==="rangeplot") {
+    if(rows.length<2 || !rows.some(r=>r[2]==="in") ||
+       rows.some(([,v,flag])=>!number(v) || !["in","out"].includes(flag))) return;
+    const graph=trendChart({title:"",body:rows.map(([name,v])=>name+" | "+v).join("\n")});
+    const svg=graph.querySelector("svg");
+    const included=el("tr");
+    const circles=svg.querySelectorAll("circle");
+    rows.forEach(([,v,flag],i)=>{
+      const on=flag==="in";
+      included.append(el("td",on?"対象":"対象外",on?"range-in":""));
+      const pt=circles[i];
+      pt.setAttribute("r",on?5:3);
+      pt.setAttribute("fill",on?"currentColor":"white");
+      pt.setAttribute("stroke","currentColor");
+      if(on) {
+        const strip=document.createElementNS("http://www.w3.org/2000/svg","rect");
+        const w=Math.min(28,288/(rows.length-1));
+        strip.setAttribute("x",Number(pt.getAttribute("cx"))-w/2);
+        strip.setAttribute("width",w);
+        strip.setAttribute("height","152");
+        strip.setAttribute("fill","currentColor");
+        strip.setAttribute("opacity",".13");
+        svg.prepend(strip);
+      }
+    });
+    graph.querySelector("table").append(included);
+    const plot=el("div",undefined,"trend");
+    plot.append(svg,graph.querySelector("div"));
+    return plot;
+  }
+  let min,max;
+  if(kind==="timespan") {
+    if(rows.some(([,a,b])=>!number(a)||!number(b)||Number(a)>=Number(b))) return;
+    min=Math.min(...rows.map(r=>Number(r[1])));
+    max=Math.max(...rows.map(r=>Number(r[2])));
+  }
+  for(const [a,b,c] of rows) {
+    const item=el("li");
+    if(kind==="timespan") {
+      const rail=el("div",undefined,"time-rail"),bar=el("div");
+      bar.style.marginLeft=100*(Number(b)-min)/(max-min)+"%";
+      bar.style.width=100*(Number(c)-Number(b))/(max-min)+"%";
+      rail.append(bar);
+      item.append(el("b",a),rail,el("span",b+" 〜 "+c));
+    } else if(kind==="messages") {
+      const x=names.indexOf(a),y=names.indexOf(b);
+      const line=el("div",undefined,"lane");
+      for(const name of names) line.append(el("i"));
+      const arrow=el("div",undefined,"lane-arrow");
+      arrow.style.left=(Math.min(x,y)+.5)*100/names.length+"%";
+      arrow.style.width=Math.abs(x-y)*100/names.length+"%";
+      arrow.classList.toggle("back",x>y);
+      line.append(arrow);
+      line.setAttribute("aria-hidden","true");
+      item.append(line,el("span",a+" → "+b+"　"+c));
+    } else if(kind==="topology") {
+      const edge=el("div",undefined,"nodes");
+      edge.append(el("b",a),el("span","→"),el("b",b));
+      item.append(edge,el("small",c));
+    } else if(kind==="setmap") {
+      // A partition of the union, also readable with colour disabled.
+      const sets=el("div",undefined,"set-strip");
+      [a,b,c].forEach((v,i)=>{
+        const part=el("div");
+        part.append(el("small",["左のみ","共通","右のみ"][i]),el("b",v));
+        sets.append(part);
+      });
+      item.append(sets);
+    } else if(kind==="beforeafter") {
+      const pair=el("div",undefined,"compare-values");
+      for(const [label,value] of [["変更前",b],["変更後",c]]) {
+        const cell=el("div");
+        cell.append(el("small",label),el("code",value));
+        pair.append(cell);
+      }
+      item.append(el("b",a),pair);
+    } else if(kind==="memory") {
+      item.append(el("code",a),el("strong",b),el("span",c));
+    } else return;
+    list.append(item);
+  }
+  return list;
+}
+
+function renderLessons(root) {
+  for(const code of root.querySelectorAll("pre > code")) {
+    const kind=lessonKinds.find(k=>code.classList.contains("language-"+k));
+    if(!kind) continue;
+    const [title,...lines]=code.textContent.trim().split(/\r?\n/);
+    if(!title.trim()) continue;
+    const body=lessonBody(kind,lines.map(line=>line.split(" | ").map(s=>s.trim())));
+    if(!body) continue;
+    const fig=el("figure",undefined,"visual lesson visual-"+kind);
+    if(kind==="queryplan") fig.classList.add("visual-tree");
+    fig.append(el("figcaption",title),body);
+    code.parentElement.replaceWith(fig);
+  }
+}
+
 const visualRenderers = {
   tree: visualTree,
   graph: visualGraph,
@@ -321,6 +440,7 @@ const visualRenderers = {
 };
 
 function renderVisuals(content) {
+  renderLessons(content);
   for (const code of content.querySelectorAll("pre > code")) {
     const kind = Object.keys(visualRenderers).find(k => code.classList.contains("language-" + k));
     if (!kind) continue;
@@ -2763,6 +2883,7 @@ function compareAnswers(q, selected) {
 
 // Use text nodes for both authored examples and highlighted tokens.
 function codeTools(prompt, q) {
+  renderLessons(prompt);
   if (q.panels) prompt.append(casePanels(q));
   const details = (label, node) => {
     const d = el("details", undefined, "context");
@@ -3349,6 +3470,7 @@ function question() {
     review.append(el("summary","問題と回答を固定表示"));
     const material = el("div");
     material.append(markdown(q.question,"prompt"));
+    renderLessons(material);
     if (q.panels) material.append(casePanels(q));
     if (q.source) material.append(sourceView(q));
     if (q.situation) material.append(markdown(q.situation));
