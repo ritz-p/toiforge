@@ -2286,7 +2286,7 @@ function roundRequest(params) {
   const now = Date.now();
   const model = study.profile();
   const records = {...historyData};
-  for(const {q} of model.items.values()){
+  for(const q of bank){
     const r=record(q), due=study.deadline(q,r,model);
     if(r && due!==r.due) records[q.id]={...r,due};
   }

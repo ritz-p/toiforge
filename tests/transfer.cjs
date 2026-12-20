@@ -20,7 +20,8 @@ rows.unshift(answer(lab,4,false));
 assert.equal(plan(rows)[0].q,basic);
 assert.equal(plan([answer(lab,4,false,"matching")])[0].q,basic);
 assert.equal(plan([],new Map([["x",{source:"b",other:"z"}]]))[0].q,lab);
-const items=[basic,basic,basic,{type:"matching"}];
+const items=["a","b","c"].map(concept_id=>({...basic,concept_id}));
+items.push({type:"matching"});
 study.interleave(items);
 assert.equal(items[2].type,"matching");
 
@@ -47,3 +48,13 @@ for(const type of ["files","config_log","chart"]){
   attempts[0].count=3;
   assert(study.profile(attempts).items.get("b").stable);
 }
+
+const overlap=[basic,lab,{type:"single",concept_id:"y"}];
+study.interleave(overlap);
+assert.equal(overlap[1].concept_id,"y");
+const bank=[{id:"1",number:1,concept_id:"y"},{id:"2",number:2,type:"matching",choices:[{concept_id:"x"}]}];
+const route=vm.runInNewContext(require("node:fs").readFileSync("web/learning.js","utf8")+"\nstudy.route",{
+ document:{body:{dataset:{prerequisites:JSON.stringify({y:["x"]})}}},
+ byId:new Map(bank.map(q=>[q.id,q])),difficultyRank:{},record:()=>null
+});
+assert.equal(route(["1","2"],{items:new Map()})[0].id,"2");

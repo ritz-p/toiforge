@@ -113,14 +113,20 @@ const study = (() => {
     }
   }
 
+  function covered(q){
+    return new Set([q.concept_id,...(q.type==="matching"?q.choices.map(c=>c.concept_id):[])].filter(Boolean));
+  }
+  function prerequisites(q){
+    return new Set([...covered(q)].flatMap(key=>Object.hasOwn(foundations,key)?foundations[key]:[]));
+  }
   function route(ids,model) {
     const pool=ids.map(id=>byId.get(id)), path=[], visited=new Set();
-    const concepts=group(pool,q=>q.concept_id);
+    const concepts=new Map();
+    for(const q of pool) for(const key of covered(q))add(concepts,key,q);
     function visit(q) {
       if(visited.has(q.id))return;
       visited.add(q.id);
-      if(Object.hasOwn(foundations,q.concept_id))
-        for(const key of foundations[q.concept_id]) for(const p of concepts.get(key)||[]) visit(p);
+      for(const key of prerequisites(q)) for(const p of concepts.get(key)||[]) visit(p);
       path.push(q);
     }
     const priority=q=>model.items.get(q.id)?.stable?2:needsReview(q,model)?0:1;
@@ -169,9 +175,9 @@ const study = (() => {
     const list=el("ol");
     for(const q of path){
       const entry=el("li"), graph=el("div",undefined,"route-edge");
-      const bases=Object.hasOwn(foundations,q.concept_id)?foundations[q.concept_id]:[];
+      const bases=prerequisites(q);
       for(const key of bases){
-        const source=(model.questions.get(key)||[]).find(p=>p.concept_id===key);
+        const source=(model.questions.get(key)||[]).find(p=>p.id!==q.id);
         if(source)graph.append(button("前提　"+source.title,()=>study.practice([source],"前提の確認"),"link"),el("span","→"));
       }
       graph.append(button("#"+q.number+" "+q.title,()=>study.practice([q],"おすすめ順"),"link"));
