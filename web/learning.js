@@ -111,8 +111,8 @@ const study = (() => {
       const confirmed = [...patterns.values()].some(([a])=>{
         const v=q.variants?.find(v=>v.id===a.variant);
         const task=a.task || (v?.choices?.length?v:q);
-        const size=a.count ?? (task.binary?2:task.choices?.length);
-        return a.correct && !(a.type==="single" && size===2);
+        const size=a.count || (task.binary?2:task.choices?.length);
+        return a.correct && !(size===2 && singleChoice({type:a.type}));
       });
       const stable = confirmed && rows[0].correct && rows[1]?.correct &&
         (!q.variants?.length || [...patterns.values()].filter(list => list[0].correct).length >= 2);

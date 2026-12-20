@@ -95,7 +95,7 @@ func splitBank(cfg *config, bank []quiz.Problem, files map[string][]byte) error 
 			delete(row, "items")
 		}
 		choices, _ := row["choices"].([]any)
-		if row["type"] == "single" && len(choices) == 2 {
+		if len(choices) == 2 {
 			row["binary"] = true
 		}
 		hasContrast := false

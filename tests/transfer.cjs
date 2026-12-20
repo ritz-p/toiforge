@@ -3,6 +3,7 @@ const basic={id:"b",type:"single",categories:["Linux"],concept_id:"x",choices:[{
 const lab={...basic,id:"p",categories:["Linux・実践編"]};
 const settings={concept_review:true};
 const study=vm.runInNewContext(require("node:fs").readFileSync("web/learning.js","utf8")+"\nstudy",{
+ singleChoice:q=>["single","files","config_log","chart"].includes(q.type),
  document:{body:{dataset:{}}},bank:[basic,lab],defaults:settings,
  subjectKey:q=>q.categories[0],conceptProgress:()=>new Map(),topicAnswers:a=>a.outcomes||[["x",a]]
 });
@@ -36,3 +37,13 @@ fail.outcomes=[["x",{...fail,correct:true}],["y",{...fail,correct:false}]];
 assert.equal(plan([fail]).length,0);
 settings.concept_review=false;
 assert.equal(plan([answer(lab,8,false)]).length,0);
+
+for(const type of ["files","config_log","chart"]){
+  const q={...basic,type,choices:[],variants:[],binary:true};
+  assert(!study.profile([answer(q,3,true,type),answer(q,2,true,type)]).items.get("b").stable);
+  const alt={...q,variants:[{id:"a",task:{type,binary:true,choices:[]}}]};
+  const attempts=[{...answer(alt,3,true,type),task:alt.variants[0].task},{...answer(alt,2,true,type),variant:""}];
+  assert(!study.profile(attempts).items.get("b").stable);
+  attempts[0].count=3;
+  assert(study.profile(attempts).items.get("b").stable);
+}
