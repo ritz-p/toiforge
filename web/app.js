@@ -548,7 +548,7 @@ function recentAnswers() {
     const variant = a.variant_id && q.variants?.find(v => v.id === a.variant_id);
     if (a.variant_id && !variant) continue;
     const task = variant?.task;
-    answers.push({ q, correct:a.correct, at:a.at, marks:a.pair_marks,
+    answers.push({ q, correct:a.correct, at:a.at, marks:a.pair_marks, count:a.order?.length,
       task, type:task?.type || q.type, variant:a.variant_id || "" });
   }
   for (const q of bank) {
