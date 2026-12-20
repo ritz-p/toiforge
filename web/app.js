@@ -1403,13 +1403,13 @@ function confusions() {
           // Prefer the first cross-concept error over any same-concept
           // misses, regardless of their order within this attempt.
           rows.set(a.concept_id,other && other!==a.concept_id ?
-            {other, term:q.items[j], contrast:q.items[q.answers.indexOf(b.id)], a,b} : false);
+            {other, source:p.id, term:q.items[j], contrast:q.items[q.answers.indexOf(b.id)], a,b} : false);
         }
       }
     } else if (p.concept_id) {
       const b=!v?.choices?.length && q.choices.find(c=>c.id===e.selected_ids?.[0]);
       const a=q.choices.find(c=>c.id===q.answers[0]);
-      rows.set(p.concept_id,e.correct || (b?.confused_with ? {other:b.confused_with,a,b} : false));
+      rows.set(p.concept_id,e.correct || (b?.confused_with ? {other:b.confused_with,source:p.id,a,b} : false));
     }
     for (const [id,value] of rows) {
       if (!windows.has(id)) windows.set(id,[]);
@@ -1433,7 +1433,13 @@ function compareConcepts(box,q) {
   const pairs=confusions(), ids=new Set([q.concept_id,...q.choices.map(c=>c.concept_id)]);
   const found=[...ids].find(id=>pairs.has(id));
   if (!found) return;
-  const {a,b,term,contrast}=pairs.get(found);
+  const {a,b,term,contrast,source}=pairs.get(found);
+  if(byId.get(source)?.chunk) {
+    hydrate([source]).then(()=>{
+      if(box.isConnected) compareConcepts(box,q);
+    }).catch(()=>{}); // A related book may not be saved for offline use.
+    return;
+  }
   const section=el("section",undefined,"worked-example");
   section.append(el("h3","混同しやすい組み合わせ"));
   for (const [choice,label] of [[a,term],[b,contrast]]) {

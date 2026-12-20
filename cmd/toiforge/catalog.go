@@ -101,15 +101,18 @@ func splitBank(cfg *config, bank []quiz.Problem, files map[string][]byte) error 
 				hasContrast = true
 			}
 		}
+		// History needs the ordered matching keys and confusion links.
+		// Rendering and grading always wait for the owning book.
+		if !hasContrast && row["type"] != "matching" && row["type"] != nil {
+			row["choices"] = []any{}
+			row["answers"] = []any{}
+			delete(row, "alternatives")
+			return
+		}
 		for _, raw := range choices {
 			c := raw.(map[string]any)
-			if hasContrast {
-				continue
-			}
 			delete(c, "explanation")
-			if row["type"] != "matching" && c["confused_with"] == nil {
-				delete(c, "text")
-			}
+			delete(c, "text")
 		}
 	}
 	for i, p := range bank {

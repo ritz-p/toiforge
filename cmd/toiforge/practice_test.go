@@ -50,3 +50,21 @@ func TestPracticeCatalog(t *testing.T) {
 		t.Fatalf("wrong index: %v", terms)
 	}
 }
+
+func TestCatalogKeepsLinksWithoutChoiceBodies(t *testing.T) {
+	p := quiz.Problem{ID: "x", Type: "single", Answers: []string{"a"}, Choices: []quiz.Choice{
+		{ID: "a", Text: "text1"}, {ID: "b", Text: "text2", ConfusedWith: "other"},
+	}}
+	cfg := config{}
+	files := map[string][]byte{}
+	if err := splitBank(&cfg, []quiz.Problem{p}, files); err != nil {
+		t.Fatal(err)
+	}
+	var result struct{ Bank []quiz.Problem }
+	if err := json.Unmarshal(files[cfg.Catalog], &result); err != nil {
+		t.Fatal(err)
+	}
+	if c := result.Bank[0].Choices[1]; c.ConfusedWith != "other" || c.Text != "" {
+		t.Fatal(c)
+	}
+}
