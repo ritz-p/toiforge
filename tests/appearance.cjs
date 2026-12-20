@@ -18,6 +18,12 @@ const luminance=rgb=>{
      group.innerHTML='<input type="radio" checked><span>選択中</span>';
      document.getElementById("child-picks").append(group);
      const result=[pair(document.body),pair(document.querySelector("#today .primary")),pair(group.lastChild)];
+     const evidence=document.createElement("div");
+     evidence.className="source-row evidence";
+     evidence.innerHTML='<code><b class="keyword">if</b><b class="literal">1</b><b class="alert-token">error</b></code>';
+     document.body.append(evidence);
+     for(const token of evidence.querySelectorAll("b"))result.push([getComputedStyle(token).color,getComputedStyle(evidence).backgroundColor]);
+     evidence.remove();
      group.remove();
      return result;
    });
