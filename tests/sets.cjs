@@ -91,6 +91,15 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     });
     assert.equal(requests.length,7);
     assert.equal(new Set(requests).size,7);
+    await large.evaluate(()=>{
+      const pre=el("pre");pre.append(el("code","a\nb"));
+      magnify(pre,"ログ");
+    });
+    const reader=large.locator("dialog.reader-dialog");
+    assert.equal(await reader.locator(".reader-line").count(),2);
+    await reader.getByText("折り返し",{exact:true}).click();
+    assert(await reader.locator(".reader-wrap").count());
+    await reader.getByText("閉じる",{exact:true}).click();
     await large.close();
     // The article collection overlaps the integer collection and also
     // contains a calculation. Filter within the card as well as between cards.

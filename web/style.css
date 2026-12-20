@@ -2006,3 +2006,17 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .retry-pairs select {width:100%;min-width:0}
 .study-reason {border-inline-start:.25em solid #187666;padding-inline-start:.8em}
 .mastery progress.visually-hidden {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+
+.reader-dialog.reader-full[open] {width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0}
+.reader-full .reader-view {flex:1;min-height:0}
+.reader-dialog .reader-tools {max-height:40dvh;overflow:auto}
+.reader-tools button[aria-pressed=true] {box-shadow:inset 0 0 0 2px currentColor}
+.reader-view .reader-line, .reader-view:not(.line-numbers) .source-row > span {display:none}
+.reader-view.line-numbers .reader-line {display:inline-block;width:4ch;text-align:right;user-select:none;margin-right:1ch;opacity:.72}
+.reader-line::before {content:attr(data-index)}
+.reader-view:not(.reader-wrap) :is(pre,pre code,.source-row code) {white-space:pre}
+.reader-view.reader-wrap :is(pre,pre code,.source-view,.source-row code) {white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;max-width:100%}
+.reader-view.pan-view {touch-action:none;cursor:grab}
+.reader-view.pan-view:active {cursor:grabbing}
+.reader-view.pan-view figure.trend {width:32rem}
+.feedback .answer-difference {border-inline-start:4px solid #be6814;padding-inline-start:.7em;background:#fff5df;color:#372711}
