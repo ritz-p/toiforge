@@ -20,3 +20,4 @@ node tests/recent-auth.mjs
 node tests/guards.mjs
 node tests/api.mjs
 node tests/account.cjs
+node tests/lesson.cjs

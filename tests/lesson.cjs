@@ -1,0 +1,38 @@
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const url=process.env.URL;
+assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
+(async()=>{
+ const b=await chromium.launch();
+ try {
+  const p=await b.newPage();
+  await p.goto(url);
+  await p.waitForFunction(()=>typeof renderLessons==="function");
+  for(const width of [320,390,1280]){
+   await p.setViewportSize({width,height:740});
+   const res=await p.evaluate(()=>{
+    const rows={
+     timespan:"api | 0 | 90\ndb | 8 | 78",messages:"a | b | send\nb | c | forward\nc | a | done",
+     topology:"app | db | read",memory:"x | 1 | data",setmap:"a | common | b",
+     queryplan:"- join | 8 | root\n-- scan | 3 | leaf",
+     rangeplot:"t0 | 1 | out\nt1 | 4 | in",beforeafter:"x | <img src=x> | 4"
+    };
+    const root=el("div");
+    root.style.width="95%";
+    document.body.replaceChildren(root);
+    for(const [lang,body] of [...Object.entries(rows),["timespan","bad | 3 | 1"]]){
+     const pre=el("pre");
+     pre.append(el("code","例\n"+body,"language-"+lang));
+     root.append(pre);
+    }
+    renderLessons(root);
+    return [root.querySelectorAll("figure.lesson").length,root.querySelectorAll("pre").length,
+      root.querySelectorAll("img").length,root.querySelectorAll(".range-in").length,
+      root.querySelectorAll(".lane-arrow.back").length,root.scrollWidth<=root.clientWidth+1,
+      getComputedStyle(root.querySelector(".time-rail div")).backgroundColor!=="rgba(0, 0, 0, 0)"];
+   });
+   assert.deepEqual(res,[8,1,0,1,1,true,true]);
+  }
+  console.log("Lesson layouts and fallback OK");
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

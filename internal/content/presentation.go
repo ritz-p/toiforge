@@ -37,6 +37,8 @@ func validVisual(lang, body string) bool {
 		return true
 	}
 	switch lang {
+	case "timespan", "messages", "topology", "memory", "setmap", "queryplan", "rangeplot", "beforeafter":
+		return validLesson(lang, lines)
 	case "parts", "flow":
 		if len(lines) < 2 {
 			return false

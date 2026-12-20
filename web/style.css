@@ -2025,3 +2025,35 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .offline-selection label {display:block;padding:.4em}
 .offline-selection[open] {max-height:45vh;overflow:auto}
 .offline-selection summary {cursor:pointer;font-weight:600}
+
+/* Lesson diagrams keep values visible even without colour or interaction. */
+.lesson {--accent:var(--teal);--muted:#496176;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.lesson .lesson-rows {display:grid;gap:.7rem;padding:0;list-style:none}
+.lesson li,.lesson div {min-width:0}
+.lesson small {display:block;color:var(--muted);font-size:.84em}
+.lesson code {white-space:pre-wrap;overflow-wrap:anywhere}
+.visual-timespan li {display:grid;align-items:center;grid-template-columns:22% 1fr 29%;gap:.5em;font-variant-numeric:tabular-nums}
+.time-rail {background:repeating-linear-gradient(90deg,#a1b6c355 0 1px,transparent 1px 10%);border-inline-end:1px solid #a1b6c355;padding:.25rem 0}
+.time-rail div {background:var(--accent);border-radius:4px;height:1rem;min-width:1px}
+.lesson .lane-head,.lesson .lane {position:relative;display:flex;text-align:center}
+.lesson .lane-head b,.lesson .lane i {flex:1 1 0;min-width:0}
+.lesson .lane-head b {font-size:.9em;background:#24847713;padding:.3em 0;border-bottom:2px solid var(--accent)}
+.lesson .lane i {height:1.6em;background:linear-gradient(90deg,transparent 49%,#86a4ac88 49% 51%,transparent 51%)}
+.lesson .lane-arrow {position:absolute;top:48%;border-top:2px solid var(--accent)}
+.lesson .lane-arrow::after {content:"";position:absolute;width:.48em;height:.48em;right:0;top:-.33em;border:solid var(--accent);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.lesson .lane-arrow.back {transform:rotate(180deg)}
+.lesson .nodes,.lesson .set-strip,.lesson .compare-values {display:flex;align-items:stretch;gap:.45rem;margin:.3rem 0}
+.lesson .nodes b,.lesson .set-strip div,.lesson .compare-values div {flex:1 1 0;min-width:0;background:#27857610;border:1px solid #5e948b80;border-radius:.65rem;padding:.6rem}
+.lesson .nodes {text-align:center;align-items:center}
+.lesson .nodes span {font-size:1.35em;color:var(--accent)}
+.lesson .set-strip {gap:0;text-align:center}
+.lesson .set-strip div {border-radius:0;padding:.45em}
+.lesson .set-strip div:first-child {border-radius:1em 0 0 1em}
+.lesson .set-strip div:last-child {border-radius:0 1em 1em 0}
+.lesson .set-strip div:nth-child(2),.lesson .range-in,.lesson .compare-values div:last-child {background:#138e7920;border-color:var(--accent)}
+.lesson .visual-focus {overflow-wrap:anywhere}
+.lesson .plan-tree .figure-note {font-variant-numeric:tabular-nums}
+.visual-memory li {display:grid;align-items:center;grid-template-columns:1fr 1fr 1.35fr;gap:.6em}
+.visual-memory strong {border:2px solid var(--accent);border-radius:.4em;padding:.4em;text-align:center}
+.visual-memory li>* {min-width:0}
+.lesson .trend .range-in {font-weight:700}
