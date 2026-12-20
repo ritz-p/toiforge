@@ -1,9 +1,10 @@
 const vm=require("node:vm"),assert=require("node:assert/strict");
 const basic={id:"b",type:"single",categories:["Linux"],concept_id:"x",choices:[{},{}],variants:[{id:"a",task:{type:"matching"}}]};
 const lab={...basic,id:"p",categories:["Linux・実践編"]};
+const settings={concept_review:true};
 const study=vm.runInNewContext(require("node:fs").readFileSync("web/learning.js","utf8")+"\nstudy",{
- document:{body:{dataset:{}}},bank:[basic,lab],defaults:{concept_review:true},
- subjectKey:q=>q.categories[0],conceptProgress:()=>new Map(),topicAnswers:a=>[["x",a]]
+ document:{body:{dataset:{}}},bank:[basic,lab],defaults:settings,
+ subjectKey:q=>q.categories[0],conceptProgress:()=>new Map(),topicAnswers:a=>a.outcomes||[["x",a]]
 });
 const answer=(q,at,correct,type="single")=>({at,q,correct,type,variant:type==="single"?"":"a"});
 const rows=[answer(basic,2,true),answer(basic,1,true)];
@@ -21,3 +22,17 @@ assert.equal(plan([],new Map([["x",{source:"b",other:"z"}]]))[0].q,lab);
 const items=[basic,basic,basic,{type:"matching"}];
 study.interleave(items);
 assert.equal(items[2].type,"matching");
+
+const expanded={...basic,choices:[{},{},{},{}],variants:[{id:"a",choices:[{},{}]},{id:"b",choices:[{},{}]}]};
+const sample=["a","b"].map(variant=>({...answer(expanded,4,true),variant}));
+assert(!study.profile(sample).items.get("b").stable);
+expanded.variants[1].choices.push({});
+assert(study.profile(sample).items.get("b").stable);
+sample[1].count=2;
+assert(!study.profile(sample).items.get("b").stable);
+
+const fail=answer(lab,6,false,"matching");
+fail.outcomes=[["x",{...fail,correct:true}],["y",{...fail,correct:false}]];
+assert.equal(plan([fail]).length,0);
+settings.concept_review=false;
+assert.equal(plan([answer(lab,8,false)]).length,0);
