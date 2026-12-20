@@ -17,6 +17,11 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
     question();
   });
   await p.waitForSelector("#quiz .prompt figure.visual-timespan");
+  await p.evaluate(()=>{
+    round[0].question='<p>例</p><pre><code class="language-codesteps">操作\n1 | x=1 | 初期値\n2 | x++ | 更新</code></pre>';
+    question();
+  });
+  await p.waitForSelector("#quiz .prompt .visual-codesteps .effect");
   for(const width of [320,390,1280]){
    await p.setViewportSize({width,height:740});
    const res=await p.evaluate(()=>{
