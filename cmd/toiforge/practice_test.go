@@ -25,13 +25,13 @@ func TestPracticeCatalog(t *testing.T) {
 	if err := splitBank(&cfg, bank, files); err != nil {
 		t.Fatal(err)
 	}
-	offlineAssets(files, []byte("original"))
+	offlineAssets(files, []byte("original"), cfg.offlineBooks)
 	first := string(files["offline.js"])
-	offlineAssets(files, []byte("original"))
+	offlineAssets(files, []byte("original"), cfg.offlineBooks)
 	if string(files["offline.js"]) != first {
 		t.Fatal("unstable cache key")
 	}
-	offlineAssets(files, []byte("updated glossary"))
+	offlineAssets(files, []byte("updated glossary"), cfg.offlineBooks)
 	if string(files["offline.js"]) == first {
 		t.Fatal("stale cache key")
 	}

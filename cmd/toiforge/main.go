@@ -84,6 +84,7 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
+	offlineBooks  map[string][]string
 	Catalog       string              `toml:"-"`
 	Prerequisites map[string][]string `toml:"prerequisites"`
 	AccountSync   bool                `toml:"account_sync"`
@@ -358,7 +359,7 @@ func generate(cfg config, bank []quiz.Problem) error {
 		if err := t.Execute(&home, site{cfg, pages[0], paths}); err != nil {
 			return err
 		}
-		offlineAssets(files, home.Bytes())
+		offlineAssets(files, home.Bytes(), cfg.offlineBooks)
 	}
 	if err := os.MkdirAll("dist", 0755); err != nil {
 		return err

@@ -45,6 +45,7 @@ func splitBank(cfg *config, bank []quiz.Problem, files map[string][]byte) error 
 		return name, nil
 	}
 	owners := map[string]string{}
+	books := map[string][]string{}
 	for i := 0; i <= len(cfg.Sets); i++ {
 		group := bank
 		if i < len(cfg.Sets) {
@@ -71,7 +72,19 @@ func splitBank(cfg *config, bank []quiz.Problem, files map[string][]byte) error 
 			}
 			pending = pending[n:]
 		}
+		if i < len(cfg.Sets) {
+			slug := cfg.Sets[i].Slug
+			have := map[string]bool{}
+			for _, p := range group {
+				name := "/" + owners[p.ID]
+				if !have[name] {
+					books[slug] = append(books[slug], name)
+					have[name] = true
+				}
+			}
+		}
 	}
+	cfg.offlineBooks = books
 	rows := make([][]string, len(bank))
 	catalog := make([]map[string]any, len(bank))
 	brief := func(row map[string]any) {
@@ -138,7 +151,7 @@ func splitBank(cfg *config, bank []quiz.Problem, files map[string][]byte) error 
 	return nil
 }
 
-func offlineAssets(files map[string][]byte, home []byte) {
+func offlineAssets(files map[string][]byte, home []byte, books map[string][]string) {
 	names := []string{"/"}
 	for name := range files {
 		if name != "offline.js" && name != "questions.json" && (strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".wasm") || name == "favicon.png") {
@@ -148,24 +161,88 @@ func offlineAssets(files map[string][]byte, home []byte) {
 	sort.Strings(names)
 	h := sha256.New()
 	h.Write(home)
+	sizes := map[string]int{"/": len(home)}
+	for _, name := range names {
+		if name != "/" {
+			sizes[name] = len(files[name[1:]])
+		}
+	}
+	data, _ := json.Marshal(books)
+	sizeData, _ := json.Marshal(sizes)
+	h.Write(data)
+	h.Write([]byte(offlineWorker))
 	for _, name := range names {
 		fmt.Fprint(h, name)
 		h.Write(files[strings.TrimPrefix(name, "/")])
 	}
 	manifest, _ := json.Marshal(names)
-	files["offline.js"] = []byte(fmt.Sprintf("const version='toiforge-%x', paths=%s;\n", h.Sum(nil)[:12], manifest) + offlineWorker)
+	files["offline.js"] = []byte(fmt.Sprintf("const version='toiforge-%x', paths=%s, books=%s, sizes=%s;\n", h.Sum(nil)[:12], manifest, data, sizeData) + offlineWorker)
 }
 
 // Only public generated assets are eligible. No cookies, APIs, redirects,
 // query strings or arbitrary visited pages ever go into the offline cache.
 const offlineWorker = `
-self.addEventListener("install", event=>event.waitUntil((async()=>{
+const meta="/__toiforge_offline_status";
+let saving;
+async function saved(cache) {
+ const info=await cache.match(meta);
+ return info && info.json();
+}
+function selection(slugs) {
+ if(slugs===null) return paths;
+ const wanted=new Set(slugs.flatMap(slug=>Object.hasOwn(books,slug)?books[slug]:[]));
+ return paths.filter(p=>!p.startsWith("/book-") || wanted.has(p));
+}
+async function storeBooks(slugs,notify=()=>{}) {
  const cache=await caches.open(version);
- for (let i=0;i<paths.length;i+=6) {
-   await cache.addAll(paths.slice(i,i+6).map(p=>new Request(p,{credentials:"omit",cache:"reload",redirect:"error"})));
+ const selected=selection(slugs);
+ const wanted=new Set(selected);
+ const remaining=[];
+ for(const p of selected) if(!await cache.match(p)) remaining.push(p);
+ let done=selected.length-remaining.length;
+ notify({done,total:selected.length});
+ for(let i=0;i<remaining.length;i+=6) {
+   const group=remaining.slice(i,i+6);
+   await cache.addAll(group.map(p=>new Request(p,{credentials:"omit",cache:"reload",redirect:"error"})));
+   done+=group.length;
+   notify({done,total:selected.length});
  }
- // Keep the previous cache available until all its tabs have closed.
+ const info={slugs,bytes:selected.reduce((sum,path)=>sum+sizes[path],0),at:Date.now()};
+ await cache.put(meta,new Response(JSON.stringify(info)));
+ for(const path of paths) if(!wanted.has(path)) await cache.delete(path);
+ return info;
+}
+self.addEventListener("install",event=>event.waitUntil((async()=>{
+ // An automatic upgrade inherits only this site's previously selected books.
+ let slugs=[];
+ if(self.registration.active) {
+  for(const key of await caches.keys()) {
+   if(key.startsWith("toiforge-") && key!==version) {
+    const cache=await caches.open(key);
+    const last=await saved(cache);
+    if(last){slugs=last.slugs;break}
+    if(await cache.match("/")) slugs=null;
+   }
+  }
+ }
+ await storeBooks(slugs);
 })()));
+self.addEventListener("message",event=>{
+ const port=event.ports[0], msg=event.data;
+ if(!port || !msg || !["info","save"].includes(msg.op)) return;
+ event.waitUntil((async()=>{
+  try {
+   if(msg.op==="info") {
+    port.postMessage({info:await saved(await caches.open(version))});
+    return;
+   }
+   if(saving || (msg.slugs!==null && (!Array.isArray(msg.slugs)||!msg.slugs.length||
+      msg.slugs.some(slug=>typeof slug!=="string"||!Object.hasOwn(books,slug))))) throw Error();
+   saving=storeBooks(msg.slugs,progress=>port.postMessage(progress));
+   try {port.postMessage({info:await saving})} finally {saving=null}
+  }catch{port.postMessage({error:true})}
+ })());
+});
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
  for (const key of await caches.keys()) if(key.startsWith("toiforge-") && key!==version) await caches.delete(key);
  await self.clients.claim();

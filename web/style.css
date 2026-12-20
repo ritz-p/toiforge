@@ -2020,3 +2020,8 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .reader-view.pan-view:active {cursor:grabbing}
 .reader-view.pan-view figure.trend {width:32rem}
 .feedback .answer-difference {border-inline-start:4px solid #be6814;padding-inline-start:.7em;background:#fff5df;color:#372711}
+
+.offline-selection {margin-block:.6em}
+.offline-selection label {display:block;padding:.4em}
+.offline-selection[open] {max-height:45vh;overflow:auto}
+.offline-selection summary {cursor:pointer;font-weight:600}
