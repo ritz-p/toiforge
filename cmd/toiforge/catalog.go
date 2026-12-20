@@ -217,18 +217,19 @@ async function storeBooks(slugs,notify=()=>{}) {
 }
 self.addEventListener("install",event=>event.waitUntil((async()=>{
  // An automatic upgrade inherits only this site's previously selected books.
- let slugs=[];
+ let slugs=[], newest;
  if(self.registration.active) {
   for(const key of await caches.keys()) {
    if(key.startsWith("toiforge-") && key!==version) {
     const cache=await caches.open(key);
     const last=await saved(cache);
-    if(last){slugs=last.slugs;break}
-    if(await cache.match("/")) slugs=null;
+    if(last) {
+     if(!newest || last.at>=newest.at) newest=last;
+    } else if(await cache.match("/")) slugs=null;
    }
   }
  }
- await storeBooks(slugs);
+ await storeBooks(newest ? newest.slugs : slugs);
 })()));
 self.addEventListener("message",event=>{
  const port=event.ports[0], msg=event.data;
