@@ -281,11 +281,13 @@ const study = (() => {
     bar.setAttribute("aria-label","習熟の目安を満たした問題の割合");
     const segments=el("span",undefined,"study-segments");
     segments.setAttribute("aria-hidden","true");
-    for(const size of [stable,count-stable,ids.length-count]){
+    const review=ids.filter(id=>{const item=model.items.get(id);return item && !item.stable && (!item.rows[0].correct||item.gaps.length);}).length;
+    for(const size of [stable,count-stable-review,ids.length-count,review]){
       const segment=el("span");segment.style.flex=String(size);segments.append(segment);
     }
+    segments.lastChild.classList.add("review");
     bar.className="visually-hidden";
-    block.replaceChildren(el("span","未着手 "+(ids.length-count)+" ・ 学習中 "+(count-stable)+" ・ 定着 "+stable),segments,bar);
+    block.replaceChildren(el("span","未着手 "+(ids.length-count)+" ・ 学習中 "+(count-stable-review)+" ・ 要復習 "+review+" ・ 定着 "+stable),segments,bar);
   }
 
   function support(panel, model) {
