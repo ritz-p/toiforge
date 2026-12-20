@@ -1716,8 +1716,7 @@ function browseBook(set, expanded) {
         if (!row.open || row.childElementCount>1) return;
       }
       const prompt = markdown(q.question, "prompt");
-      renderLessons(prompt);
-  codeTools(prompt, q);
+      codeTools(prompt, q);
       if (q.source) prompt.append(sourceView(q));
       const solve = button("この問題を解く", () => {
         navigate("book", true, q.id);
@@ -2957,6 +2956,7 @@ function compareAnswers(q, selected) {
 
 // Use text nodes for both authored examples and highlighted tokens.
 function codeTools(prompt, q) {
+  renderLessons(prompt);
   if (q.panels) prompt.append(casePanels(q));
   const details = (label, node) => {
     const d = el("details", undefined, "context");
