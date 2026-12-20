@@ -2467,13 +2467,14 @@ function lessonControls(figure) {
   show(saved>=1 && saved<=rows.length ? saved : 0);
 }
 
-function consoleLines(code) {
+function consoleLines(code,focus=[]) {
   const lines=code.textContent.split("\n");
   code.replaceChildren();
   code.parentElement.classList.add("console-log");
   for(const [i,text] of lines.entries()) {
     if(i) code.append("\n");
-    code.append(el("span",text,text.startsWith("$ ")?"console-command":"console-result"));
+    const role=text.startsWith("$ ")?"console-command":"console-result";
+    code.append(el(focus.includes(i+1)?"mark":"span",text,role));
   }
 }
 
@@ -3535,6 +3536,10 @@ function question() {
     for (const [i,code] of prompt.querySelectorAll(".case-panels pre>code").entries()) {
       const focus = q.panels?.[i]?.focus;
       if (!focus?.length) continue;
+      if(q.panels[i].language==="terminal") {
+        consoleLines(code,focus);
+        continue;
+      }
       const raw = code.textContent;
       code.replaceChildren();
       raw.split("\n").forEach((line,j) => {

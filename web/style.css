@@ -2070,3 +2070,4 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .console-log code {color:inherit;background:transparent}
 .console-log .console-command {color:#8af5d2;font-weight:700}
 .console-log .console-result {color:#ebf4fa}
+.console-log mark.console-command,.console-log mark.console-result {background:#fff1ae;color:#352d14;box-shadow:inset 3px 0 #bf8c19;padding-inline:.35em}

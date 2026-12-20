@@ -22,6 +22,12 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
     question();
   });
   await p.waitForSelector("#quiz .prompt .visual-codesteps .effect");
+  assert.deepEqual(await p.evaluate(()=>{
+    const card=casePanels({type:"config_log",panels:[{title:"表示",body:"$ df -i\nIFree 0",language:"terminal",focus:[2]}]});
+    const code=card.querySelector("code");
+    consoleLines(code,[2]);
+    return [code.querySelector(".console-command").textContent,code.querySelector("mark.console-result").textContent];
+  }),["$ df -i","IFree 0"]);
   for(const width of [320,390,1280]){
    await p.setViewportSize({width,height:740});
    const res=await p.evaluate(()=>{
