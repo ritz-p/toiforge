@@ -2325,7 +2325,7 @@ function beginRound(params,title,order,exam,request) {
   if (book) rememberBook(book);
   round = deal(params, request);
   if (order) round.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  if(params.reasons || (!order && (book || params.shuffle || exam))) study.interleave(round);
+  if(params.reasons || (!order && (params.shuffle || exam))) study.interleave(round);
   setTitle = title;
   pos = 0;
   newSession(exam,params.reasons);
