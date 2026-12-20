@@ -206,14 +206,17 @@ const study = (() => {
       if(!rows[0].correct || !rows[1]?.correct || now-rows[0].at<day)continue;
       const miss=rows.findIndex(a=>!a.correct);
       if(miss<2 || !rows.slice(miss+1).some(a=>!a.correct) || rows.slice(0,miss-1).some(a=>a.elapsed>=day))continue;
-      const q=rows.find(a=>a.q.concept_id===id)?.q;
-      if(q)selected.set(q.id,q);
+      // topicAnswers includes concepts covered only by matching rows.
+      // Replay a form that actually supplied an observation for this concept.
+      const sample=rows.find(a=>!selected.has(a.q.id) && (a.q.concept_id===id ||
+        (a.type==="matching" && covered(a.task||a.q).has(id))));
+      if(sample)selected.set(sample.q.id,sample.variant||"");
       if(selected.size>=10)break;
     }
     if(!selected.size)return;
     const ids=[...selected.keys()];
     const box=section(panel,"苦手の卒業テスト","2回以上間違えた後で連続正解し、最後の回答から24時間以上空いた概念を最大10問出題します。全問正解で合格です。");
-    box.append(button("卒業テストを受ける（"+ids.length+"問）",()=>start({filter:{ids},mode:"standard",shuffle:true},"苦手の卒業テスト",null,true)));
+    box.append(button("卒業テストを受ける（"+ids.length+"問）",()=>start({filter:{ids},mode:"standard",shuffle:true,preferred:Object.fromEntries(selected)},"苦手の卒業テスト",null,true)));
   }
 
   function profile(answers = recentAnswers()) {
