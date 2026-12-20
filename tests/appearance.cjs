@@ -13,7 +13,13 @@ const luminance=rgb=>{
    await page.waitForSelector("#today button");
    const colors=await page.evaluate(()=>{
      const pair=node=>[getComputedStyle(node).color,getComputedStyle(node).backgroundColor];
-     return [pair(document.body),pair(document.querySelector("#today .primary"))];
+     const group=document.createElement("div");
+     group.className="category-options";
+     group.innerHTML='<input type="radio" checked><span>選択中</span>';
+     document.getElementById("child-picks").append(group);
+     const result=[pair(document.body),pair(document.querySelector("#today .primary")),pair(group.lastChild)];
+     group.remove();
+     return result;
    });
    for(const pair of colors){
      const [a,b]=pair.map(luminance).sort((a,b)=>a-b);

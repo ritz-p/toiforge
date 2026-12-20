@@ -1252,7 +1252,7 @@ code {
   border-left: 3px solid #b8d7d1;
 }
 #child-picks :checked + span {
-  background: var(--teal);
+  background: var(--action);
   border-color: var(--teal);
 }
 .set-paths {
