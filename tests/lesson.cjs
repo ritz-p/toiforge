@@ -41,6 +41,12 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
     const fold=root.querySelector("details");
     fold.open=false;
     focusMaterial(code);
+    root.className="prompt";
+    code.className="language-diff";
+    const line=el("span","sample","patch-line");
+    code.replaceChildren(line,"\n"+"sample\n".repeat(10)+"sample");
+    if(Math.abs(line.getBoundingClientRect().top-code.getBoundingClientRect().top)>4)
+      throw Error("numbered patch starts below the gutter");
     const result=[fold.open,code.dataset.gutter.split("\n").length,code.textContent.split("\n").length];
     options.previousElementSibling.remove();
     root.remove();options.remove();
