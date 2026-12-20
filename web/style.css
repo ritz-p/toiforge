@@ -2080,3 +2080,9 @@ pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;positio
 .visual-codesteps .active-effect {outline:2px solid currentColor;outline-offset:-2px;border-radius:.35rem}
 .glossary details button {display:block;overflow-wrap:anywhere}
 .study-segments span.review {background:#bb5347}
+
+.route-edge {display:flex; flex-wrap:wrap; align-items:center; gap:.4rem}
+.route-edge .link {text-align:start; overflow-wrap:anywhere; max-width:100%; white-space:normal}
+.route-edge .link:not(:last-child) {border:1px solid currentColor; border-radius:.5rem}
+.route ol {padding-inline-start:2rem}
+.roadmap, .route {margin-block:.8rem}
