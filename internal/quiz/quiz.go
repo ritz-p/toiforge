@@ -43,19 +43,19 @@ type Panel struct {
 // Interaction selects the answer model without losing the case name in history.
 func Interaction(kind string) string {
 	switch kind {
-	case "code_trace", "dependency", "placement", "shared_fill", "triage":
+	case "change_reason", "code_trace", "dependency", "placement", "shared_fill", "triage":
 		return "state_trace"
-	case "diff_review", "test_case", "design_choice":
+	case "chart", "files", "config_log", "diff_review", "test_case", "design_choice":
 		return "single"
 	case "packet_path", "pipeline", "timeline":
 		return "ordering"
-	case "multi_error":
+	case "multi_hotspot", "multi_error":
 		return "multiple"
 	case "command_build":
 		return "ordering"
 	case "state_compare":
 		return "state_trace"
-	case "investigation", "terminal":
+	case "incident", "terminal_session", "branch_case", "investigation", "terminal":
 		return "staged"
 	case "diagram_map":
 		return "matching"
@@ -69,6 +69,20 @@ func Interaction(kind string) string {
 
 func CaseName(kind string) string {
 	switch kind {
+	case "chart":
+		return "グラフ読解"
+	case "files":
+		return "複数ファイルの照合"
+	case "config_log":
+		return "設定とログ"
+	case "incident":
+		return "時系列調査"
+	case "terminal_session":
+		return "端末操作の履歴"
+	case "branch_case":
+		return "分岐演習"
+	case "change_reason":
+		return "修正と理由"
 	case "code_trace":
 		return "コード実行トレース"
 	case "diff_review":
@@ -124,6 +138,7 @@ func CaseName(kind string) string {
 }
 
 type Problem struct {
+	Alternatives   [][]string  `json:"alternatives,omitempty"`
 	Panels         []Panel     `json:"panels,omitempty"`
 	Evidence       []int       `json:"evidence,omitempty"`
 	Source         string      `json:"source,omitempty"`
@@ -193,7 +208,7 @@ func Match(bank []Problem, f Filter) ([]Problem, error) {
 }
 
 func (q Problem) canShuffle() bool {
-	return q.Type != "line_select" && q.Type != "spot_error" && q.Type != "hotspot" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
+	return q.Type != "line_select" && q.Type != "spot_error" && q.Type != "hotspot" && q.Type != "multi_hotspot" && (q.ShuffleChoices == nil || *q.ShuffleChoices)
 }
 
 // Pick takes a random sample without replacement. Zero means all, in number order.
@@ -225,6 +240,13 @@ func Pick(pool []Problem, n int, shuffle, shuffleChoices bool, r *rand.Rand) ([]
 }
 
 func (q Problem) Correct(ids []string) bool {
+	if len(ids) > 0 && (Interaction(q.Type) == "ordering" || Interaction(q.Type) == "staged") {
+		for _, alt := range q.Alternatives {
+			if slices.Equal(ids, alt) {
+				return true
+			}
+		}
+	}
 	if len(ids) != len(q.Answers) || len(ids) == 0 {
 		return false
 	}
