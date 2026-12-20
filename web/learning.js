@@ -44,7 +44,7 @@ const study = (() => {
       if (q && (!plans.has(q.id)||plans.get(q.id).priority<priority))
         plans.set(q.id,{q,reason,priority,variant});
     };
-    for(const [id,pair] of pairs){
+    if(defaults.concept_review) for(const [id,pair] of pairs){
       for(const key of [id,pair.other]){
         const q=model.questions.get(key)?.find(p=>p.concept_id===key && p.id!==pair.source);
         if(!model.items.get(q?.id)?.rows[0].correct) offer(q,"取り違えた選択肢を別の問題で区別します。",6);
@@ -53,13 +53,14 @@ const study = (() => {
     for(const {q,rows,stable,patterns,gaps} of model.items.values()){
       const last=rows[0], related=model.questions.get(q.concept_id)||[];
       const peer=partner(q,related), seen=model.items.get(peer?.id);
-      if(peer && (!seen || seen.rows[0].at<last.at)){
+      const outcomes=defaults.concept_review?new Map(topicAnswers(last)):new Map();
+      if(outcomes.has(q.concept_id) && peer && (!seen || seen.rows[0].at<last.at)){
         if(q.categories[0].endsWith(suffix)){
-          if(!last.correct)offer(peer,"実践で迷ったので、同じ概念の基礎に戻ります。",5);
+          if(!outcomes.get(q.concept_id).correct)offer(peer,"実践で迷ったので、同じ概念の基礎に戻ります。",5);
         }else if(stable)offer(peer,"通常編で定着した知識を実践で使います。",3);
       }
       if(!last.correct && last.type==="matching"){
-        for(const [key,item] of topicAnswers(last)){
+        for(const [key,item] of outcomes){
           if(item.correct) continue;
           const other=model.questions.get(key)?.find(p=>p.id!==q.id && p.concept_id===key);
           if(other && !(model.items.get(other.id)?.rows[0].at>=last.at))
@@ -108,8 +109,10 @@ const study = (() => {
       const strong = [...patterns.values()].some(confident);
       const gaps = [...patterns].filter(([, list]) => shaky(list)).map(([key]) => key);
       const confirmed = [...patterns.values()].some(([a])=>{
-        const task=a.task || q;
-        return a.correct && !(a.type==="single" && (task.binary || task.choices?.length===2));
+        const v=q.variants?.find(v=>v.id===a.variant);
+        const task=a.task || (v?.choices?.length?v:q);
+        const size=a.count ?? (task.binary?2:task.choices?.length);
+        return a.correct && !(a.type==="single" && size===2);
       });
       const stable = confirmed && rows[0].correct && rows[1]?.correct &&
         (!q.variants?.length || [...patterns.values()].filter(list => list[0].correct).length >= 2);
