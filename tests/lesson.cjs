@@ -37,6 +37,9 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
     document.body.append(root,options);
     codeTools(root,{});
     materialTools(root,options);
+    if(!code.dataset.gutter)throw Error("missing default gutter");
+    root.querySelector(".code-tools button:last-child").click();
+    if(code.dataset.gutter)throw Error("gutter toggle");
     root.querySelector(".code-tools button:last-child").click();
     const fold=root.querySelector("details");
     fold.open=false;
@@ -52,6 +55,18 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
     root.remove();options.remove();
     return result;
   }),[true,12,12]);
+  assert.deepEqual(await p.evaluate(()=>{
+    const code=el("code","fn([1])\n  x = ')'"),raw=code.textContent;
+    codeGuide(code);
+    code.querySelector(".bracket").click();
+    const guide=[code.textContent===raw,code.querySelectorAll(".bracket-on").length,code.querySelectorAll(".indent-guide").length];
+    const d=el("div","API API2");
+    dictionary.unshift(["API","用語の意味"]);
+    inlineWords(d);
+    dictionary.shift();
+    d.querySelector("button").click();
+    return [...guide,d.querySelectorAll("button").length,d.querySelector(".term-note").hidden];
+  }),[true,2,1,1,false]);
   for(const width of [320,390,1280]){
    await p.setViewportSize({width,height:740});
    const res=await p.evaluate(()=>{
@@ -84,6 +99,8 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
      readingTools(root);
      document.body.replaceChildren(root);
    });
+   await p.getByRole("button",{name:"自動再生"}).click();
+   await p.getByRole("button",{name:"一時停止"}).click();
    await p.locator(".lesson-rows button").last().click();
    assert.equal(await p.locator(".effect:visible strong").innerText(),"finish");
    await p.locator(".expand-material").click();
