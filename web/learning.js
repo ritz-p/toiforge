@@ -96,9 +96,11 @@ const study = (() => {
   function interleave(items) {
     // Compare concepts (including matching rows) and distinctive answer strings.
     const keys=new Map(items.map(q=>[q,new Set([q.concept_id,...(q.choices||[]).map(c=>c.concept_id)].filter(Boolean))]));
+    const normalize=s=>s.replace(/<\/?[a-zA-Z][^>]*>/g," ").replace(/&(lt|gt|amp|quot|#39|#34);/g,
+      (_,name)=>({lt:"<",gt:">",amp:"&",quot:'"',"#39":"'","#34":'"'})[name]).replaceAll("`","").normalize("NFKC").replace(/\s+/g," ").trim();
     const hints=new Map(items.map(q=>[q,(q.choices||[]).filter(c=>q.answers?.includes(c.id))
-      .map(c=>c.text.replaceAll("`","").trim()).filter(s=>s.length>=5)]));
-    const prompt=new Map(items.map(q=>[q,[q.question,q.situation,...(q.items||[]),...(q.panels||[]).map(p=>p.body)].join("\n").replaceAll("`","")]));
+      .map(c=>normalize(c.text)).filter(s=>s.length>=5)]));
+    const prompt=new Map(items.map(q=>[q,normalize([q.question,q.situation,q.source,q.full_code,...(q.items||[]),...(q.panels||[]).map(p=>p.body)].join("\n"))]));
     function cost(p,q){
       if(!p) return 0;
       if([...keys.get(p)].some(k=>keys.get(q).has(k))) return 3;
