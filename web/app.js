@@ -1360,7 +1360,7 @@ function codeGuide(code){
     let start=0;
     for(let i=0;i<s.length;i++,offset++){
       const ch=s[i];
-      if(ch==="\n"){lead=true;escape=false;quote="";lineComment=false;continue}
+      if(ch==="\n"){lead=true;escape=false;lineComment=false;continue;}
       if(lead && /[ \t]/.test(ch)){
         const pad=s.slice(i).match(/^[ \t]+/)[0];
         part.append(s.slice(start,i),el("span",pad,"indent-guide"));
@@ -1371,8 +1371,9 @@ function codeGuide(code){
       lead=false;
       if(lineComment || offset<blockEnd)continue;
       if(escape){escape=false;continue}
-      if(ch==="\\"){escape=true;continue}
+      if(ch==="\\" && !(quote.charCodeAt(0)===96 && lang==="go")){escape=true;continue}
       if(quote){if(ch===quote)quote="";continue}
+      if(ch==="'" && lang==="rust" && /^'[a-zA-Z_]\w*(?![\w'])/.test(raw.slice(offset)))continue;
       if(ch==='"'||ch==="'"||ch.charCodeAt(0)===96){quote=ch;continue}
       if((slash && raw.startsWith("//",offset)) || (hash && ch==="#") ||
          (["sql","lean"].includes(lang) && raw.startsWith("--",offset))){
