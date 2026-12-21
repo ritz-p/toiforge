@@ -31,7 +31,7 @@ func validStages(p quiz.Problem) bool {
 		if p.Type == "terminal" && c.Stage == 1 && c.Next == 0 {
 			return false
 		}
-		if p.Type == "case_series" {
+		if p.Type == "step_run" || p.Type == "case_series" {
 			expected := c.Stage + 1
 			if c.Stage == n {
 				expected = 0

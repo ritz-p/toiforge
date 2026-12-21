@@ -17,12 +17,7 @@ GOOS=js GOARCH=wasm go build -mod=readonly -buildvcs=false -trimpath -ldflags='-
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$root/.cache/web/"
 cp "$(go env GOROOT)/LICENSE" "$root/.cache/web/GO-LICENSE.txt"
 cp LICENSE "$root/"
-cp web/{index.html,style.css,app.js,learning.js,history-merge.js,sync.js} "$root/web/"
-# Allowlist only reusable Worker source and the local template. Never ship dev credentials or test identities.
-mkdir -p "$root"/{worker,migrations}
-cp worker/{index,auth,history,sessions,privacy,guards}.mjs "$root/worker/"
-cp migrations/*.sql "$root/migrations/"
-cp wrangler.sync.toml .dev.vars.example "$root/"
+cp web/{index.html,style.css,app.js,learning.js} "$root/web/"
 bundle="$PWD/artifact/toiforge-linux-amd64.tar.gz"
 tar --sort=name --mtime=@0 --owner=0 --group=0 -C "$tmp" -czf "$bundle" toiforge
 
@@ -41,6 +36,24 @@ grep -Fq "  Content-Security-Policy: frame-ancestors 'none'" dist/_headers
 test ! -e dist/sync.js
 test ! -e dist/worker
 test ! -e .dev.vars
+for member in worker migrations wrangler.sync.toml .dev.vars.example web/sync.js web/history-merge.js; do
+    test ! -e "$member"
+done
+
+# Build a separate overlay for local integration and manual review only.
+cd - >/dev/null
+root="$tmp/addon/toiforge"
+mkdir -p "$root/web"
+cp web/{history-merge.js,sync.js} "$root/web/"
+# Allowlist only reusable Worker source and the local template. Never ship dev credentials or test identities.
+mkdir -p "$root"/{worker,migrations}
+cp worker/{index,auth,history,sessions,privacy,guards}.mjs "$root/worker/"
+cp migrations/*.sql "$root/migrations/"
+cp wrangler.sync.toml .dev.vars.example "$root/"
+overlay="$PWD/artifact/toiforge-sync.tar.gz"
+tar --sort=name --mtime=@0 --owner=0 --group=0 -C "$tmp/addon" -czf "$overlay" toiforge
+tar -C "$tmp/test" -xzf "$overlay"
+cd "$tmp/test/toiforge"
 test -s worker/index.mjs
 test -s migrations/0001_accounts.sql
 test -s migrations/0002_recent_authentication.sql

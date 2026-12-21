@@ -33,3 +33,16 @@ func TestResume(t *testing.T) {
 		t.Fatal("locked order")
 	}
 }
+
+func TestResumeAdditionalDistractor(t *testing.T) {
+	p := Problem{ID: "x", Type: "single", Version: 1, Answers: []string{"b"}, Choices: []Choice{{ID: "a"}, {ID: "b"}, {ID: "extra_c"}}}
+	s := SavedItem{ID: "x", Version: 1, Layout: "vertical", Decoration: "plain", Format: "standard", Shuffled: true, Order: []string{"b", "a"}}
+	items, err := Resume([]Problem{p}, []SavedItem{s})
+	if err != nil || len(items[0].Choices) != 3 || !items[0].Correct([]string{"b"}) {
+		t.Fatal(items, err)
+	}
+	s.Order = []string{"a", "extra_c"}
+	if _, err = Resume([]Problem{p}, []SavedItem{s}); err == nil {
+		t.Fatal("missing answer")
+	}
+}

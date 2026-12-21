@@ -10,7 +10,7 @@ import (
 var lessonNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
 
 func validLesson(kind string, lines []string) bool {
-	if len(lines) < 2 || len(lines) > 41 || strings.TrimSpace(lines[0]) == "" {
+	if (kind == "codesteps" && len(lines) < 3) || len(lines) < 2 || len(lines) > 41 || strings.TrimSpace(lines[0]) == "" {
 		return false
 	}
 	number := func(s string) (float64, bool) {

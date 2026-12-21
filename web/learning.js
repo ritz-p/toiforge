@@ -31,10 +31,204 @@ const study = (() => {
   const variants = q => [{id:"", type:q.type}, ...(q.variants || []).map(v =>
     ({id:v.id, type:v.task?.type || q.type}))];
 
+  const suffix = "・実践編";
+  function partner(q, candidates) {
+    const name=q.categories?.[0];
+    if (!name || !q.concept_id) return;
+    const target=name.endsWith(suffix) ? name.slice(0,-suffix.length) : name+suffix;
+    return candidates.find(p=>p.concept_id===q.concept_id && p.categories?.[0]===target);
+  }
+  function nextExercises(model, now, pairs) {
+    const plans=new Map();
+    const offer=(q,reason,priority,variant)=>{
+      if (q && (!plans.has(q.id)||plans.get(q.id).priority<priority))
+        plans.set(q.id,{q,reason,priority,variant});
+    };
+    if(defaults.concept_review) for(const [id,pair] of pairs){
+      for(const key of [id,pair.other]){
+        const q=model.questions.get(key)?.find(p=>p.concept_id===key && p.id!==pair.source);
+        if(!model.items.get(q?.id)?.rows[0].correct) offer(q,"取り違えた選択肢を別の問題で区別します。",6);
+      }
+    }
+    for(const {q,rows,stable,patterns,gaps} of model.items.values()){
+      const last=rows[0], related=model.questions.get(q.concept_id)||[];
+      const peer=partner(q,related), seen=model.items.get(peer?.id);
+      const outcomes=defaults.concept_review?new Map(topicAnswers(last)):new Map();
+      if(outcomes.has(q.concept_id) && peer && (!seen || seen.rows[0].at<last.at)){
+        if(q.categories[0].endsWith(suffix)){
+          if(!outcomes.get(q.concept_id).correct)offer(peer,"実践で迷ったので、同じ概念の基礎に戻ります。",5);
+        }else if(stable)offer(peer,"通常編で定着した知識を実践で使います。",3);
+      }
+      if(!last.correct && last.type==="matching"){
+        for(const [key,item] of outcomes){
+          if(item.correct) continue;
+          const other=model.questions.get(key)?.find(p=>p.id!==q.id && p.concept_id===key);
+          if(other && !(model.items.get(other.id)?.rows[0].at>=last.at))
+            offer(other,"間違えた組を別の問題で確かめます。",5);
+        }
+      }
+      if(gaps.length && !last.correct)offer(q,"苦手な形式をもう一度確認します。",4,gaps[0]);
+      if(stable && now-last.at>=30*86400000)offer(q,"定着から30日以上たった知識を再確認します。",2);
+      if(last.correct && !stable && rows[1]?.correct){
+        const unseen=variants(q).find(v=>v.type!==last.type && !patterns.has(v.id));
+        if(unseen)offer(q,"別形式でも説明できるか確認します。",1,unseen.id);
+      }
+    }
+    return [...plans.values()].sort((a,b)=>b.priority-a.priority);
+  }
+  const day=86400000;
+  const needsReview=(q,model)=>{
+    const item=model.items.get(q.id);
+    return item ? !item.stable && (!item.rows[0].correct || !!item.gaps.length) : record(q)?.streak===0;
+  };
+  function deadline(q,r,model) {
+    if(!r?.streak || r.due-r.last<=day) return r?.due;
+    const keys=new Set(model.observed.get(q.id));
+    if(q.concept_id)keys.add(q.concept_id);
+    const forgotten=[...keys].some(id=>{
+      const delayed=(model.topics.get(id)?.rows||[]).filter(a=>a.elapsed>=day).slice(0,5);
+      return delayed.filter(a=>!a.correct).length>=2 && !delayed.slice(0,2).every(a=>a.correct);
+    });
+    if(!forgotten)return r.due;
+    return r.last+Math.max(day,Math.floor((r.due-r.last)/day/2)*day);
+  }
+
+  function interleave(items) {
+    // Compare concepts (including matching rows) and distinctive answer strings.
+    const keys=new Map(items.map(q=>[q,new Set([q.concept_id,...(q.choices||[]).map(c=>c.concept_id)].filter(Boolean))]));
+    const normalize=s=>s.replace(/<\/?[a-zA-Z][^>]*>/g," ").replace(/&(lt|gt|amp|quot|#39|#34);/g,
+      (_,name)=>({lt:"<",gt:">",amp:"&",quot:'"',"#39":"'","#34":'"'})[name]).replaceAll("`","").normalize("NFKC").replace(/\s+/g," ").trim();
+    const hints=new Map(items.map(q=>[q,(q.choices||[]).filter(c=>q.answers?.includes(c.id))
+      .map(c=>normalize(c.text)).filter(s=>s.length>=5)]));
+    const prompt=new Map(items.map(q=>[q,normalize([q.question,q.situation,q.source,q.full_code,...(q.items||[]),...(q.panels||[]).map(p=>p.body)].join("\n"))]));
+    function cost(p,q){
+      if(!p) return 0;
+      if([...keys.get(p)].some(k=>keys.get(q).has(k))) return 3;
+      if(hints.get(p).some(s=>prompt.get(q).includes(s)) || hints.get(q).some(s=>prompt.get(p).includes(s))) return 2;
+      return 0;
+    }
+    for(let i=1;i<items.length;i++){
+      const score=q=>cost(items[i-1],q)*4+cost(items[i-2],q)+
+        Number(i>1 && q.type===items[i-1].type && q.type===items[i-2].type);
+      let best=i, low=score(items[i]);
+      for(let j=i+1;low && j<items.length;j++){
+        const value=score(items[j]);
+        if(value<low){best=j;low=value;}
+      }
+      if(best!==i)items.splice(i,0,items.splice(best,1)[0]);
+    }
+  }
+
+  function covered(q){
+    return new Set([q.concept_id,...(q.type==="matching"?q.choices.map(c=>c.concept_id):[])].filter(Boolean));
+  }
+  function prerequisites(q){
+    return new Set([...covered(q)].flatMap(key=>Object.hasOwn(foundations,key)?foundations[key]:[]));
+  }
+  function route(ids,model) {
+    const pool=ids.map(id=>byId.get(id)), path=[], visited=new Set();
+    const concepts=new Map();
+    for(const q of pool) for(const key of covered(q))add(concepts,key,q);
+    function visit(q) {
+      if(visited.has(q.id))return;
+      visited.add(q.id);
+      for(const key of prerequisites(q)) for(const p of concepts.get(key)||[]) visit(p);
+      path.push(q);
+    }
+    const priority=q=>model.items.get(q.id)?.stable?2:needsReview(q,model)?0:1;
+    pool.sort((a,b)=>priority(a)-priority(b)||difficultyRank[a.difficulty]-difficultyRank[b.difficulty]||a.number-b.number);
+    pool.forEach(visit);
+    return path;
+  }
+
+  function roadmap(area,selected,model) {
+    area.querySelector(".roadmap")?.remove();
+    const list=sets.filter(s=>!s.card.hidden);
+    if(!list.length)return;
+    const box=section(area,"学習ロードマップ","復習が必要な冊子、基礎の多い冊子から順に表示します。通常編と実践編が揃っている場合は通常編を先に案内します。");
+    box.classList.add("roadmap");
+    $("sets").before(box);
+    box.ontoggle=()=>{
+      if(!box.open||box.childElementCount>2)return;
+      const titles=new Map();
+      const plans=list.map(set=>{
+        const pool=(set.categories.get(selected)?.ids??set.ids).map(id=>byId.get(id));
+        const stable=pool.filter(q=>model.items.get(q.id)?.stable).length;
+        const weight=stable===pool.length?4:pool.some(q=>needsReview(q,model))?-1:
+          pool.reduce((t,q)=>t+difficultyRank[q.difficulty],0)/pool.length;
+        const item={set,stable,total:pool.length,weight};
+        titles.set(set.title,item);
+        return item;
+      });
+      const added=new Set();
+      function show(item){
+        if(!item||added.has(item))return;
+        const {set,total,stable}=item;
+        if(set.title.endsWith(suffix))show(titles.get(set.title.slice(0,-suffix.length)));
+        added.add(item);
+        row(box,added.size+"　"+set.title,"定着 "+stable+" / "+total+" 問",button("学習順を見る",()=>browseBook(set)));
+      }
+      plans.sort((a,b)=>a.weight-b.weight).forEach(show);
+    };
+  }
+
+  function bookGuide(panel,ids,model) {
+    const path=route(ids,model);
+    const box=section(panel,"おすすめの学習順と前提知識","冊子内の前提を先に、要復習と初級を優先します。矢印は前提から応用への関係です。");
+    box.classList.add("route");
+    const order=path.map(q=>q.id);
+    box.append(button("この順で解く",()=>start({filter:{ids:order},mode:"standard"},"おすすめ順",order)));
+    const list=el("ol");
+    for(const q of path){
+      const entry=el("li"), graph=el("div",undefined,"route-edge");
+      const bases=prerequisites(q);
+      for(const key of bases){
+        const source=(model.questions.get(key)||[]).find(p=>p.id!==q.id);
+        if(source)graph.append(button("前提　"+source.title,()=>study.practice([source],"前提の確認"),"link"),el("span","→"));
+      }
+      graph.append(button("#"+q.number+" "+q.title,()=>study.practice([q],"おすすめ順"),"link"));
+      entry.append(graph);list.append(entry);
+    }
+    box.append(list);
+    const samples=ids.flatMap(id=>model.items.get(id)?.rows||[]);
+    if(!samples.length)return;
+    const result=rows=>rows.length?score(rows):"記録なし";
+    const status=section(panel,"習熟度と正答率","基礎は直近正解、実践は定着条件を満たした問題、総合はさらに24時間以上空けて直近も正解した問題です。直後は前回の回答から10分以内を目安にしています。");
+    const data=ids.map(id=>model.items.get(id)).filter(Boolean);
+    const stable=data.filter(a=>a.stable);
+    status.append(el("p",["基礎 "+data.filter(a=>a.rows[0].correct).length,"実践 "+stable.length,
+      "総合 "+stable.filter(a=>a.rows[0].elapsed>=day).length].join(" → ")+"　全"+ids.length+"問"));
+    for(const [label,filter] of [["初見",a=>a.first===true],["復習",a=>a.first===false],["直後",a=>a.elapsed!=null&&a.elapsed<=600000],["後日",a=>a.elapsed>=day]])
+      status.append(el("p",label+"　"+result(samples.filter(filter))));
+    for(const [key,name] of Object.entries(levels)){
+      const all=samples.filter(a=>(a.task?.difficulty||a.q.difficulty)===key);
+      if(all.length)status.append(el("p","教材 "+name+"　"+score(all)+(all.length>=5 && ((key==="beginner"&&rate(all)<.6)||(key==="advanced"&&rate(all)>=.8))?"　設定と実績に差があります":"")));
+    }
+  }
+
+  function graduation(panel,model,now) {
+    const selected=new Map();
+    for(const [id,{rows}] of model.topics){
+      if(!rows[0].correct || !rows[1]?.correct || now-rows[0].at<day)continue;
+      const miss=rows.findIndex(a=>!a.correct);
+      if(miss<2 || !rows.slice(miss+1).some(a=>!a.correct) || rows.slice(0,miss-1).some(a=>a.elapsed>=day))continue;
+      // topicAnswers includes concepts covered only by matching rows.
+      // Replay a form that actually supplied an observation for this concept.
+      const sample=rows.find(a=>!selected.has(a.q.id) && (a.q.concept_id===id ||
+        (a.type==="matching" && covered(a.task||a.q).has(id))));
+      if(sample)selected.set(sample.q.id,sample.variant||"");
+      if(selected.size>=10)break;
+    }
+    if(!selected.size)return;
+    const ids=[...selected.keys()];
+    const box=section(panel,"苦手の卒業テスト","2回以上間違えた後で連続正解し、最後の回答から24時間以上空いた概念を最大10問出題します。全問正解で合格です。");
+    box.append(button("卒業テストを受ける（"+ids.length+"問）",()=>start({filter:{ids},mode:"standard",shuffle:true,preferred:Object.fromEntries(selected)},"苦手の卒業テスト",null,true)));
+  }
+
   function profile(answers = recentAnswers()) {
     const items = new Map(), topics = new Map(), formats = new Map(), questions = new Map();
     const progress = defaults.concept_review ? conceptProgress(answers) : new Map();
-    const byTopic = new Map();
+    const byTopic = new Map(), observed=new Map(), transfer=new Map();
     for (const q of bank) {
       if (q.concept_id) add(questions, q.concept_id, q);
       if (q.type === "matching") {
@@ -47,7 +241,11 @@ const study = (() => {
       add(formats, a.type, a);
       if (!defaults.concept_review) continue;
       for (const [id, result] of topicAnswers(a)) {
-        if (id) add(byTopic, id, result);
+        if (id) {
+          add(byTopic, id, result);
+          if(!observed.has(a.q.id))observed.set(a.q.id,new Set());
+          observed.get(a.q.id).add(id);
+        }
       }
     }
     for (const [id, rows] of group(known, a => a.q.id)) {
@@ -55,7 +253,15 @@ const study = (() => {
       const patterns = group(rows, a => a.variant);
       const strong = [...patterns.values()].some(confident);
       const gaps = [...patterns].filter(([, list]) => shaky(list)).map(([key]) => key);
-      const stable = rows[0].correct && rows[1]?.correct &&
+      const confirmed = [...patterns.values()].some(([a])=>{
+        const v=q.variants?.find(v=>v.id===a.variant);
+        const task=a.task || (v?.choices?.length?v:q);
+        const size=a.count || (task.binary?2:task.choices?.length);
+        return a.correct && !(size===2 && singleChoice({type:a.type}));
+      });
+      // A retry immediately after feedback is useful practice, not independent evidence.
+      const retry=rows[0].elapsed!=null && rows[0].elapsed<=600000;
+      const stable = !retry && confirmed && rows[0].correct && rows[1]?.correct &&
         (!q.variants?.length || [...patterns.values()].filter(list => list[0].correct).length >= 2);
       const difficulty = sample.length < 3 ? null : rate(sample) >= 0.8 ? 0 : rate(sample) >= 0.5 ? 1 : 2;
       items.set(id, {q, rows, patterns, stable, difficulty, gaps, contrast:strong && gaps.length > 0});
@@ -71,6 +277,9 @@ const study = (() => {
       const difficult = [...samples.values()].find(shaky);
       if (familiar && difficult)
         peerGaps.set(id, {familiar, difficult});
+      const applied=a=>a.q.categories[0].endsWith(suffix) || a.q.variants?.some(v=>v.id===a.variant && v.kind==="application");
+      const theory=rows.filter(a=>!applied(a)), field=rows.filter(applied);
+      if(confident(theory) && shaky(field))transfer.set(id,{name,theory,field});
       topics.set(id, {id, rows, name, types, categories, candidates});
     }
     const weak = [...progress].filter(([, state]) => state.weak);
@@ -85,7 +294,7 @@ const study = (() => {
       }
     }
     basics.sort((a,b) => Number(b.tested) - Number(a.tested));
-    return {formats, items, topics, progress, questions, weak, basics, peerGaps};
+    return {observed, transfer, formats, items, topics, progress, questions, weak, basics, peerGaps};
   }
 
   function rank(q, model) {
@@ -116,7 +325,7 @@ const study = (() => {
       const q = byId.get(id);
       if (!q?.variants?.length) continue;
       const r = record(q), data = model.items.get(id);
-      const due = r?.streak && r.due <= now && defaults.rotate_variants;
+      const due = r?.streak && deadline(q,r,model) <= now && defaults.rotate_variants;
       if (!focus && !due && !(defaults.rotate_variants && data?.contrast)) continue;
       const topic = model.topics.get(q.concept_id);
       let pool = variants(q);
@@ -214,7 +423,7 @@ const study = (() => {
       card.querySelector(".set-progress").parentElement.before(block);
     }
     const stable = ids.filter(id => model.items.get(id)?.stable).length;
-    const count = ids.filter(id => model.items.has(id)).length;
+    const count = ids.filter(id => model.items.has(id)||record(byId.get(id))).length;
     block.hidden = false;
     const bar = el("progress");
     bar.max = ids.length;
@@ -222,14 +431,24 @@ const study = (() => {
     bar.setAttribute("aria-label","習熟の目安を満たした問題の割合");
     const segments=el("span",undefined,"study-segments");
     segments.setAttribute("aria-hidden","true");
-    for(const size of [stable,count-stable,ids.length-count]){
+    const review=ids.filter(id=>needsReview(byId.get(id),model)).length;
+    for(const size of [stable,count-stable-review,ids.length-count,review]){
       const segment=el("span");segment.style.flex=String(size);segments.append(segment);
     }
+    segments.lastChild.classList.add("review");
     bar.className="visually-hidden";
-    block.replaceChildren(el("span","未着手 "+(ids.length-count)+" ・ 学習中 "+(count-stable)+" ・ 定着 "+stable),segments,bar);
+    block.replaceChildren(el("span","未着手 "+(ids.length-count)+" ・ 学習中 "+(count-stable-review)+" ・ 要復習 "+review+" ・ 定着 "+stable),segments,bar);
   }
 
   function support(panel, model) {
+    if(model.transfer.size){
+      const list=section(panel,"基礎は正解、実践では要復習","通常の出題は3回以上で直近5回の正答率80%以上、実践編または応用パターンは2回以上で60%未満の概念です。実践で2回続けて正解すると候補を外します。");
+      for(const {name,theory,field} of model.transfer.values()){
+        const {q,variant}=field.find(a=>!a.correct);
+        row(list,name,"基礎 "+score(recent(theory))+" ・ 実践 "+score(recent(field)),
+          button("実践を解き直す",()=>practice([q],"実践を確認",{variant})));
+      }
+    }
     const gaps = [...model.items.values()].filter(item => item.contrast);
     if (gaps.length) {
       const box = section(panel, "解き方を変えて確認（" + gaps.length + "問）",
@@ -333,11 +552,12 @@ const study = (() => {
   function report(panel, model) {
     if (!model.items.size) return;
     panel.append(el("h3","学習の傾向"),
-      el("p","現行版の回答が対象です。2回連続で正解し、別パターンがある問題では2つ以上の型で直近の回答が正解なら、問題集の習熟度に加えます。", "muted"));
+      el("p","現行版の回答が対象です。2回連続で正解し、別パターンがある問題では2つ以上の型で直近の回答が正解なら、問題集の習熟度に加えます。二択だけの正解や、前の回答から10分以内の再正解は確認中とします。", "muted"));
+    graduation(panel,model,Date.now());
     support(panel, model);
     formatReport(panel, model);
     topicReport(panel, model);
     recommendations(panel, model, sets);
   }
-  return {profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
+  return {deadline, needsReview, bookGuide, roadmap, route, graduation, partner, nextExercises, interleave, profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
 })();

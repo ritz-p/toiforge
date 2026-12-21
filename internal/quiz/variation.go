@@ -294,10 +294,10 @@ func (s Session) presentRound(ps []Problem, plans map[string]plan, r *rand.Rand)
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch Interaction(item.Type) {
-		case "line_select", "spot_error", "hotspot", "multi_hotspot", "matching", "grouping", "state_trace", "staged":
+		case "line_select", "spot_error", "hotspot", "multi_hotspot", "impact", "matching", "grouping", "state_trace", "staged":
 			item.Layout = "vertical"
 		}
-		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot" && item.Type != "multi_hotspot"
+		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot" && item.Type != "impact" && item.Type != "multi_hotspot"
 		out = append(out, item)
 	}
 	return out, nil

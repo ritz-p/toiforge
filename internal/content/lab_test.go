@@ -6,7 +6,7 @@ import (
 )
 
 func TestLabs(t *testing.T) {
-	for _, kind := range []string{"code_trace", "diff_review", "packet_path", "pipeline", "dependency", "placement", "timeline", "test_case", "shared_fill", "triage"} {
+	for _, kind := range []string{"command_delta", "log_gap", "lifecycle", "counterexample", "precedence", "config_fill", "reason_pair", "first_fault", "output_command", "tradeoff", "constraint", "correct_text", "code_trace", "diff_review", "packet_path", "pipeline", "dependency", "placement", "timeline", "test_case", "shared_fill", "triage"} {
 		t.Run(kind, func(t *testing.T) {
 			p := orderingProblem()
 			p.Type = kind
@@ -17,6 +17,13 @@ func TestLabs(t *testing.T) {
 			case "state_trace":
 				p.Items = []string{"x", "y"}
 				p.Answers = []string{"b", "b"}
+			}
+			if kind == "reason_pair" {
+				p.Answers = []string{"edit_a", "why_b"}
+				p.Choices = nil
+				for _, id := range []string{"edit_a", "edit_b", "why_a", "why_b"} {
+					p.Choices = append(p.Choices, quiz.Choice{ID: id, Text: id, Explanation: id})
+				}
 			}
 			if kind == "triage" {
 				p.Items = []string{"X / 原因", "X / 対処", "Y / 原因", "Y / 対処"}
@@ -32,13 +39,13 @@ func TestLabs(t *testing.T) {
 			if !p.Correct(p.Answers) || p.Correct([]string{"wrong"}) || quiz.CaseName(kind) == "" {
 				t.Fatal("grade / label")
 			}
-			if kind == "triage" {
+			if kind == "triage" || kind == "reason_pair" {
 				p.Answers[0], p.Answers[1] = p.Answers[1], p.Answers[0]
 				if validate(p) == nil {
 					t.Fatal("wrong columns")
 				}
 			}
-			if kind == "shared_fill" || kind == "placement" {
+			if kind == "log_gap" || kind == "config_fill" || kind == "shared_fill" || kind == "placement" {
 				p.Panels[0].Body = "{{1}} {{3}}"
 				if validate(p) == nil {
 					t.Fatal("missing slot")
