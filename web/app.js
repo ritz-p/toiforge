@@ -2654,10 +2654,20 @@ function sourceView(q, buttons) {
 }
 
 function onDiagram(q) {
-  return (q.type === "spot_error" || q.type === "hotspot" || q.type === "multi_hotspot") && q.diagram;
+  return (q.type === "spot_error" || q.type === "hotspot" || q.type === "impact" || q.type === "multi_hotspot") && q.diagram;
 }
 
 const casePrompts = new Map([
+  ["config_set","設定の組み合わせ ・ 複数ファイルの要件を満たす設定をすべて選択"],
+  ["delete_lines","不要行の削除 ・ 取り除く行をすべて選択"],
+  ["edit_scope","最小修正範囲 ・ 要件を満たすために変更が必要な行だけを選択"],
+  ["command_delta","操作前後の比較 ・ コマンド実行後の状態を各項目について選択"],
+  ["log_gap","欠損ログ補完 ・ 空欄の記録を前後の情報から選択"],
+  ["impact","影響範囲 ・ 影響を受ける箇所を図からすべて選択"],
+  ["precedence","設定の優先順位 ・ 優先度が高い順に選択"],
+  ["lifecycle","リソースのライフサイクル ・ 各リソースに行われる操作を選択"],
+  ["counterexample","反例の選択 ・ 主張が成立しない例を1つ選択"],
+  ["solutions","複数解法の比較 ・ 条件を満たす方法をすべて選択"],
   ["step_run","ステップ実行 ・ 1行ずつ実行した直後の値を選択"],
   ["first_fault","最初の異常 ・ 最初に条件を破った行を1つ選択"],
   ["log_extract","ログ抽出 ・ 条件に合う記録をすべて選択"],
@@ -2754,7 +2764,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["first_fault","output_command","tradeoff","constraint","correct_text","chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["counterexample","first_fault","output_command","tradeoff","constraint","correct_text","chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2782,7 +2792,7 @@ function targets(q, buttons) {
 }
 
 function inOrder(q) {
-  return ["command_build","pipeline","packet_path","timeline","ordering","fill"].includes(q.type);
+  return ["precedence","command_build","pipeline","packet_path","timeline","ordering","fill"].includes(q.type);
 }
 
 function choiceFor(q, id) {
@@ -3235,14 +3245,14 @@ function labPreview(q,box,fields) {
     }
     return;
   }
-  if (!["dependency","placement","config_fill","shared_fill","code_trace"].includes(q.type)) return;
+  if (!["dependency","placement","log_gap","config_fill","shared_fill","code_trace"].includes(q.type)) return;
   const preview=el("section",undefined,"lab-preview");
   preview.setAttribute("aria-live","polite");
   box.append(preview);
   return ()=>{
     const values=fields.map(f=>f.value ? f.selectedOptions[0].textContent : "…");
     preview.replaceChildren();
-    if (q.type==="placement" || q.type==="config_fill" || q.type==="shared_fill") {
+    if (q.type==="placement" || q.type==="log_gap" || q.type==="config_fill" || q.type==="shared_fill") {
       const pre=el("pre");
       pre.append(el("code",q.panels[0].body.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)-1])));
       preview.append(pre);

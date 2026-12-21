@@ -58,3 +58,16 @@ const route=vm.runInNewContext(require("node:fs").readFileSync("web/learning.js"
  byId:new Map(bank.map(q=>[q.id,q])),difficultyRank:{},record:()=>null
 });
 assert.equal(route(["1","2"],{items:new Map()})[0].id,"2");
+
+settings.concept_review=true;
+const fresh=answer(basic,4,true,"matching");
+assert(!study.profile([{...fresh,elapsed:600000},...rows.slice(1)]).items.get("b").stable);
+const gap=study.profile([answer(lab,5,false),answer(lab,4,false),...rows.slice(1)]);
+assert(gap.transfer.has("x"));
+const oneDay=86400000;
+const observed=[true,false,false].map((correct,i)=>{
+ const a={...answer(basic,3-i,correct,"matching"),elapsed:oneDay};
+ a.outcomes=[["secondary",a]];
+ return a;
+});
+assert.equal(study.deadline(basic,{streak:1,last:0,due:6*oneDay},study.profile(observed)),3*oneDay);

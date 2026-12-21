@@ -45,7 +45,11 @@ func validExercise(p quiz.Problem) bool {
 		}
 	}
 	switch p.Type {
-	case "multi_hotspot":
+	case "config_set":
+		return len(p.Panels) >= 2 && len(p.Answers) < len(p.Choices)
+	case "delete_lines", "edit_scope", "solutions":
+		return len(p.Answers) < len(p.Choices)
+	case "impact", "multi_hotspot":
 		return len(p.Answers) < len(p.Choices) && (p.ShuffleChoices == nil || !*p.ShuffleChoices)
 	case "files":
 		return len(p.Panels) >= 2
