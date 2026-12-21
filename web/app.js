@@ -517,7 +517,6 @@ function explanation(html, cls) {
     const diagram = call("cidr", { source: code.textContent });
     if (diagram) code.parentElement.replaceWith(cidrFigure(diagram));
   }
-  inlineWords(content);
   return content;
 }
 
@@ -1348,7 +1347,10 @@ function codeGuide(code){
   const runs=[];
   while(nodes.nextNode())runs.push(nodes.currentNode);
   const stack=[],pairs=[],raw=code.textContent;
-  let quote="",escape=false,lead=true,offset=0;
+  let quote="",escape=false,lead=true,offset=0,lineComment=false,blockEnd=-1;
+  const lang=code.className.match(/language-([\w+-]+)/)?.[1]||"";
+  const slash=/^(js|ts|javascript|typescript|go|rust|c|cpp|java|hcl|terraform|jsonc|csharp|swift|kotlin)$/.test(lang);
+  const hash=/^(bash|sh|python|py|yaml|yml|toml|hcl|terraform|dockerfile|ruby|ini|conf)$/.test(lang);
   const mark=pair=>{
     for(const s of code.querySelectorAll(".bracket-on"))s.classList.remove("bracket-on");
     pair?.forEach(s=>s.classList.add("bracket-on"));
@@ -1358,7 +1360,7 @@ function codeGuide(code){
     let start=0;
     for(let i=0;i<s.length;i++,offset++){
       const ch=s[i];
-      if(ch==="\n"){lead=true;escape=false;quote="";continue}
+      if(ch==="\n"){lead=true;escape=false;quote="";lineComment=false;continue}
       if(lead && /[ \t]/.test(ch)){
         const pad=s.slice(i).match(/^[ \t]+/)[0];
         part.append(s.slice(start,i),el("span",pad,"indent-guide"));
@@ -1367,10 +1369,20 @@ function codeGuide(code){
         continue;
       }
       lead=false;
+      if(lineComment || offset<blockEnd)continue;
       if(escape){escape=false;continue}
       if(ch==="\\"){escape=true;continue}
       if(quote){if(ch===quote)quote="";continue}
       if(ch==='"'||ch==="'"||ch.charCodeAt(0)===96){quote=ch;continue}
+      if((slash && raw.startsWith("//",offset)) || (hash && ch==="#") ||
+         (["sql","lean"].includes(lang) && raw.startsWith("--",offset))){
+        lineComment=true;continue;
+      }
+      if(((slash || lang==="sql") && raw.startsWith("/*",offset)) || (lang==="lean" && raw.startsWith("/-",offset))){
+        const end=raw.indexOf(lang==="lean"?"-/":"*/",offset+2);
+        blockEnd=end<0?raw.length:end+2;
+        continue;
+      }
       if(!"()[]{}".includes(ch))continue;
       const token=el("span",ch);
       part.append(s.slice(start,i),token);
@@ -1444,7 +1456,7 @@ function bookFilters(){
     progress.add(new Option(title,key));
   count.id="shelf-count";
   input.oninput=progress.onchange=updateSets;
-  box.append(input,progress,button("絞り込みを解除",()=>{input.value="";progress.value="all";updateSets()},"link"),count);
+  box.append(input,progress,button("絞り込みを解除",()=>{input.value="";progress.value="all";updateSets();rememberControls()},"link"),count);
   $("sets").before(box);
 }
 
@@ -3954,6 +3966,9 @@ function question() {
       explainRepeat(q,box);
     }
     reviewLinks(box,prompt);
+    for(const detail of box.querySelectorAll(".correct-detail,.other-detail,.pair-fields dd")){
+      for(const p of detail.querySelectorAll("p"))if(!p.closest(".answer-text,.choice-text,figure,button"))inlineWords(p);
+    }
     termsFor(q,box);
     compareConcepts(box,q);
     readingTools(box);
