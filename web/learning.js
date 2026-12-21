@@ -82,19 +82,25 @@ const study = (() => {
     return item ? !item.stable && (!item.rows[0].correct || !!item.gaps.length) : record(q)?.streak===0;
   };
   function deadline(q,r,model) {
-    if(!r?.streak || r.due-r.last<=day || !q.concept_id) return r?.due;
-    const rows=model.topics.get(q.concept_id)?.rows || [];
-    const delayed=rows.filter(a=>a.elapsed>=day).slice(0,5);
-    if(delayed.filter(a=>!a.correct).length<2 || delayed.slice(0,2).every(a=>a.correct)) return r.due;
+    if(!r?.streak || r.due-r.last<=day) return r?.due;
+    const keys=new Set(model.observed.get(q.id));
+    if(q.concept_id)keys.add(q.concept_id);
+    const forgotten=[...keys].some(id=>{
+      const delayed=(model.topics.get(id)?.rows||[]).filter(a=>a.elapsed>=day).slice(0,5);
+      return delayed.filter(a=>!a.correct).length>=2 && !delayed.slice(0,2).every(a=>a.correct);
+    });
+    if(!forgotten)return r.due;
     return r.last+Math.max(day,Math.floor((r.due-r.last)/day/2)*day);
   }
 
   function interleave(items) {
     // Compare concepts (including matching rows) and distinctive answer strings.
     const keys=new Map(items.map(q=>[q,new Set([q.concept_id,...(q.choices||[]).map(c=>c.concept_id)].filter(Boolean))]));
+    const normalize=s=>s.replace(/<\/?[a-zA-Z][^>]*>/g," ").replace(/&(lt|gt|amp|quot|#39|#34);/g,
+      (_,name)=>({lt:"<",gt:">",amp:"&",quot:'"',"#39":"'","#34":'"'})[name]).replaceAll("`","").normalize("NFKC").replace(/\s+/g," ").trim();
     const hints=new Map(items.map(q=>[q,(q.choices||[]).filter(c=>q.answers?.includes(c.id))
-      .map(c=>c.text.replaceAll("`","").trim()).filter(s=>s.length>=5)]));
-    const prompt=new Map(items.map(q=>[q,[q.question,q.situation,...(q.items||[]),...(q.panels||[]).map(p=>p.body)].join("\n").replaceAll("`","")]));
+      .map(c=>normalize(c.text)).filter(s=>s.length>=5)]));
+    const prompt=new Map(items.map(q=>[q,normalize([q.question,q.situation,q.source,q.full_code,...(q.items||[]),...(q.panels||[]).map(p=>p.body)].join("\n"))]));
     function cost(p,q){
       if(!p) return 0;
       if([...keys.get(p)].some(k=>keys.get(q).has(k))) return 3;
@@ -222,7 +228,7 @@ const study = (() => {
   function profile(answers = recentAnswers()) {
     const items = new Map(), topics = new Map(), formats = new Map(), questions = new Map();
     const progress = defaults.concept_review ? conceptProgress(answers) : new Map();
-    const byTopic = new Map();
+    const byTopic = new Map(), observed=new Map(), transfer=new Map();
     for (const q of bank) {
       if (q.concept_id) add(questions, q.concept_id, q);
       if (q.type === "matching") {
@@ -235,7 +241,11 @@ const study = (() => {
       add(formats, a.type, a);
       if (!defaults.concept_review) continue;
       for (const [id, result] of topicAnswers(a)) {
-        if (id) add(byTopic, id, result);
+        if (id) {
+          add(byTopic, id, result);
+          if(!observed.has(a.q.id))observed.set(a.q.id,new Set());
+          observed.get(a.q.id).add(id);
+        }
       }
     }
     for (const [id, rows] of group(known, a => a.q.id)) {
@@ -249,7 +259,9 @@ const study = (() => {
         const size=a.count || (task.binary?2:task.choices?.length);
         return a.correct && !(size===2 && singleChoice({type:a.type}));
       });
-      const stable = confirmed && rows[0].correct && rows[1]?.correct &&
+      // A retry immediately after feedback is useful practice, not independent evidence.
+      const retry=rows[0].elapsed!=null && rows[0].elapsed<=600000;
+      const stable = !retry && confirmed && rows[0].correct && rows[1]?.correct &&
         (!q.variants?.length || [...patterns.values()].filter(list => list[0].correct).length >= 2);
       const difficulty = sample.length < 3 ? null : rate(sample) >= 0.8 ? 0 : rate(sample) >= 0.5 ? 1 : 2;
       items.set(id, {q, rows, patterns, stable, difficulty, gaps, contrast:strong && gaps.length > 0});
@@ -265,6 +277,9 @@ const study = (() => {
       const difficult = [...samples.values()].find(shaky);
       if (familiar && difficult)
         peerGaps.set(id, {familiar, difficult});
+      const applied=a=>a.q.categories[0].endsWith(suffix) || a.q.variants?.some(v=>v.id===a.variant && v.kind==="application");
+      const theory=rows.filter(a=>!applied(a)), field=rows.filter(applied);
+      if(confident(theory) && shaky(field))transfer.set(id,{name,theory,field});
       topics.set(id, {id, rows, name, types, categories, candidates});
     }
     const weak = [...progress].filter(([, state]) => state.weak);
@@ -279,7 +294,7 @@ const study = (() => {
       }
     }
     basics.sort((a,b) => Number(b.tested) - Number(a.tested));
-    return {formats, items, topics, progress, questions, weak, basics, peerGaps};
+    return {observed, transfer, formats, items, topics, progress, questions, weak, basics, peerGaps};
   }
 
   function rank(q, model) {
@@ -426,6 +441,14 @@ const study = (() => {
   }
 
   function support(panel, model) {
+    if(model.transfer.size){
+      const list=section(panel,"基礎は正解、実践では要復習","通常の出題は3回以上で直近5回の正答率80%以上、実践編または応用パターンは2回以上で60%未満の概念です。実践で2回続けて正解すると候補を外します。");
+      for(const {name,theory,field} of model.transfer.values()){
+        const {q,variant}=field.find(a=>!a.correct);
+        row(list,name,"基礎 "+score(recent(theory))+" ・ 実践 "+score(recent(field)),
+          button("実践を解き直す",()=>practice([q],"実践を確認",{variant})));
+      }
+    }
     const gaps = [...model.items.values()].filter(item => item.contrast);
     if (gaps.length) {
       const box = section(panel, "解き方を変えて確認（" + gaps.length + "問）",
@@ -529,7 +552,7 @@ const study = (() => {
   function report(panel, model) {
     if (!model.items.size) return;
     panel.append(el("h3","学習の傾向"),
-      el("p","現行版の回答が対象です。2回連続で正解し、別パターンがある問題では2つ以上の型で直近の回答が正解なら、問題集の習熟度に加えます。二択だけでの正解は確認中とします。", "muted"));
+      el("p","現行版の回答が対象です。2回連続で正解し、別パターンがある問題では2つ以上の型で直近の回答が正解なら、問題集の習熟度に加えます。二択だけの正解や、前の回答から10分以内の再正解は確認中とします。", "muted"));
     graduation(panel,model,Date.now());
     support(panel, model);
     formatReport(panel, model);

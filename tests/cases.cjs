@@ -9,12 +9,12 @@ const assert = require("node:assert/strict");
     await p.waitForFunction(() => typeof bank !== "undefined" && bank?.length);
     const result = await p.evaluate(() => {
       const raw = "<em>data</em> {{1}} {{2}}";
-      return [...casePrompts.keys()].filter(k=>k!=="multi_hotspot").map(type => {
+      return [...casePrompts.keys()].filter(k=>k!=="multi_hotspot"&&k!=="impact").map(type => {
         const q = {...bank[0],type,items:null,diagram:null,stages:null,pick:0,choices:bank[0].choices.slice(0,2),
           panels:[{title:"Before",body:raw},{title:"After",body:"bar"}]};
         q.answers = [q.choices[0].id];
-        const ordered = ["command_build","packet_path","timeline","pipeline"].includes(type);
-        if (["state_trace","state_compare","code_trace","dependency","placement","config_fill","shared_fill"].includes(type)) {
+        const ordered = ["precedence","command_build","packet_path","timeline","pipeline"].includes(type);
+        if (["command_delta", "log_gap", "lifecycle", "state_trace","state_compare","code_trace","dependency","placement","config_fill","shared_fill"].includes(type)) {
           q.items = ["first","last"];
           q.answers.push(q.answers[0]);
         }
@@ -28,7 +28,7 @@ const assert = require("node:assert/strict");
           q.answers=["cause_x","fix_x","cause_y","fix_y"];
           q.choices=q.answers.map(id=>({id,text:id,explanation:id}));
         }
-        if (ordered || ["log_extract","option_build","multi_error","minimal_config","diagram_map"].includes(type)) {
+        if (ordered || ["config_set", "delete_lines", "edit_scope", "solutions", "log_extract","option_build","multi_error","minimal_config","diagram_map"].includes(type)) {
           q.answers.push(q.choices[1].id);
           if(type==="diagram_map")q.items=["left","right"];
         }
@@ -45,9 +45,9 @@ const assert = require("node:assert/strict");
         return [nodes.length,nodes[0].textContent===raw,!nodes[0].querySelector("em"),
           q.items ? validPairs(q,q.answers,true) : q.stages ? validPath(q,q.answers,true) && !singleChoice(q) :
             ordered ? inOrder(q) && !singleChoice(q) :
-            singleChoice(q) === !["log_extract","option_build","multi_error","minimal_config"].includes(type)];
+            singleChoice(q) === !["config_set", "delete_lines", "edit_scope", "solutions", "log_extract","option_build","multi_error","minimal_config"].includes(type)];
       });
     });
-    assert.deepEqual(result, Array(42).fill([2,true,true,true]));
+    assert.deepEqual(result, Array(51).fill([2,true,true,true]));
   } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exitCode=1});

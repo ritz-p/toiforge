@@ -1318,7 +1318,152 @@ function testResults(panel) {
   for (const [label,row] of results) list.append(el("li",label+"　"+row.hits+" / "+row.total+"問正解"));
   panel.append(el("h3","分野別の成績"),list,review);
 }
+
+function replay(figure,tools,size,current,show){
+  let timer;
+  const play=button("自動再生",()=>{
+    if(timer) return stop();
+    if(current()<1 || current()===size) show(1);
+    play.textContent="一時停止";
+    timer=setInterval(()=>{
+      if(!figure.isConnected || !figure.getClientRects().length || document.hidden) return stop();
+      if(current()<size) show(current()+1);
+      if(current()>=size) stop();
+    },2200);
+  });
+  function stop(){
+    clearInterval(timer);
+    timer=null;
+    play.textContent="自動再生";
+  }
+  figure.addEventListener("click",e=>{if(e.target!==play) stop()},true);
+  tools.lastElementChild.before(play);
+}
+
+function codeGuide(code){
+  if(code.dataset.guided)return;
+  code.dataset.guided="true";
+  const nodes=document.createTreeWalker(code,NodeFilter.SHOW_TEXT);
+  const runs=[];
+  while(nodes.nextNode())runs.push(nodes.currentNode);
+  const stack=[],pairs=[],raw=code.textContent;
+  let quote="",escape=false,lead=true,offset=0,lineComment=false,blockEnd=-1;
+  const lang=code.className.match(/language-([\w+-]+)/)?.[1]||"";
+  const slash=/^(js|ts|javascript|typescript|go|rust|c|cpp|java|hcl|terraform|jsonc|csharp|swift|kotlin)$/.test(lang);
+  const hash=/^(bash|sh|python|py|yaml|yml|toml|hcl|terraform|dockerfile|ruby|ini|conf)$/.test(lang);
+  const mark=pair=>{
+    for(const s of code.querySelectorAll(".bracket-on"))s.classList.remove("bracket-on");
+    pair?.forEach(s=>s.classList.add("bracket-on"));
+  };
+  for(const node of runs){
+    const part=document.createDocumentFragment(),s=node.data;
+    let start=0;
+    for(let i=0;i<s.length;i++,offset++){
+      const ch=s[i];
+      if(ch==="\n"){lead=true;escape=false;lineComment=false;continue;}
+      if(lead && /[ \t]/.test(ch)){
+        const pad=s.slice(i).match(/^[ \t]+/)[0];
+        part.append(s.slice(start,i),el("span",pad,"indent-guide"));
+        start=i+pad.length;
+        i+=pad.length-1;offset+=pad.length-1;
+        continue;
+      }
+      lead=false;
+      if(lineComment || offset<blockEnd)continue;
+      if(escape){escape=false;continue}
+      if(ch==="\\" && !(quote.charCodeAt(0)===96 && lang==="go")){escape=true;continue}
+      if(quote){if(ch===quote)quote="";continue}
+      if(ch==="'" && lang==="rust" && /^'[a-zA-Z_]\w*(?![\w'])/.test(raw.slice(offset)))continue;
+      if(ch==='"'||ch==="'"||ch.charCodeAt(0)===96){quote=ch;continue}
+      if((slash && raw.startsWith("//",offset)) || (hash && ch==="#") ||
+         (["sql","lean"].includes(lang) && raw.startsWith("--",offset))){
+        lineComment=true;continue;
+      }
+      if(((slash || lang==="sql") && raw.startsWith("/*",offset)) || (lang==="lean" && raw.startsWith("/-",offset))){
+        const end=raw.indexOf(lang==="lean"?"-/":"*/",offset+2);
+        blockEnd=end<0?raw.length:end+2;
+        continue;
+      }
+      if(!"()[]{}".includes(ch))continue;
+      const token=el("span",ch);
+      part.append(s.slice(start,i),token);
+      start=i+1;
+      if("([{".includes(ch)){stack.push([token,offset]);continue}
+      const open=stack.pop();
+      if(!open || "([{".indexOf(open[0].textContent)!==")]}".indexOf(ch)){stack.length=0;continue}
+      const pair=[open[0],token];
+      pairs.push(pair);
+      pair.forEach((t,j)=>{
+        t.className="bracket";
+        t.title="対応する括弧は "+raw.slice(0,j?open[1]:offset).split("\n").length+" 行目";
+        t.onpointerenter=t.onclick=()=>mark(pair);
+      });
+    }
+    if(start){part.append(s.slice(start));node.replaceWith(part)}
+  }
+  if(!pairs.length)return;
+  code.tabIndex=0;
+  code.setAttribute("aria-label","左右の矢印キーで括弧の対応を確認、Esc で解除");
+  let at=-1;
+  code.onkeydown=e=>{
+    if(e.key==="Escape"){at=-1;mark();return}
+    if(!["ArrowLeft","ArrowRight"].includes(e.key)||e.shiftKey||e.metaKey||e.altKey||e.ctrlKey)return;
+    e.preventDefault();
+    at=(at<0 && e.key==="ArrowLeft")?pairs.length-1:(at+(e.key==="ArrowLeft"?pairs.length-1:1))%pairs.length;
+    mark(pairs[at]);
+    pairs[at][0].scrollIntoView({block:"nearest",inline:"nearest"});
+  };
+}
+
+function inlineWords(content){
+  if(!dictionary.length)return;
+  const words=new Map(dictionary.slice().sort((a,b)=>b[0].length-a[0].length));
+  const walk=document.createTreeWalker(content,NodeFilter.SHOW_TEXT),nodes=[];
+  while(walk.nextNode())if(!walk.currentNode.parentElement.closest("pre,code,a,button,summary,figure,select,svg"))nodes.push(walk.currentNode);
+  for(const node of nodes){
+    const s=node.data,parts=document.createDocumentFragment();
+    let at=0;
+    for(let i=0;i<s.length;i++){
+      for(const [word,meaning] of words){
+        if(!word || !s.startsWith(word,i))continue;
+        if(/^[a-zA-Z0-9]/.test(word) && /[a-zA-Z0-9_]/.test((s[i-1]||"")+(s[i+word.length]||"")))continue;
+        const note=el("span","（"+meaning+"）","term-note");
+        note.hidden=true;
+        const b=button(word,()=>{
+          note.hidden=!note.hidden;
+          b.setAttribute("aria-expanded",String(!note.hidden));
+        },"term-help");
+        b.setAttribute("aria-expanded","false");
+        parts.append(s.slice(at,i),b,note);
+        at=i+word.length;
+        i=at-1;
+        break;
+      }
+    }
+    if(at){parts.append(s.slice(at));node.replaceWith(parts)}
+  }
+}
+
+function bookFilters(){
+  const box=el("div",undefined,"book-filters");
+  const input=el("input"),progress=el("select"),count=el("output");
+  input.type="search";
+  input.id="shelf-query";
+  progress.id="shelf-progress";
+  input.placeholder="問題集名・問題名・タグ";
+  input.setAttribute("aria-label","問題集を絞り込む");
+  progress.setAttribute("aria-label","回答状況で絞り込む");
+  for(const [key,title] of Object.entries({all:"すべての進捗",empty:"未着手",reading:"学習中",done:"全問回答済み"}))
+    progress.add(new Option(title,key));
+  count.id="shelf-count";
+  input.oninput=progress.onchange=updateSets;
+  box.append(input,progress,button("絞り込みを解除",()=>{input.value="";progress.value="all";updateSets();rememberControls()},"link"),count);
+  $("sets").before(box);
+}
+
 function updateSets() {
+  const query=normalizeSearch($("shelf-query")?.value||"").split(" ").filter(Boolean);
+  const progress=$("shelf-progress")?.value||"all";
   const choice = readCount($("library"));
   const { n, custom } = choice;
   let note = "収録数が少ないときは全問を出題します。";
@@ -1345,6 +1490,16 @@ function updateSets() {
     const entry = set.categories.get(selected);
     card.hidden =
       selected !== "" && (!entry || (child !== "" && !entry.children.has(child)));
+    if(!card.hidden){
+      const pool=selected?entry.ids:set.ids;
+      const titles=query.length ? normalizeSearch([set.title,...pool.flatMap(id=>{
+        const q=byId.get(id);
+        return [q.title,...(q.tags||[])];
+      })].join(" ")) : "";
+      const done=pool.filter(id=>record(byId.get(id))).length;
+      const state=!done?"empty":done===pool.length?"done":"reading";
+      card.hidden=query.some(t=>!titles.includes(t)) || (progress!=="all" && progress!==state);
+    }
     card.parentElement.hidden = card.hidden;
     if (card.hidden) continue;
     set.browse.onclick = () => browseBook(set);
@@ -1371,6 +1526,7 @@ function updateSets() {
   if (model.items.size) study.recommendations(area, model, sets.filter(set => !set.card.hidden), selected);
   const rec = area.querySelector(".recommended-books");
   if (rec) $("sets").before(rec);
+  if($("shelf-count")) $("shelf-count").textContent=groups.length?groups.length+"冊":"該当する問題集がありません";
   assessment(groups, child || selected, choice);
   libraryGuide(area,selected,model);
   study.roadmap(area,selected,model);
@@ -1810,6 +1966,7 @@ function initSets() {
       categories: byCategory,
     });
   }
+  if(sets.length)bookFilters();
   initCategories();
 }
 const difficultyRank = { beginner: 0, intermediate: 1, advanced: 2 };
@@ -2168,7 +2325,12 @@ function showHistory() {
   );
   if (model.items.size)
     panel.append(el("p","体感難易度は直近5回までの正答率から推定します。3回未満は保留、80%以上は初級、50%以上は中級、それ以外は上級です。", "muted"));
-  for (const q of rows.sort((a, b) => record(b).last - record(a).last)) {
+  const more=button("さらに20問表示",appendRows,"link");
+  const recent=rows.sort((a,b)=>record(b).last-record(a).last);
+  let shown=0;
+  function appendRows(){
+    more.remove();
+    for (const q of recent.slice(shown,shown+20)) {
     const r = record(q),
       row = el("div", undefined, "item");
     const title = el("b", q.title);
@@ -2184,8 +2346,15 @@ function showHistory() {
         "muted",
       ),
     );
-    panel.append(row);
+      panel.append(row);
+      shown++;
+    }
+    if(shown<recent.length){
+      more.textContent="さらに表示（残り"+(recent.length-shown)+"問）";
+      panel.append(more);
+    }
   }
+  appendRows();
 }
 function options(id, values, prefix = "") {
   for (const v of new Set(values)) $(id).add(new Option(prefix + v, v));
@@ -2483,6 +2652,7 @@ function lessonControls(figure) {
     b.onclick=()=>show(i+1);
   });
   tools.append(first,previous,next,all,status);
+  replay(figure,tools,rows.length,()=>at,show);
   figure.append(tools);
   figure.onkeydown=e=>{
     if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -2536,6 +2706,7 @@ function sequenceControls(figure) {
       [...notes.children].forEach((li,i)=>li.classList.toggle("linked-note",i===n-1));
   }
   tools.append(back,next,all,first,status);
+  replay(figure,tools,steps.length,()=>at,show);
   tools.addEventListener("keydown",e=>{
     if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
     e.preventDefault();
@@ -2654,10 +2825,20 @@ function sourceView(q, buttons) {
 }
 
 function onDiagram(q) {
-  return (q.type === "spot_error" || q.type === "hotspot" || q.type === "multi_hotspot") && q.diagram;
+  return (q.type === "spot_error" || q.type === "hotspot" || q.type === "impact" || q.type === "multi_hotspot") && q.diagram;
 }
 
 const casePrompts = new Map([
+  ["config_set","設定の組み合わせ ・ 複数ファイルの要件を満たす設定をすべて選択"],
+  ["delete_lines","不要行の削除 ・ 取り除く行をすべて選択"],
+  ["edit_scope","最小修正範囲 ・ 要件を満たすために変更が必要な行だけを選択"],
+  ["command_delta","操作前後の比較 ・ コマンド実行後の状態を各項目について選択"],
+  ["log_gap","欠損ログ補完 ・ 空欄の記録を前後の情報から選択"],
+  ["impact","影響範囲 ・ 影響を受ける箇所を図からすべて選択"],
+  ["precedence","設定の優先順位 ・ 優先度が高い順に選択"],
+  ["lifecycle","リソースのライフサイクル ・ 各リソースに行われる操作を選択"],
+  ["counterexample","反例の選択 ・ 主張が成立しない例を1つ選択"],
+  ["solutions","複数解法の比較 ・ 条件を満たす方法をすべて選択"],
   ["step_run","ステップ実行 ・ 1行ずつ実行した直後の値を選択"],
   ["first_fault","最初の異常 ・ 最初に条件を破った行を1つ選択"],
   ["log_extract","ログ抽出 ・ 条件に合う記録をすべて選択"],
@@ -2754,7 +2935,7 @@ function casePanels(q) {
   return group;
 }
 function singleChoice(q) {
-  if (casePrompts.has(q.type)) return ["first_fault","output_command","tradeoff","constraint","correct_text","chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
+  if (casePrompts.has(q.type)) return ["counterexample","first_fault","output_command","tradeoff","constraint","correct_text","chart","files","config_log","design_choice","diff_review","test_case","diff","what_if","log_correlation","insufficient_info","minimal_fix"].includes(q.type);
   return ["log_diagnosis","line_select","single","spot_error","next_step","repair","hotspot"].includes(q.type);
 }
 
@@ -2782,7 +2963,7 @@ function targets(q, buttons) {
 }
 
 function inOrder(q) {
-  return ["command_build","pipeline","packet_path","timeline","ordering","fill"].includes(q.type);
+  return ["precedence","command_build","pipeline","packet_path","timeline","ordering","fill"].includes(q.type);
 }
 
 function choiceFor(q, id) {
@@ -2993,7 +3174,26 @@ function compareAnswers(q, selected) {
     if (picked) add(mine, good ? "正解" : "誤り", good ? "right" : "wrong");
     if (good) add(expected, picked ? "選択済み" : "未選択", "right");
   });
-  comparison.append(mine, expected);
+  const missing=q.answers.filter(id=>!selected.has(id)).length;
+  const extra=[...selected].filter(id=>!q.answers.includes(id)).length;
+  comparison.append(el("p","不足 "+missing+" 件 ・ 余分 "+extra+" 件","difference-count"),mine, expected);
+  if(selected.size===1 && q.answers.length===1){
+    const left=mine.lastElementChild?.lastElementChild,right=expected.lastElementChild?.lastElementChild;
+    if(left && right && ![left,right].some(n=>n.querySelector("a,img,pre,figure,br,table"))){
+      const a=Array.from(left.textContent),b=Array.from(right.textContent);
+      let i=0,j=0;
+      while(i<a.length && a[i]===b[i])i++;
+      while(j<Math.min(a.length,b.length)-i && a.at(-1-j)===b.at(-1-j))j++;
+      if(i+j>0 && i+j<Math.max(a.length,b.length)){
+        for(const [node,letters] of [[left,a],[right,b]]){
+          const end=letters.length-j;
+          const diff=el("p",undefined,"changed-range");
+          diff.append(letters.slice(0,i).join(""),el("mark",letters.slice(i,end).join("")||"（なし）"),letters.slice(end).join(""));
+          node.after(diff);
+        }
+      }
+    }
+  }
   return comparison;
 }
 
@@ -3013,6 +3213,7 @@ function materialTools(prompt,options){
   const files=prompt.querySelectorAll("pre > code");
   for(const code of files){
     const count=code.textContent.trimEnd().split("\n").length;
+    codeGuide(code);
     if(count<2)continue;
     const pre=code.parentElement;
     const toggle=button("行番号",()=>{
@@ -3022,7 +3223,10 @@ function materialTools(prompt,options){
       else delete code.dataset.gutter;
     },"link");
     toggle.setAttribute("aria-pressed","false");
-    pre.previousElementSibling?.matches(".code-tools") && pre.previousElementSibling.append(toggle);
+    if(pre.previousElementSibling?.matches(".code-tools")){
+      pre.previousElementSibling.append(toggle);
+      toggle.click();
+    }
   }
   const jump=()=>{const dest=options.isConnected&&!options.hidden?options:$("quiz").querySelector(".feedback,.primary");if(dest)focusMaterial(dest)};
   for(const pre of prompt.querySelectorAll("pre")){
@@ -3235,14 +3439,14 @@ function labPreview(q,box,fields) {
     }
     return;
   }
-  if (!["dependency","placement","config_fill","shared_fill","code_trace"].includes(q.type)) return;
+  if (!["dependency","placement","log_gap","config_fill","shared_fill","code_trace"].includes(q.type)) return;
   const preview=el("section",undefined,"lab-preview");
   preview.setAttribute("aria-live","polite");
   box.append(preview);
   return ()=>{
     const values=fields.map(f=>f.value ? f.selectedOptions[0].textContent : "…");
     preview.replaceChildren();
-    if (q.type==="placement" || q.type==="config_fill" || q.type==="shared_fill") {
+    if (q.type==="placement" || q.type==="log_gap" || q.type==="config_fill" || q.type==="shared_fill") {
       const pre=el("pre");
       pre.append(el("code",q.panels[0].body.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)-1])));
       preview.append(pre);
@@ -3641,6 +3845,15 @@ function question() {
       box.append(pairs(q, session.grades[pos].selected));
     } else if (!correct) box.append(compareAnswers(q, selected));
     if(q.type==="matching") {
+      const correctList=el("details",undefined,"correct-mapping");
+      const mappings=el("dl");
+      q.items.forEach((label,i)=>{
+        const dd=el("dd");
+        dd.append(markdown(choiceFor(q,q.answers[i]).text));
+        mappings.append(el("dt",label),dd);
+      });
+      correctList.append(el("summary","正しい対応だけを見る"),mappings);
+      box.append(correctList);
       const hits=q.answers.filter((id,i)=>responseKey[i]===id).length;
       if(hits<q.answers.length) result.after(missedPairs(q,responseKey));
       result.after(el("p","項目別得点 "+hits+" / "+q.answers.length+" 点（全項目正解で1問正解）","pair-score"));
@@ -3754,6 +3967,9 @@ function question() {
       explainRepeat(q,box);
     }
     reviewLinks(box,prompt);
+    for(const detail of box.querySelectorAll(".correct-detail,.other-detail,.pair-fields dd")){
+      for(const p of detail.querySelectorAll("p"))if(!p.closest(".answer-text,.choice-text,figure,button"))inlineWords(p);
+    }
     termsFor(q,box);
     compareConcepts(box,q);
     readingTools(box);

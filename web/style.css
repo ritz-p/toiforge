@@ -2109,3 +2109,16 @@ pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;positio
     .primary:focus-visible {outline-color:#a0fce1}
   }
 }
+
+.book-filters {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin:1rem 0}
+.book-filters input {flex:1 1 16rem;min-width:0}
+.book-filters select {max-width:100%;width:auto}
+.indent-guide {background:repeating-linear-gradient(to right,currentColor 0 1px,transparent 1px 2ch);opacity:.35}
+.bracket {cursor:pointer}
+.bracket-on {color:#141414;background:#ffe182;outline:1px solid currentColor}
+button.term-help {display:inline;min-height:0;padding:0;font:inherit;color:inherit;background:none;border:0;border-bottom:1px dotted;border-radius:0}
+.term-note {font-size:.92em;font-weight:600}
+.difference-count {grid-column:1/-1}
+.comparison .changed-range {white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace}
+.correct-mapping dt {font-weight:bold}
+.correct-mapping dd {margin-inline-start:1em;overflow-wrap:anywhere}

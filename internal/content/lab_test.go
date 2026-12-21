@@ -6,7 +6,7 @@ import (
 )
 
 func TestLabs(t *testing.T) {
-	for _, kind := range []string{"config_fill", "reason_pair", "first_fault", "output_command", "tradeoff", "constraint", "correct_text", "code_trace", "diff_review", "packet_path", "pipeline", "dependency", "placement", "timeline", "test_case", "shared_fill", "triage"} {
+	for _, kind := range []string{"command_delta", "log_gap", "lifecycle", "counterexample", "precedence", "config_fill", "reason_pair", "first_fault", "output_command", "tradeoff", "constraint", "correct_text", "code_trace", "diff_review", "packet_path", "pipeline", "dependency", "placement", "timeline", "test_case", "shared_fill", "triage"} {
 		t.Run(kind, func(t *testing.T) {
 			p := orderingProblem()
 			p.Type = kind
@@ -45,7 +45,7 @@ func TestLabs(t *testing.T) {
 					t.Fatal("wrong columns")
 				}
 			}
-			if kind == "config_fill" || kind == "shared_fill" || kind == "placement" {
+			if kind == "log_gap" || kind == "config_fill" || kind == "shared_fill" || kind == "placement" {
 				p.Panels[0].Body = "{{1}} {{3}}"
 				if validate(p) == nil {
 					t.Fatal("missing slot")
