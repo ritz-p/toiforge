@@ -6,7 +6,7 @@ import (
 )
 
 func TestPracticeInteractions(t *testing.T) {
-	for _, kind := range []string{"multi_error", "command_build", "state_compare", "investigation", "diagram_map", "minimal_config", "case_series"} {
+	for _, kind := range []string{"config_set", "delete_lines", "edit_scope", "solutions", "step_run", "log_extract", "option_build", "multi_error", "command_build", "state_compare", "investigation", "diagram_map", "minimal_config", "case_series"} {
 		t.Run(kind, func(t *testing.T) {
 			p := orderingProblem()
 			p.Type = kind
@@ -43,7 +43,7 @@ func TestPracticeInteractions(t *testing.T) {
 			if !p.Correct(p.Answers) || p.Correct(wrong) != (quiz.Interaction(kind) == "multiple") {
 				t.Fatal("grade")
 			}
-			if kind == "case_series" {
+			if kind == "step_run" || kind == "case_series" {
 				p.Choices[2].Next = 0
 				if validate(p) == nil {
 					t.Fatal("skipped prompt")
@@ -73,5 +73,39 @@ func TestFocusRows(t *testing.T) {
 		if validPanels(p) {
 			t.Fatal(invalid)
 		}
+	}
+}
+
+func TestScenarioBranches(t *testing.T) {
+	p := orderingProblem()
+	p.Type = "terminal"
+	p.Panels = []quiz.Panel{{Title: "Linux", Body: "example"}}
+	p.Stages = []string{"Which command?", "one\nWhat next?", "two\nWhat next?"}
+	p.Choices = nil
+	for i, stage := range []int{1, 1, 2, 2, 3, 3} {
+		id := string(rune('a' + i))
+		choice := quiz.Choice{ID: id, Stage: stage, Text: id, Explanation: "why"}
+		if stage == 1 {
+			choice.Next = i + 2
+		}
+		p.Choices = append(p.Choices, choice)
+	}
+	p.Answers = []string{"a", "c"}
+	if err := validate(p); err != nil || !p.Correct(p.Answers) || p.Correct([]string{"b", "c"}) {
+		t.Fatal(err)
+	}
+	p.Choices[1].Next = 2
+	if validate(p) == nil {
+		t.Fatal("missing branch")
+	}
+	p = orderingProblem()
+	p.Type, p.Answers = "design_choice", []string{"a"}
+	p.Panels = []quiz.Panel{{Title: "A", Body: "one"}, {Title: "B", Body: "two"}}
+	if err := validate(p); err != nil || !p.Correct(p.Answers) {
+		t.Fatal(err)
+	}
+	p.Panels = p.Panels[:1]
+	if validate(p) == nil {
+		t.Fatal("missing alternative")
 	}
 }

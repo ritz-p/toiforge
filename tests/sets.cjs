@@ -48,6 +48,58 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       () =>
         document.getElementById("start").textContent === "10 問の演習を始める",
     );
+    await large.click("#home");
+    await large.locator(".quick-study button").nth(1).click();
+    assert.equal(await large.evaluate(()=>round.length),3);
+    await large.click("#home");
+    await large.evaluate(()=>{
+      bank[0].concept_id="advanced";
+      bank[1].type="matching";
+      bank[1].choices[0].concept_id="pair-a";
+      bank[1].choices[1].concept_id="pair-b";
+      document.body.dataset.prerequisites=JSON.stringify({advanced:["pair-a","pair-b"]});
+      libraryGuide(document.querySelector("#library"),"",{items:new Map()});
+    });
+    const path = large.locator(".study-guide details").first();
+    await path.locator("summary").first().click();
+    const foundation = path.locator("li details").first();
+    assert.equal(await foundation.locator("summary").innerText(),"先に確認する基礎 1問");
+    assert.match(await foundation.locator("button").textContent(),/^#2 /);
+    // A preview can load the seventh chunk before the round reaches it.
+    const requests = await large.evaluate(async()=>{
+      const rows = bank.slice(2,9);
+      const chunks = new Map();
+      for (const q of rows) {
+        const name = q.id + ".json";
+        chunks.set(name, JSON.stringify([q]));
+        q.chunk = name;
+      }
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const reads = [];
+      window.fetch = async url => {
+        const name = url.split("/").pop();
+        reads.push(name);
+        if(name !== rows[0].id + ".json") await gate;
+        return new Response(chunks.get(name));
+      };
+      const roundLoad = hydrate(rows.map(q=>q.id));
+      await hydrate([rows[0].id]);
+      release();
+      await roundLoad;
+      return reads;
+    });
+    assert.equal(requests.length,7);
+    assert.equal(new Set(requests).size,7);
+    await large.evaluate(()=>{
+      const pre=el("pre");pre.append(el("code","a\nb"));
+      magnify(pre,"ログ");
+    });
+    const reader=large.locator("dialog.reader-dialog");
+    assert.equal(await reader.locator(".reader-line").count(),2);
+    await reader.getByText("折り返し",{exact:true}).click();
+    assert(await reader.locator(".reader-wrap").count());
+    await reader.getByText("閉じる",{exact:true}).click();
     await large.close();
     // The article collection overlaps the integer collection and also
     // contains a calculation. Filter within the card as well as between cards.
@@ -84,6 +136,16 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await mixed.locator(".set:visible .set-count").allTextContents(),
       ["2 問", "1 問"],
     );
+    // Both guide entry points must honor the category within the article book.
+    const guide = mixed.locator(".study-guide details").first();
+    await guide.locator("summary").first().click();
+    await guide.getByRole("button", {name:/初級から始める/}).click();
+    assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id).sort()), ["demo-add","demo-multiply"]);
+    await mixed.click("#home");
+    await guide.locator("summary").first().click();
+    await guide.locator(".study-tree > li > ol > li").nth(1).getByRole("button",{name:"初級 0/1"}).click();
+    assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id)), ["demo-add"]);
+    await mixed.click("#home");
     await mixed.check("#library .counts [value=custom]");
     await mixed.fill("#set-n", "3");
     assert(await mixed.isDisabled("#mix-start"));

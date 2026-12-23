@@ -16,23 +16,25 @@ var schedule = quiz.DefaultSchedule()
 var active = map[string]quiz.Item{}
 
 type request struct {
-	Labels   []string
-	Groups   [][]string
-	Action   string
-	Source   string
-	Bank     []quiz.Problem
-	Saved    []quiz.SavedItem
-	Filter   quiz.Filter
-	N        int
-	Shuffle  bool
-	Mode     string
-	Settings quiz.Settings
-	Now      int64
-	ID       string
-	Answers  []string
-	Records  map[string]quiz.Record
-	Attempt  quiz.Attempt
-	Events   []quiz.Attempt
+	Preferred map[string]string
+	Labels    []string
+	Selected  []string
+	Groups    [][]string
+	Action    string
+	Source    string
+	Bank      []quiz.Problem
+	Saved     []quiz.SavedItem
+	Filter    quiz.Filter
+	N         int
+	Shuffle   bool
+	Mode      string
+	Settings  quiz.Settings
+	Now       int64
+	ID        string
+	Answers   []string
+	Records   map[string]quiz.Record
+	Attempt   quiz.Attempt
+	Events    []quiz.Attempt
 }
 
 func activate(items []quiz.Item, settings quiz.Settings) []quiz.Item {
@@ -67,6 +69,17 @@ func handle(req request) (any, error) {
 		return labels, nil
 	case "cidr":
 		return quiz.ParseCIDRDiagram(req.Source), nil
+	case "hydrate":
+		index := map[string]int{}
+		for i, p := range bank {
+			index[p.ID] = i
+		}
+		for _, p := range req.Bank {
+			if i, ok := index[p.ID]; ok && bank[i].Version == p.Version {
+				bank[i] = p
+			}
+		}
+		return len(req.Bank), nil
 	case "load":
 		bank = req.Bank
 		return len(bank), nil
@@ -79,18 +92,28 @@ func handle(req request) (any, error) {
 			return nil, err
 		}
 		return activate(items, req.Settings), nil
-	case "match", "start":
+	case "match", "prepare", "start":
 		pool, err := quiz.Match(bank, req.Filter)
 		if err != nil {
 			return nil, err
 		}
-		if req.Action == "start" {
+		if req.Action != "match" {
 			if err := req.Settings.Validate(); err != nil {
 				return nil, err
 			}
 
-			session := quiz.Session{Groups: req.Groups, Now: req.Now, Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
-			items, e := session.Deal(bank, pool, req.N, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+			session := quiz.Session{Preferred: req.Preferred, Groups: req.Groups, Now: req.Now, Mode: req.Mode, Shuffle: req.Shuffle, Settings: req.Settings, Records: req.Records}
+			rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+			if req.Action == "prepare" {
+				return session.SelectIDs(bank, pool, req.N, rng)
+			}
+			var items []quiz.Item
+			var e error
+			if req.Selected != nil {
+				items, e = session.DealSelected(bank, pool, req.Selected, rng)
+			} else {
+				items, e = session.Deal(bank, pool, req.N, rng)
+			}
 			if e != nil {
 				return nil, e
 			}

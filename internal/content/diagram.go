@@ -10,9 +10,9 @@ import (
 func validDiagram(p quiz.Problem) bool {
 	d := p.Diagram
 	if d == nil {
-		return p.Type != "fill" && p.Type != "hotspot" && !slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return c.From != "" })
+		return p.Type != "impact" && p.Type != "fill" && p.Type != "hotspot" && p.Type != "multi_hotspot" && !slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return c.From != "" })
 	}
-	if p.Type == "fill" || p.Type == "spot_error" || p.Type == "hotspot" {
+	if p.Type == "impact" || p.Type == "fill" || p.Type == "spot_error" || p.Type == "hotspot" || p.Type == "multi_hotspot" {
 		if slices.ContainsFunc(p.Choices, func(c quiz.Choice) bool { return c.From != "" }) || len(d.Rows) == 0 {
 			return false
 		}
@@ -23,7 +23,7 @@ func validDiagram(p quiz.Problem) bool {
 			}
 			blanks += strings.Count(row, "□")
 		}
-		if p.Type == "spot_error" || p.Type == "hotspot" {
+		if p.Type == "impact" || p.Type == "spot_error" || p.Type == "hotspot" || p.Type == "multi_hotspot" {
 			return blanks == len(p.Choices) && validTemplate(*d)
 		}
 		return blanks == len(p.Answers) && validTemplate(*d)

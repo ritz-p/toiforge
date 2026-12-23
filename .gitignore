@@ -3,3 +3,9 @@
 /dist-*/
 *.tmp
 /artifact/
+/.wrangler/
+.dev.vars*
+!.dev.vars.example
+.env*
+.sync-*.toml
+/worker/node_modules/

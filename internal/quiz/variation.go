@@ -20,29 +20,31 @@ type Variant struct {
 // Task replaces all presentation and grading fields. Only identity, scope and
 // citations are shared with the original. In particular no old evidence leaks.
 type Task struct {
-	Difficulty     string   `json:"difficulty,omitempty"`
-	Panels         []Panel  `json:"panels,omitempty"`
-	Type           string   `json:"type"`
-	Question       string   `json:"question"`
-	Explanation    string   `json:"explanation"`
-	Choices        []Choice `json:"choices"`
-	Answers        []string `json:"answers"`
-	Source         string   `json:"source,omitempty"`
-	Evidence       []int    `json:"evidence,omitempty"`
-	Items          []string `json:"items,omitempty"`
-	Pick           int      `json:"pick,omitempty"`
-	Diagram        *Diagram `json:"diagram,omitempty"`
-	Stages         []string `json:"stages,omitempty"`
-	Situation      string   `json:"situation,omitempty"`
-	Environment    string   `json:"environment,omitempty"`
-	FullCode       string   `yaml:"full_code" json:"full_code,omitempty"`
-	ShuffleChoices *bool    `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
+	Alternatives   [][]string `json:"alternatives,omitempty"`
+	Difficulty     string     `json:"difficulty,omitempty"`
+	Panels         []Panel    `json:"panels,omitempty"`
+	Type           string     `json:"type"`
+	Question       string     `json:"question"`
+	Explanation    string     `json:"explanation"`
+	Choices        []Choice   `json:"choices"`
+	Answers        []string   `json:"answers"`
+	Source         string     `json:"source,omitempty"`
+	Evidence       []int      `json:"evidence,omitempty"`
+	Items          []string   `json:"items,omitempty"`
+	Pick           int        `json:"pick,omitempty"`
+	Diagram        *Diagram   `json:"diagram,omitempty"`
+	Stages         []string   `json:"stages,omitempty"`
+	Situation      string     `json:"situation,omitempty"`
+	Environment    string     `json:"environment,omitempty"`
+	FullCode       string     `yaml:"full_code" json:"full_code,omitempty"`
+	ShuffleChoices *bool      `yaml:"shuffle_choices" json:"shuffle_choices,omitempty"`
 }
 
 func (t Task) apply(p Problem) Problem {
 	if t.Difficulty != "" {
 		p.Difficulty = t.Difficulty
 	}
+	p.Alternatives = t.Alternatives
 	p.Panels = t.Panels
 	p.Type, p.Question, p.Explanation = t.Type, t.Question, t.Explanation
 	p.Choices, p.Answers, p.Source, p.Evidence = t.Choices, t.Answers, t.Source, t.Evidence
@@ -105,6 +107,7 @@ func (p Problem) WithVariant(v Variant) (Problem, error) {
 		if v.Question == "" || v.Explanation == "" || len(v.Answers) != len(p.Answers) {
 			return p, fmt.Errorf("requires a new prompt, explanation and the original number of correct answers")
 		}
+		p.Alternatives = nil
 		p.Question, p.Choices, p.Answers = v.Question, v.Choices, v.Answers
 	default:
 		return p, fmt.Errorf("unknown kind %q", v.Kind)
@@ -177,27 +180,29 @@ func rotate(p Problem, rec Record, mode string) (Problem, string) {
 }
 
 type Session struct {
-	Groups   [][]string
-	Now      int64
-	Mode     string
-	Shuffle  bool
-	Settings Settings
-	Records  map[string]Record
+	// An empty variant ID explicitly requests the original question.
+	Preferred map[string]string
+	Groups    [][]string
+	Now       int64
+	Mode      string
+	Shuffle   bool
+	Settings  Settings
+	Records   map[string]Record
 }
 
-func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error) {
+func (s Session) selectRound(bank, pool []Problem, n int, r *rand.Rand) ([]Problem, map[string]plan, error) {
 	if s.Mode == "adaptive" {
 		if err := s.Settings.Review.Validate(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if n < 0 || n > len(pool) {
-		return nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
+		return nil, nil, fmt.Errorf("対象は %d 問です。出題数を変更してください", len(pool))
 	}
 	// Rank the filtered pool before taking N. Each problem can appear at most once.
 	ps, err := Pick(pool, 0, s.Shuffle || n > 0 || len(s.Groups) > 0, false, r)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	plans := s.plans(bank, ps)
 	if n > 0 {
@@ -208,7 +213,7 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 	if len(s.Groups) > 0 {
 		ps, err = balanced(ps, s.Groups, n, r)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	} else if n > 0 {
 		ps = ps[:n]
@@ -216,10 +221,66 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 			slices.SortFunc(ps, func(a, b Problem) int { return a.Number - b.Number })
 		}
 	}
+	return ps, plans, nil
+}
+
+// SelectIDs schedules against the complete catalog without needing question bodies.
+func (s Session) SelectIDs(bank, pool []Problem, n int, r *rand.Rand) ([]string, error) {
+	ps, _, err := s.selectRound(bank, pool, n, r)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(ps))
+	for i, p := range ps {
+		ids[i] = p.ID
+	}
+	return ids, nil
+}
+
+// DealSelected keeps the scheduled order after loading the requested bodies.
+// Adaptive targets depend on the original pool, including unselected peers.
+func (s Session) DealSelected(bank, pool []Problem, ids []string, r *rand.Rand) ([]Item, error) {
+	byID := make(map[string]Problem, len(pool))
+	for _, p := range pool {
+		byID[p.ID] = p
+	}
+	ps := make([]Problem, len(ids))
+	for i, id := range ids {
+		p, ok := byID[id]
+		if !ok || p.Question == "" {
+			return nil, fmt.Errorf("missing or duplicate question %q", id)
+		}
+		ps[i] = p
+		delete(byID, id)
+	}
+	return s.presentRound(ps, s.plans(bank, pool), r)
+}
+
+func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error) {
+	ps, plans, err := s.selectRound(bank, pool, n, r)
+	if err != nil {
+		return nil, err
+	}
+	return s.presentRound(ps, plans, r)
+}
+
+func (s Session) presentRound(ps []Problem, plans map[string]plan, r *rand.Rand) ([]Item, error) {
 	out := make([]Item, 0, len(ps))
 	for _, p := range ps {
 		plan := plans[p.ID]
-		if s.Settings.RotateVariants {
+		if id, ok := s.Preferred[p.ID]; ok && (s.Mode == "standard" || s.Mode == "adaptive") {
+			// Resolve suggestions against the original bank. The browser only
+			// supplies IDs and cannot replace a task or its grading key.
+			plan.mode = "standard"
+			if id != "" {
+				i := slices.IndexFunc(p.Variants, func(v Variant) bool { return v.ID == id })
+				if i < 0 {
+					return nil, fmt.Errorf("unknown practice variant %q for %s", id, p.ID)
+				}
+				p.Variants = p.Variants[i : i+1]
+				plan.mode = p.Variants[0].Kind
+			}
+		} else if s.Settings.RotateVariants {
 			p, plan.mode = rotate(p, Current(s.Records, p), plan.mode)
 		}
 		item, err := present(p, plan.mode, plan.settings.ShuffleChoices, r)
@@ -233,10 +294,10 @@ func (s Session) Deal(bank, pool []Problem, n int, r *rand.Rand) ([]Item, error)
 		item.Layout, item.Decoration = plan.settings.presentation(item.Choices, r)
 		// Only the generic choice lists can switch between columns and rows.
 		switch Interaction(item.Type) {
-		case "line_select", "spot_error", "hotspot", "matching", "grouping", "state_trace", "staged":
+		case "line_select", "spot_error", "hotspot", "multi_hotspot", "impact", "matching", "grouping", "state_trace", "staged":
 			item.Layout = "vertical"
 		}
-		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot"
+		item.Retrieval = plan.settings.Retrieval && item.Type != "line_select" && item.Type != "spot_error" && item.Type != "hotspot" && item.Type != "impact" && item.Type != "multi_hotspot"
 		out = append(out, item)
 	}
 	return out, nil

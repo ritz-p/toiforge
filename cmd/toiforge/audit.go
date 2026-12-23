@@ -25,6 +25,7 @@ type qualityReport struct {
 }
 
 type setReport struct {
+	SingleSizes          map[int]int               `json:"single_sizes"`
 	Bias                 []string                  `json:"bias"`
 	Presentations        int                       `json:"presentations"`
 	PatternTypes         map[string]int            `json:"pattern_types"`
@@ -42,6 +43,12 @@ type setReport struct {
 func distribution(title string, problems []quiz.Problem) setReport {
 	s := setReport{Title: title, Questions: len(problems), Types: map[string]int{}, Difficulty: map[string]int{"beginner": 0, "intermediate": 0, "advanced": 0}}
 	s.PatternTypes = map[string]int{}
+	s.SingleSizes = map[int]int{}
+	measure := func(p quiz.Problem) {
+		if quiz.Interaction(p.Type) == "single" {
+			s.SingleSizes[len(p.Choices)]++
+		}
+	}
 	s.ConceptFrequency = map[string]int{}
 	s.PatternDifficulty = map[string]int{}
 	s.TypeLevels = map[string]map[string]int{}
@@ -62,7 +69,11 @@ func distribution(title string, problems []quiz.Problem) setReport {
 			s.TypeLevels[kind][level]++
 		}
 		count(q.Type, q.Difficulty)
+		measure(q)
 		for _, v := range q.Variants {
+			if t, err := q.WithVariant(v); err == nil {
+				measure(t)
+			}
 			if v.Task != nil {
 				count(v.Task.Type, v.Task.Difficulty)
 			} else {
@@ -95,6 +106,8 @@ func audit(bank []quiz.Problem, sets ...problemSet) qualityReport {
 	r.Related, similar = inspectPeers(bank)
 	r.ReviewHints = append(semanticHints(bank), itemTopics(bank)...)
 	r.ReviewHints = append(r.ReviewHints, similar...)
+	r.ReviewHints = append(r.ReviewHints, practiceHints(bank)...)
+	r.ReviewHints = append(r.ReviewHints, transferHints(bank)...)
 	if r.ReviewHints == nil {
 		r.ReviewHints = []hint{}
 	}
