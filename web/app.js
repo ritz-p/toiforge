@@ -1832,7 +1832,7 @@ function browseBook(set, expanded) {
       start({filter:{ids:order},shuffle:false},set.title,order);
     }, "interleave"));
   }
-  const list = el("div", undefined, "panel contents-list");
+  const list = el("div", undefined, "panel panel-rows contents-list");
   const picker = el("select");
   picker.setAttribute("aria-label","学習状況で絞り込む");
   const model = study.profile();
@@ -4407,7 +4407,7 @@ function libraryGuide(area,selected,model) {
   area.querySelector(".study-guide")?.remove();
   const active = sets.filter(s=>!s.card.hidden);
   if (!active.length) return;
-  const box = el("section",undefined,"study-guide");
+  const box = el("section",undefined,"panel study-guide");
   const shelf = el("details");
   shelf.append(el("summary","初級からの学習順・前提知識"));
   const foundations = JSON.parse(document.body.dataset.prerequisites || "null") || {};

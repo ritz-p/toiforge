@@ -86,7 +86,7 @@
 </div>
 <div id="sets">
 {{range .Sets}}
-<article class="panel book-card">
+<article class="panel panel-rows book-card">
 <button type="button" class="set" data-target="{{.Target}}" data-slug="{{.Slug}}" data-category="{{.Category}}" data-article="{{.Article}}" data-tag="{{.Tag}}">
 <span class="row">
 {{if .Categories}}
@@ -111,7 +111,7 @@
 </section>
 <section id="book" hidden aria-labelledby="heading"></section>
 <section id="setup" hidden>
-<form id="filters" class="panel pad">
+<form id="filters" class="panel">
 <div class="row"><h2>出題条件</h2><button class="link" type="reset">リセット</button></div>
 {{template "counts" ""}}
 <p class="muted" id="sampleNote" hidden></p>
@@ -144,13 +144,13 @@
 <p id="message" role="status" hidden></p>
 <button id="start" class="primary" disabled>演習を始める</button>
 </form>
-<div class="panel listing">
+<div class="panel panel-rows listing">
 <div class="row"><h2>対象の問題 <span class="badge" id="total"></span></h2><span class="muted" id="progress"></span></div>
 <div id="list"></div>
 </div>
 </section>
-<section id="history" hidden class="panel pad"></section>
-<section id="quiz" hidden class="panel pad"></section>
+<section id="history" hidden class="panel"></section>
+<section id="quiz" hidden class="panel"></section>
 <footer>Powered by ToiForge<span>{{if .AccountSync}}学習履歴から端末間の同期を設定できます{{if .AccountNotice}} ・ <a id="account-notice" href="/account-info" target="_blank" rel="noopener noreferrer">利用条件とプライバシー</a>{{end}}{{else}}学習履歴はこのブラウザに保存されます{{end}}</span></footer>
 </main>
 </body></html>
