@@ -3961,7 +3961,7 @@ function question() {
       result.after(mainAnswers);
       if (other.childElementCount > 1) box.append(other);
     }
-    box.append(review);
+    result.before(review);
     function link(text, url) {
       const a = el("a", text + " ↗");
       a.href = url;
