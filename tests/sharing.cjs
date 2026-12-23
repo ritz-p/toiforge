@@ -72,6 +72,7 @@ const url = new URL(process.env.URL || "http://127.0.0.1:8787/").origin;
       await p.goto(url + "/history");
       await wait("#history");
       await click("#home");
+      await click("#explore > summary");
       await click("#custom");
       await path("/setup");
       await p.uncheck("#shuffle");

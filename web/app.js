@@ -1473,7 +1473,6 @@ function bookFilters(){
     if(first) first.checked=true;
     collapsedBooks.clear();
     showSearch();
-    updateSets();
     navigate("library",true);
     $("find").focus();
   }, "link");
@@ -1632,14 +1631,13 @@ function showSearch(limit=5) {
   results.replaceChildren();
   $("clear-find").hidden = !query;
   if (!query) {
-    if (shelfMatches && sets.length) {
-      shelfMatches = null;
-      updateSets();
-    }
+    shelfMatches = null;
+    if (sets.length) updateSets();
     return;
   }
   if (searchFile && !searchIndex) {
     results.textContent="検索索引を読み込み中…";
+    if (sets.length) updateSets();
     searchRequest ??= publicJSON(searchFile).then(rows=>{
       if(rows.length!==bank.length) throw Error("index");
       searchIndex=bank.map((q,i)=>[q,rows[i].map((s,n)=>{
@@ -2169,7 +2167,6 @@ function home() {
   if (!leave()) return;
   if (!sets.length) return showFilters();
   display("library", "問題集");
-  updateSets();
   $("explore").querySelector("#custom").after($("learning"));
   showSearch();
 }

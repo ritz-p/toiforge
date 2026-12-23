@@ -21,6 +21,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     });
     await large.goto(url);
     await large.locator("#library").waitFor();
+    await large.click("#explore > summary");
     for (const view of ["library", "filters"]) {
       for (const [size, expected] of [
         ["10", 10],
@@ -125,6 +126,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     await mixed.goto(url);
     const category = mixed.locator("#category-picks input");
     await mixed.locator("#library").waitFor();
+    await mixed.click("#explore > summary");
     assert.deepEqual(
       await mixed.locator(".category-options span").allTextContents(),
       ["すべて", "Math", "整数"],
@@ -157,6 +159,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     await mixed.locator("#quiz").waitFor();
     assert.deepEqual(await mixed.evaluate(() => round.map((q) => q.id)), ids);
     await mixed.goBack();
+    if (await mixed.isVisible("#explore:not([open])")) await mixed.click("#explore > summary");
     await mixed.locator("#mix").waitFor();
     assert(await category.nth(1).isChecked());
     assert.equal(await mixed.inputValue("#set-n"), "2");
@@ -198,6 +201,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goto(url);
       const cards = p.locator("#sets .set");
       await p.locator("#library").waitFor();
+    await p.click("#explore > summary");
       assert.deepEqual(await cards.locator("strong").allTextContents(), [
         "計算の練習",
         "奇数の見分け方",

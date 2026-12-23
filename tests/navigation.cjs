@@ -23,6 +23,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goto(url);
       await wait("#library");
       const initial = await p.evaluate(() => history.length);
+      await click("#explore > summary");
       await click("#custom");
       await p.selectOption("#category", "計算");
       await p.uncheck("#shuffle");

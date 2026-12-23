@@ -153,8 +153,11 @@ nav button.active {
   border-color: currentColor;
 }
 #intro {
-  min-height: 170px;
+  min-height: 0;
+  padding-block: 18px;
 }
+#intro .cards, #subtitle:empty { display: none; }
+#intro h1 { font-size: clamp(22px, 3vw, 28px); }
 h1,
 h2,
 h3,
@@ -1511,7 +1514,7 @@ code {
 }
 .library-tools {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 32rem) minmax(0, 1fr);
   align-items: end;
   gap: 8px 28px;
   margin-bottom: 20px;
@@ -1521,7 +1524,7 @@ code {
 }
 #custom {
   align-self: start;
-  margin-top: 30px;
+  margin-top: 0;
   color: var(--teal);
 }
 #set-note {
@@ -2164,7 +2167,32 @@ pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;positio
 }
 
 .book-filters {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin:1rem 0}
-.book-filters input {flex:1 1 16rem;min-width:0}
+#library .book-filters { margin-block: 4px 12px; }
+#shelf-count { margin-right: auto; }
+#explore { margin: 4px 0; }
+#explore > summary { color: var(--teal); font-weight: 600; }
+#explore .action-panel > button { margin: 0; max-width: 100%; }
+#library #search-tools { margin-block: 0 14px; }
+#library .counts span { padding-block: 6px; }
+#library .category-options span { padding: 6px 10px; }
+#library .category-field { margin-bottom: 6px; }
+#library .set { gap: 10px; }
+.continue-book {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+#today.no-review { grid-template-columns: minmax(0,1fr) auto; gap: 12px; }
+#today.no-review h2 { font-size: 16px; }
+#today.no-review .primary { padding-inline: 14px; }
+@media (max-width: 380px) {
+  #today.no-review .primary { font-size: 14px; padding-inline: 10px; }
+  #library .category-options span { padding-inline: 6px; }
+}
 .book-filters select {max-width:100%;width:auto}
 .indent-guide {background:repeating-linear-gradient(to right,currentColor 0 1px,transparent 1px 2ch);opacity:.35}
 .bracket {cursor:pointer}
