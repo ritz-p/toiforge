@@ -925,6 +925,8 @@ function controls(values) {
     if (values && Object.hasOwn(values, name)) field[prop] = values[name];
     result[name] = field[prop];
   }
+  if (values) $("found").hidden = values.shelfOnly === true;
+  result.shelfOnly = $("found").hidden;
   return result;
 }
 const categoryPaths = JSON.parse(document.body.dataset.categories || "[]") || [];
@@ -1627,6 +1629,7 @@ function showShelfAction(results) {
   if (!sets.length) return;
   results.append(button("絞り込んだ問題集を見る", () => {
     results.hidden = true;
+    rememberControls();
     $("shelf-progress").focus();
   }, "show-shelf"));
 }
@@ -1698,13 +1701,19 @@ function initSearch() {
   if (!sets.length) $("setup").prepend($("search-tools"));
   else {
     const tools = $("search-tools"), results = $("found");
-    input.onclick = () => { results.hidden = false; };
+    const expand = () => {
+      if (!results.hidden) return;
+      results.hidden = false;
+      rememberControls();
+    };
+    input.onclick = expand;
     tools.onkeydown = e => {
-      if (e.key === "Enter" && e.target === input) results.hidden = false;
+      if (e.key === "Enter" && e.target === input) expand();
       if (e.key !== "Escape" || results.hidden || !results.childNodes.length) return;
       e.preventDefault();
       input.focus();
       results.hidden = true;
+      rememberControls();
     };
   }
   let timer;
@@ -2187,7 +2196,6 @@ function home() {
   if (!sets.length) return showFilters();
   display("library", "問題集");
   $("explore").querySelector("#custom").after($("learning"));
-  $("found").hidden = false;
   showSearch();
 }
 function showFilters() {
