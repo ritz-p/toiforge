@@ -75,6 +75,9 @@ async function run(engine) {
     await p.click("#preferences");
     await checkPanels(p, "#settings");
     await p.locator("#account-sync").waitFor();
+    const entries = await p.evaluate(() => history.length);
+    await p.click("#preferences");
+    assert.equal(await p.evaluate(() => history.length),entries);
     await p.goBack();
     await checkPanels(p, "#history");
     await p.click("#home");

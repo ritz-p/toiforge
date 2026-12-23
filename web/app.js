@@ -1008,7 +1008,7 @@ function navigate(view, replace = false, expanded = null) {
   if (view === "quiz") Object.assign(state, { id: session.id, pos });
   try {
     const path = address(view);
-    const same = history.state?.view === view && (!path || location.pathname === path);
+    const same = history.state?.view === view && (!path || location.pathname + location.search === path);
     if (replace || (view !== "quiz" && same))
       history.replaceState(state, "", path);
     else history.pushState(state, "", path);
