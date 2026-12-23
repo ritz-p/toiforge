@@ -46,27 +46,17 @@
 <p id="notice" role="status" hidden></p>
 <div id="intro">
 <div><h1 id="heading">{{if .Catalog}}問題集を選ぶ{{else}}今日の演習{{end}}</h1><p id="subtitle">{{if .Catalog}}出題数と問題集を選んでください。{{else}}条件を選んで、自分だけの問題セットをつくろう。{{end}}</p></div>
-<svg class="cards" width="225" viewBox="0 0 240 136" aria-hidden="true">
-<g stroke="#213743" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M44 111h164" opacity=".24"/>
-<g transform="rotate(-17 88 72)"><rect x="50" y="31" width="70" height="85" rx="9" fill="#ffb379"/><path fill="none" d="M62 48h30m-30 8h18m-18 8h33"/></g>
-<g transform="rotate(14 155 74)"><rect x="123" y="29" width="69" height="86" rx="9" fill="#71d6b7"/><path d="m151 77 9 9 20-27" fill="none" stroke-width="6"/></g>
-<g transform="rotate(-4 116 64)"><rect x="83" y="14" width="71" height="95" rx="10" fill="white"/><path d="M106 50c0-17 26-18 26-1 0 11-14 11-14 21" stroke-width="7" fill="none"/><circle cx="118" cy="84" r="3" fill="#213743"/></g>
-<path d="M27 42v14m-7-7h14m165-21 5-11m3 18 12-6m-9 15 10 2" fill="none"/>
-<circle cx="58" cy="17" r="4" fill="#71d6b7"/><circle cx="216" cy="91" r="5" fill="#ffb379"/>
-</g></svg>
 </div>
 <div id="loading" role="status">問題を読み込んでいます…</div>
 <section id="today" class="panel action-panel" hidden aria-label="今日の復習"></section>
 <section id="library" hidden aria-labelledby="heading">
-<div id="search-tools" class="panel">
-<label for="find">教材を検索</label>
-<div class="find-bar"><input id="find" type="search" autocomplete="off" placeholder="問題集・問題文・コマンド・#番号" maxlength="120">
+<div id="search-tools">
+<label for="find" class="visually-hidden">教材を検索</label>
+<div class="find-bar"><input id="find" type="search" autocomplete="off" placeholder="問題集・問題文・タグ・#番号を検索" maxlength="120">
 <button id="clear-find" type="button" hidden>クリア</button></div>
 <div id="found" aria-live="polite"></div>
 </div>
-<div class="library-tools panel">
-<button id="custom" type="button">条件を指定して解く</button>
+<div class="library-tools">
 {{if .Sets}}{{template "counts" "set-"}}{{end}}
 <p id="set-note" class="muted" role="status"></p>
 </div>
@@ -75,6 +65,9 @@
 <div class="category-options"></div>
 </fieldset>
 <div id="child-picks"></div>
+<details id="explore" class="study-guide">
+<summary>その他の演習・学習ガイド</summary>
+<button id="custom" type="button">条件を指定して解く</button>
 <section class="panel action-panel assessment" id="assessment" hidden aria-labelledby="assess-title">
 <div>
 <div class="assess-heading">
@@ -90,6 +83,7 @@
 <div><h2 id="mix-title"></h2><p id="mix-note" role="status"></p></div>
 <button type="button" class="primary" id="mix-start" aria-describedby="mix-note"></button>
 </div>
+</details>
 <div id="sets">
 {{range .Sets}}
 <article class="panel panel-rows book-card">

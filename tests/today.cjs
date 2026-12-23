@@ -16,7 +16,8 @@ const assert = require("node:assert/strict");
       const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goto(url);
       await p.waitForSelector("#today button");
-      assert.match(await p.innerText("#today"), /復習対象はありません/);
+      assert.equal(await p.innerText("#today h2"), "新しい問題");
+      assert.equal(await p.locator("#today p").count(),0);
       assert.equal(await p.innerText("#today button"), "4問を始める →");
       // Four missed concepts, four unseen peers and more new questions.
       await p.evaluate(() => {
@@ -44,7 +45,7 @@ const assert = require("node:assert/strict");
           return [style.padding, rows.size, card.scrollWidth <= card.clientWidth,
             btn.offsetWidth === card.clientWidth - 2 * parseFloat(style.paddingLeft)];
         });
-        assert.deepEqual(box, [mobile ? "16px" : "18px 24px", mobile ? 2 : 1, true, mobile]);
+        assert.deepEqual(box, [mobile ? "16px" : "20px 24px", mobile ? 2 : 1, true, mobile]);
       }
       await p.evaluate(() => {
         for (const q of bank.slice(8)) historyData[q.id] = { version: q.version, last: 5, streak: 1, due: 0 };
