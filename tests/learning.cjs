@@ -45,6 +45,7 @@ async function migration(browser) {
   await p.locator(".feedback").waitFor();
   await p.getByText("結果を見る").click();
   await p.click("#records");
+  await p.click(".history-trends > summary");
   assert.match(await p.locator("#history").innerText(), /復習/);
   await p.close();
 }
@@ -168,16 +169,18 @@ async function schedule(browser) {
   await p.click("#quiz .primary");
   await p.getByText("結果を見る").click();
   await p.click("#records");
+  await p.click(".history-trends > summary");
   const content = await p.locator("#history").innerText();
   for (const token of [
     "30 日以上",
     "応用",
     "判定保留",
-    "addition",
+    "足し算",
     "表示の比較",
     "100%",
   ])
     assert(content.includes(token), token);
+  await p.click("#preferences");
   const [file] = await Promise.all([
     p.waitForEvent("download"),
     p.getByText("JSON を保存").click(),
@@ -186,12 +189,15 @@ async function schedule(browser) {
   p.on("dialog", (d) => d.accept());
   await p.getByText("履歴を全削除").click();
   await p
-    .locator("#history input")
+    .locator("#settings input")
     .setInputFiles({
       name: "history.json",
       mimeType: "application/json",
       buffer: data,
     });
+  await p.waitForFunction(() => events.length > 0);
+  await p.click("#records");
+  await p.click(".history-trends > summary");
   await p.getByText("30 日以上").waitFor();
   const restored = await p.evaluate(
     (k) => JSON.parse(localStorage.getItem(k)),

@@ -41,7 +41,8 @@ const assert = require("node:assert/strict");
       await p.click("#home");
     }
     await p.click("#records");
-    await p.click(".weak-topics summary");
+    await p.click(".history-trends > summary");
+    await p.click("#history .weak-topics summary");
     assert.match(await p.innerText(".weak-topics"), /直近2回中2回誤答/);
   } finally {
     await browser.close();

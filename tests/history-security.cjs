@@ -30,9 +30,9 @@ async function run(engine) {
       ];
     });
     assert.deepEqual(result,[true,"test",["a"],1,true,true,true,true,true]);
-    await page.click("#records");
+    await page.click("#preferences");
     const limited = await page.evaluate(async () => {
-      const file = document.querySelector("#history input[type=file]");
+      const file = document.querySelector("#settings input[type=file]");
       let read = false, warning = "";
       const before = backup();
       window.alert = text => warning = text;

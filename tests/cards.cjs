@@ -30,7 +30,7 @@ async function checkPanels(page, ...selectors) {
       const text = node.firstElementChild.getBoundingClientRect();
       if (!near(rect.right-action.right, x+1) || action.height < 44 ||
           !near(text.left-rect.left,x+parseFloat(css.borderLeftWidth))) errors.push([selector,"insets"]);
-      if (compact ? (!near(action.left,text.left) || action.top < text.bottom+10)
+      if (compact && !node.classList.contains("no-review") ? (!near(action.left,text.left) || action.top < text.bottom+10)
                   : (action.left < text.right+10 || !near(action.top+action.height/2,rect.top+rect.height/2)))
         errors.push([selector,"placement"]);
       if (!button.disabled && getComputedStyle(button).backgroundColor !==
@@ -48,10 +48,11 @@ async function run(engine) {
     const p = await browser.newPage();
     await p.goto(url);
     await p.locator('#category-picks input[value="数学"]').check();
+    await p.click("#explore > summary");
     for (const width of [1100,741,740,375,320]) {
       await p.setViewportSize({width,height:800});
       await p.emulateMedia({colorScheme:width === 320 ? "dark" : "light"});
-      await checkPanels(p, "#today","#search-tools",".library-tools","#assessment","#mix",".book-card",".study-guide");
+      await checkPanels(p, "#today","#assessment","#mix",".book-card",".guide-content");
       assert.equal(await p.locator("#assess-summary").textContent(),"数学・2冊");
       await p.evaluate(() => $("assess-summary").textContent = "LongName".repeat(15)+"・106冊");
       await checkPanels(p, "#assessment");
@@ -71,7 +72,15 @@ async function run(engine) {
     await checkPanels(p, ".contents-list");
     await p.click("#records");
     await checkPanels(p, "#history");
+    assert.equal(await p.locator("#account-sync:visible").count(),0);
+    await p.click("#preferences");
+    await checkPanels(p, "#settings");
     await p.locator("#account-sync").waitFor();
+    const entries = await p.evaluate(() => history.length);
+    await p.click("#preferences");
+    assert.equal(await p.evaluate(() => history.length),entries);
+    await p.goBack();
+    await checkPanels(p, "#history");
     await p.click("#home");
     await p.click("#custom");
     await checkPanels(p, "#filters",".listing");

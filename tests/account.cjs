@@ -9,7 +9,7 @@ const answer = p => p.evaluate(() => {
   const item = deal({mode:"standard", shuffle:false, filter:{ids:[q.id]}})[0];
   started = performance.now();
   update(item, [item.choices[0].id]);
-  showHistory();
+  showSettings();
 });
 const wait = p => p.locator("#account-sync").waitFor();
 async function run(engine) {
@@ -22,7 +22,7 @@ async function run(engine) {
     p.on("dialog", d => d.accept());
     if (engine === chromium) p.device = await authenticator(p);
     else await p.addInitScript(()=>Object.defineProperty(window,"PublicKeyCredential",{value:undefined}));
-    await p.goto(site + "/history");
+    await p.goto(site + "/history?settings");
     await wait(p);
     return p;
   }
@@ -61,7 +61,7 @@ async function run(engine) {
     await a.getByText("同期済み",{exact:true}).waitFor();
     assert.equal(await count(a),1);
     const saved = await a.evaluate(() => backup());
-    await a.locator("#history input[type=file]").setInputFiles({
+    await a.locator("#settings input[type=file]").setInputFiles({
       name:"copy.json", mimeType:"application/json", buffer:Buffer.from(saved),
     });
     await a.getByText("同期済み",{exact:true}).waitFor();
@@ -105,7 +105,7 @@ async function run(engine) {
     assert.equal(await count(a),5);
     assert.equal(await a.evaluate(() => historyData[events[0].id].attempts),5);
     const tab = await a.context().newPage();
-    await tab.goto(site + "/history");
+    await tab.goto(site + "/history?settings");
     await wait(tab);
     let unblock, entered;
     const started = new Promise(resolve => { entered = resolve; });
