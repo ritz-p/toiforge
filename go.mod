@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/hashicorp/hcl/v2 v2.24.0
 	github.com/pelletier/go-toml/v2 v2.2.4
-	github.com/yuin/goldmark v1.7.17
+	github.com/yuin/goldmark v1.8.8
 	go.yaml.in/yaml/v3 v3.0.4
 	mvdan.cc/sh/v3 v3.12.0
 )
