@@ -21,6 +21,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     });
     await large.goto(url);
     await large.locator("#library").waitFor();
+    await large.click("#explore > summary");
     for (const view of ["library", "filters"]) {
       for (const [size, expected] of [
         ["10", 10],
@@ -60,7 +61,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       document.body.dataset.prerequisites=JSON.stringify({advanced:["pair-a","pair-b"]});
       libraryGuide(document.querySelector("#library"),"",{items:new Map()});
     });
-    const path = large.locator(".study-guide details").first();
+    const path = large.locator(".guide-content details").first();
     await path.locator("summary").first().click();
     const foundation = path.locator("li details").first();
     assert.equal(await foundation.locator("summary").innerText(),"先に確認する基礎 1問");
@@ -125,6 +126,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     await mixed.goto(url);
     const category = mixed.locator("#category-picks input");
     await mixed.locator("#library").waitFor();
+    await mixed.click("#explore > summary");
     assert.deepEqual(
       await mixed.locator(".category-options span").allTextContents(),
       ["すべて", "Math", "整数"],
@@ -137,7 +139,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       ["2 問", "1 問"],
     );
     // Both guide entry points must honor the category within the article book.
-    const guide = mixed.locator(".study-guide details").first();
+    const guide = mixed.locator(".guide-content details").first();
     await guide.locator("summary").first().click();
     await guide.getByRole("button", {name:/初級から始める/}).click();
     assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id).sort()), ["demo-add","demo-multiply"]);
@@ -157,6 +159,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
     await mixed.locator("#quiz").waitFor();
     assert.deepEqual(await mixed.evaluate(() => round.map((q) => q.id)), ids);
     await mixed.goBack();
+    if (await mixed.isVisible("#explore:not([open])")) await mixed.click("#explore > summary");
     await mixed.locator("#mix").waitFor();
     assert(await category.nth(1).isChecked());
     assert.equal(await mixed.inputValue("#set-n"), "2");
@@ -198,6 +201,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goto(url);
       const cards = p.locator("#sets .set");
       await p.locator("#library").waitFor();
+      await p.click("#explore > summary");
       assert.deepEqual(await cards.locator("strong").allTextContents(), [
         "計算の練習",
         "奇数の見分け方",
@@ -274,9 +278,9 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.click("#home");
       await cards.first().press("Enter");
       for (const [index, answer] of ["6", "12 個"].entries()) {
-        assert.equal(await p.innerText("#quiz .set-title"), "計算の練習");
+        assert.equal(await p.textContent("#quiz .set-title"), "計算の練習");
         assert.match(
-          await p.innerText("#quiz .muted"),
+          await p.textContent(".question-meta .muted"),
           new RegExp("#" + (index + 1) + "$"),
         );
         assert.equal(
@@ -289,7 +293,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       }
       assert.equal(await p.innerText("#quiz h2"), "2 問中 1 問正解");
       await p.getByText("間違えた 1 問を解き直す").click();
-      assert.equal(await p.innerText("#quiz .set-title"), "計算の練習");
+      assert.equal(await p.textContent("#quiz .set-title"), "計算の練習");
       assert.equal(await p.innerText("#quiz .row b"), "問題 1 / 1");
       await p.locator(".option").first().click();
       await p.click("#quiz .primary");
@@ -301,7 +305,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       );
       await p.reload();
       await cards.nth(1).click();
-      assert.match(await p.innerText("#quiz .muted"), /#3$/);
+      assert.match(await p.textContent(".question-meta .muted"), /#3$/);
       assert.equal(await p.innerText("#quiz .row b"), "問題 1 / 1");
       await p.click("#home");
       await cards.first().click();

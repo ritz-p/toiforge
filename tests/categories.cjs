@@ -21,6 +21,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
         p.evaluate(() => round.map((q) => q.number).sort((a, b) => a - b));
       await p.goto(url);
       await p.waitForSelector("#library");
+      if (await p.isVisible("#explore:not([open])")) await p.click("#explore > summary");
       assert.deepEqual(await parent.locator("span").allInnerTexts(), [
         "すべて", "Math", "練習",
       ]);
@@ -45,6 +46,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goBack();
       await p.reload();
       await p.waitForSelector("#library");
+      if (await p.isVisible("#explore:not([open])")) await p.click("#explore > summary");
       assert.equal(await child.locator("input:checked").inputValue(), "基礎");
       await pick(parent, "練習");
       assert.equal(await child.locator("input:checked").inputValue(), "");

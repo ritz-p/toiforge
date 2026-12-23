@@ -222,7 +222,8 @@ const accountSync = (() => {
   function requireVerification() {
     proof = null;
     message("本人確認の後に、もう一度操作してください。");
-    if (!$("history").hidden) showHistory();
+    if (!$("settings").hidden) showSettings();
+    else if (!$("history").hidden) showHistory();
   }
   function recoveryDialog(secret) {
     return new Promise(resolve => {
@@ -293,7 +294,7 @@ const accountSync = (() => {
         result = await send("auth/finish",{flow,credential:credential.toJSON()});
       }
       if (result.recovery) await recoveryDialog(result.recovery);
-      location.replace("/history");
+      location.replace("/history?settings");
     } catch (err) {
       if (err.status === 403 && account) return requireVerification();
       message(err.status === 429 ? "しばらく待ってからお試しください。" :
@@ -307,7 +308,7 @@ const accountSync = (() => {
     try {
       const data = await send("recovery",{});
       await recoveryDialog(data.recovery);
-      location.replace("/history");
+      location.replace("/history?settings");
     } catch { requireVerification(); }
     finally { busy = false; }
   }
@@ -326,7 +327,7 @@ const accountSync = (() => {
       localStorage.removeItem(key);
       localStorage.removeItem(key + ":pause");
       if (own()) localStorage.removeItem(marker);
-      location.replace("/history");
+      location.replace("/history?settings");
     } catch { message("ログアウトできませんでした。接続を確認してください。"); }
   }
   async function erase() {
@@ -338,7 +339,7 @@ const accountSync = (() => {
       clearTimeout(timer);
       clearSessions();
       install(read(await response.text()), false);
-      location.replace("/history");
+      location.replace("/history?settings");
     } catch (error) {
       if (error.status === 403) return requireVerification();
       message("削除できませんでした。最新の履歴を確認して再試行してください。");
@@ -354,14 +355,15 @@ const accountSync = (() => {
   async function refresh() {
     await flush();
     applyPreferences();
-    if (!$("history").hidden) showHistory();
+    if (!$("settings").hidden) showSettings();
+    else if (!$("history").hidden) showHistory();
   }
   function toggle() {
     paused = !paused;
     localStorage.setItem(key + ":pause", paused ? "1" : "0");
     if (paused) {
       message("同期を停止中です。変更はこの端末に保存します。");
-      showHistory();
+      showSettings();
     } else refresh();
   }
   function protect(purpose, label, action, style) {
@@ -385,7 +387,7 @@ const accountSync = (() => {
         localStorage.removeItem(key);
         localStorage.removeItem(marker);
       }
-      location.replace("/history");
+      location.replace("/history?settings");
     } catch (error) {
       if (error.status === 403) return requireVerification();
       message("操作を完了できませんでした。再読み込みしてください。");
