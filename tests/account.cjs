@@ -1,5 +1,6 @@
 const {chromium, firefox} = require("playwright");
 const assert = require("node:assert/strict");
+const {authenticator} = require("./passkeys.cjs");
 const site = process.env.URL;
 const click = (p, name) => p.getByRole("button", {name, exact:true}).click();
 const count = p => p.evaluate(() => events.length);
@@ -12,22 +13,15 @@ const answer = p => p.evaluate(() => {
 });
 const wait = p => p.locator("#account-sync").waitFor();
 async function run(engine) {
-  const browser = await engine.launch(), id = Date.now(), errors = [];
+  const browser = await engine.launch(), errors = [];
   async function device() {
     const context = await browser.newContext({viewport:{width:375,height:812}});
     const p = await context.newPage();
     p.setDefaultTimeout(15000);
     p.on("pageerror", e => errors.push(e.message));
     p.on("dialog", d => d.accept());
-    await p.route("**/*", route => {
-      const url = new URL(route.request().url());
-      if (url.origin === site) return route.continue();
-      if (!["accounts.google.com","github.com"].includes(url.hostname)) return route.abort();
-      const params = url.searchParams, target = new URL(params.get("redirect_uri"));
-      target.searchParams.set("state", params.get("state"));
-      target.searchParams.set("code", id + "." + params.get("code_challenge"));
-      return route.fulfill({status:302, headers:{location:target.href}});
-    });
+    if (engine === chromium) p.device = await authenticator(p);
+    else await p.addInitScript(()=>Object.defineProperty(window,"PublicKeyCredential",{value:undefined}));
     await p.goto(site + "/history");
     await wait(p);
     return p;
@@ -45,7 +39,18 @@ async function run(engine) {
       localStorage.setItem("toideck:history:v1:old",JSON.stringify({dirty:true}));
       localStorage.setItem("toideck:history:v1:expired",JSON.stringify({dirty:true,savedAt:1}));
     });
-    await auth(a,"Google でログイン");
+    if (engine === firefox) {
+      await a.getByText(/このブラウザではパスキー/).waitFor();
+      assert.equal(await count(a),1);
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    await click(a,"パスキーを作成");
+    const code = await a.locator("dialog.recovery code").innerText();
+    assert.match(code,/^[a-f0-9-]{55}$/);
+    await auth(a,"保存しました");
+    assert.ok(await a.evaluate(v=>![location.href,JSON.stringify(localStorage),JSON.stringify(sessionStorage),
+      document.body.textContent].some(s=>s.includes(v)),code));
     assert.ok(await a.evaluate(() => JSON.parse(localStorage.getItem("toideck:history:v1:old")).savedAt));
     assert.equal(await a.evaluate(() => localStorage.getItem("toideck:history:v1:expired")),null);
     assert.equal(await count(a),0);
@@ -66,20 +71,19 @@ async function run(engine) {
       return $("choiceShuffle").checked;
     });
     assert.equal(await a.evaluate(() => sync.flush()),true);
-    await a.route("**/api/session", async route => {
-      const response = await route.fetch();
-      await route.fulfill({response, json:{...await response.json(), recent:false}});
-    });
-    await a.reload();
-    await wait(a);
-    assert.equal(await a.getByRole("button",{name:"クラウド履歴を削除"}).count(),0);
-    await a.unroute("**/api/session");
-    await auth(a,"本人確認してGitHub を連携");
-    assert.equal(await count(a),1);
-    await auth(a,"GitHub を連携");
-    assert.match(await a.locator("#account-sync h3").innerText(), /GitHub.*Google|Google.*GitHub/);
+    const manage = async p => {
+      const details = p.locator("#account-sync details:first-of-type");
+      if (!await details.evaluate(d=>d.open)) await details.locator("summary").click();
+    };
+    await manage(a);
+    await auth(a,"本人確認してパスキーを追加");
+    const [primary] = await a.device.credentials();
+    await a.device.remove();
+    a.device = await authenticator(a);
+    await auth(a,"パスキーを追加");
     const b = await device();
-    await auth(b,"GitHub でログイン");
+    await b.device.add(primary);
+    await auth(b,"パスキーでログイン");
     assert.equal(await count(b),1);
     assert.equal(await b.evaluate(() => $("choiceShuffle").checked),choiceSetting);
     assert.equal(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
@@ -124,7 +128,7 @@ async function run(engine) {
     await tab.close();
     await click(b,"同期を停止");
     await answer(b);
-    await a.locator("#account-sync details:first-of-type summary").click();
+    await manage(a);
     await auth(a,"本人確認してクラウド履歴を削除");
     await Promise.all([a.waitForEvent("load"),click(a,"クラウド履歴を削除")]);
     await wait(a);
@@ -132,10 +136,12 @@ async function run(engine) {
     await Promise.all([b.waitForEvent("load"),click(b,"同期を再開")]);
     await wait(b);
     assert.equal(await count(b),0);
-    await auth(a,"本人確認してGitHub の連携を解除");
-    await Promise.all([a.waitForEvent("load"),click(a,"GitHub の連携を解除")]);
+    await manage(a);
+    const remove = a.getByRole("button",{name:"本人確認してこのパスキーを削除",exact:true}).first();
+    await Promise.all([a.waitForEvent("load"),remove.click()]);
     await wait(a);
-    await a.getByRole("button",{name:"本人確認してGitHub を連携",exact:true}).waitFor();
+    await Promise.all([a.waitForEvent("load"),click(a,"このパスキーを削除")]);
+    await wait(a);
     assert.equal(await b.evaluate(() => sync.flush()),false);
     await Promise.all([a.waitForEvent("load"),click(a,"ログアウト")]);
     await wait(a);
@@ -151,7 +157,7 @@ async function run(engine) {
     await wait(a);
     assert.equal(await count(a),1);
     assert.deepEqual(errors,[]);
-    console.log(engine.name(), "guest, login, explicit import, link, offline, pause, concurrency, delete, logout passed");
+    console.log(engine.name(), "guest, login, explicit import, multiple keys, offline, pause, concurrency, delete, logout passed");
   } catch (err) {
     for (const context of browser.contexts()) {
       for (const p of context.pages()) console.error(new URL(p.url()).pathname,await p.locator("#account-sync").allTextContents(),errors);

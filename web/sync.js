@@ -4,10 +4,8 @@
 const accountSync = (() => {
   const guest = "toideck:history:v1", marker = "toideck:account";
   const options = ["shuffle", "choiceShuffle", "varyLayout", "varyDecoration", "retrieval"];
-  const names = {google:"Google", github:"GitHub"};
-  const result = new URLSearchParams(location.search).get("account");
-  let proof;
-  let account, providers = [], linked = [], paused = false, unavailable = false;
+  let proof, busy = false;
+  let account, registration, paused = false, unavailable = false;
   let generation, preferences, timer, running, status, ready = false;
   const empty = () => ({schema:2, records:Object.create(null), archived:[], events:[]});
   const combine = (a, b) => mergeHistory(a, b, defaults.review);
@@ -97,7 +95,7 @@ const accountSync = (() => {
       const previous = localStorage.getItem(marker);
       if (info.account) localStorage.setItem(marker, info.account);
       else if (previous) localStorage.removeItem(marker);
-      ({providers, linked, account, proof} = info);
+      ({registration, account, proof} = info);
       if (previous && previous !== account) {
         // Keep only unsent answers for the next sign-in by the same user.
         const prior = guest + ":" + previous;
@@ -226,17 +224,92 @@ const accountSync = (() => {
     message("本人確認の後に、もう一度操作してください。");
     if (!$("history").hidden) showHistory();
   }
-  async function login(provider, verify = null) {
-    if (account && !verify && !confirm(names[provider] + " でもこの履歴にログインできるようにしますか？")) return;
+  function recoveryDialog(secret) {
+    return new Promise(resolve => {
+      const dialog = el("dialog", undefined, "recovery");
+      const title = el("h3", secret ? "復旧キーを保存してください" : "復旧キーで再登録");
+      title.id = "recovery-title";
+      dialog.setAttribute("aria-labelledby",title.id);
+      dialog.append(title);
+      const field = el("input");
+      field.autocomplete = "off";
+      field.spellcheck = false;
+      field.type = "password";
+      field.maxLength = 80;
+      field.setAttribute("aria-label","復旧キー");
+      const note = el("p");
+      note.setAttribute("role","status");
+      if (secret) {
+        dialog.append(el("p","このキーでアカウントを復旧できます。表示は今回だけです。安全な場所に保管し、他の人には渡さないでください。"),
+          el("code",secret),button("コピー",async () => {
+            try { await navigator.clipboard.writeText(secret); note.textContent = "コピーしました"; }
+            catch { note.textContent = "キーを選択してコピーしてください"; }
+          }));
+      } else {
+        dialog.append(el("p","新しいパスキーで本人確認が完了すると、これまでの全パスキーと復旧キーが無効になり、全端末からログアウトします。学習履歴は引き継ぎます。"),field);
+      }
+      const controls = el("div",undefined,"actions");
+      controls.append(button(secret ? "保存しました" : "新しいパスキーを作成",()=> {
+        if (!secret && !/^[0-9a-f]{48}$/i.test(field.value.replace(/[ -]/g,""))) {
+          note.textContent = "復旧キーを確認してください。";
+          return;
+        }
+        close(secret ? null : field.value);
+      },"primary"));
+      if (!secret) controls.append(button("キャンセル",()=>close(null)));
+      function hide() { close(null); }
+      function close(value) {
+        window.removeEventListener("pagehide",hide);
+        field.value = "";
+        dialog.close();
+        dialog.remove();
+        resolve(value);
+      }
+      dialog.oncancel = event => { event.preventDefault(); if (!secret) close(null); };
+      window.addEventListener("pagehide",hide);
+      dialog.append(note,controls);
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  const send = async (path,data) => (await api(path,"POST",{"Content-Type":"application/json"},
+    JSON.stringify(data))).json();
+  async function login(intent,purpose) {
+    if (busy) return;
+    busy = true;
     try {
-      const headers = verify ? {"X-Verify":"1","X-Purpose":verify} : account ? {"X-Link":"1"} : {};
-      const response = await api("auth/" + provider, "POST", headers);
-      const {url} = await response.json();
-      location.assign(url);
-    } catch (error) {
-      if (error.status === 403 && account) return requireVerification();
-      message("ログインを開始できません。再読み込みしてください。");
-    }
+      const key = intent === "recover" ? await recoveryDialog() : undefined;
+      if (intent === "recover" && !key) return;
+      if (account && running) await running;
+      let result = await send("auth/start",{intent,purpose,key});
+      while (result.options) {
+        const {flow,options} = result;
+        const create = !!options.rp;
+        message(create ? "パスキーを作成後、同じキーで本人確認をしてください。" : "端末で本人確認してください。");
+        const publicKey = create ? PublicKeyCredential.parseCreationOptionsFromJSON(options)
+          : PublicKeyCredential.parseRequestOptionsFromJSON(options);
+        const credential = await navigator.credentials[create ? "create" : "get"]({publicKey});
+        result = await send("auth/finish",{flow,credential:credential.toJSON()});
+      }
+      if (result.recovery) await recoveryDialog(result.recovery);
+      location.replace("/history");
+    } catch (err) {
+      if (err.status === 403 && account) return requireVerification();
+      message(err.status === 429 ? "しばらく待ってからお試しください。" :
+        err.name === "NotAllowedError" ? "本人確認をキャンセルしたか、パスキーが利用できません。" :
+        "認証を完了できませんでした。入力と端末の設定を確認して再試行してください。");
+    } finally { busy = false; }
+  }
+  async function rotate() {
+    if (busy || !confirm("古い復旧キーを無効にし、新しいキーを発行しますか？")) return;
+    busy = true;
+    try {
+      const data = await send("recovery",{});
+      await recoveryDialog(data.recovery);
+      location.replace("/history");
+    } catch { requireVerification(); }
+    finally { busy = false; }
   }
   async function allowLogout() {
     if (!paused) await flush();
@@ -257,7 +330,7 @@ const accountSync = (() => {
     } catch { message("ログアウトできませんでした。接続を確認してください。"); }
   }
   async function erase() {
-    if (!confirm("全端末のアカウント履歴と学習設定を削除します。ゲスト履歴とログイン連携は残ります。続けますか？")) return;
+    if (!confirm("全端末のアカウント履歴と学習設定を削除します。ゲスト履歴とパスキーは残ります。続けますか？")) return;
     try {
       if (running) await running;
       const current = await api("history");
@@ -294,15 +367,12 @@ const accountSync = (() => {
   function protect(purpose, label, action, style) {
     return button((proof === purpose ? "" : "本人確認して") + label, () => {
       if (proof === purpose) return action();
-      const via = linked.find(p => providers.includes(p) && purpose !== "unlink-" + p);
-      if (!via) return message("操作を確認できるログイン方法がありません。");
-      if (confirm(names[via] + " で「" + label + "」の本人確認をします。戻ったらもう一度操作してください。"))
-        login(via, purpose);
+      login("verify", purpose);
     }, style);
   }
   async function revoke(path) {
     if (path === "devices" && !await allowLogout()) return;
-    if (!confirm(path === "account" ? "退会するとクラウドの履歴・アカウント・全連携とこの端末の未送信回答を削除します。元に戻せません。退会しますか？" : "選択した操作を実行しますか？")) return;
+    if (!confirm(path === "account" ? "退会するとクラウドの履歴・アカウント・全パスキーとこの端末の未送信回答を削除します。元に戻せません。退会しますか？" : "選択した操作を実行しますか？")) return;
     try {
       const response = await api(path, "DELETE");
       if (path === "devices" || path === "account") {
@@ -328,24 +398,35 @@ const accountSync = (() => {
         if (!item.active) row.append(protect("sessions","このログインを終了",()=>revoke("devices/"+item.handle)));
         box.append(row);
       }
-      const actions = {login:"ログイン",verify:"本人確認",link:"連携",unlink:"連携解除"};
+      box.append(el("h4","登録済みパスキー"));
+      for (const item of data.keys) {
+        const row = el("p",when(item.created)+" ・ "+item.ref.slice(0,8));
+        if (data.keys.length > 1)
+          row.append(protect("remove-"+item.ref,"このパスキーを削除",()=>revoke("keys/"+item.ref)));
+        box.append(row);
+      }
+      const actions = {register:"新規登録",login:"ログイン",verify:"本人確認",add:"パスキー追加",recover:"アカウント復旧"};
       box.append(el("h4","最近の操作"));
-      for (const event of data.log)
-        box.append(el("p", when(event.at)+" ・ "+names[event.provider]+" ・ "+actions[event.kind]));
+      for (const event of data.log) box.append(el("p",when(event.at)+" ・ "+actions[event.kind]));
     } catch { message("端末情報を取得できませんでした。"); }
   }
   function render(panel) {
     const box = el("section", undefined, "weak-topics");
     box.id = "account-sync";
     const actions = el("div", undefined, "actions");
-    box.append(el("h3", account ? linked.map(p => names[p]).join("・") + " でログイン中" : "端末間の同期"));
-    if (result === "registration-unavailable") box.append(el("p","現在、新規登録を受け付けていません。"));
-    if (result === "failed" || result === "conflict") {
-      box.append(el("p", result === "conflict" ? "別のアカウントに連携済みです。" : "認証を完了できませんでした。"));
+    box.append(el("h3", account ? "パスキーでログイン中" : "端末間の同期"));
+    const supported = window.isSecureContext && window.PublicKeyCredential?.parseCreationOptionsFromJSON
+      && PublicKeyCredential.parseRequestOptionsFromJSON && PublicKeyCredential.prototype.toJSON;
+    if (!account && !unavailable) {
+      box.append(el("p","新しい回答と学習設定を同期します。ゲスト履歴は、取り込みを選ぶまで送信されません。"));
+      if (!supported) box.append(el("p","このブラウザではパスキーを利用できません。ゲストで学習できます。"));
+      else {
+        if (registration) actions.append(button("パスキーを作成",()=>login("register"),"primary"));
+        else box.append(el("p","現在、新規登録を停止しています。"));
+        actions.append(button("パスキーでログイン",()=>login("login")),
+          button("復旧キーを使う",()=>login("recover")));
+      }
     }
-    if (!account && !unavailable) box.append(el("p", providers.length
-      ? "ログインすると、新しい回答と学習設定を同期します。今あるゲスト履歴は、取り込みを選ぶまで送信されません。"
-      : "ログインが設定されていません。ゲストで学習できます。"));
     const note = el("p", status || "");
     note.id = "sync-status";
     note.setAttribute("role", "status");
@@ -354,11 +435,6 @@ const accountSync = (() => {
       if (!paused) actions.append(button("今すぐ同期", refresh, "primary"));
       actions.append(button(paused ? "同期を再開" : "同期を停止", toggle));
       if (localStorage.getItem(guest)) actions.append(button("ゲスト履歴を取り込む", importGuest));
-    }
-    for (const provider of providers) {
-      if (!account) actions.append(button(names[provider]+" でログイン", () => login(provider)));
-      else if (!linked.includes(provider))
-        actions.append(protect("link", names[provider]+" を連携", () => login(provider)));
     }
     if (account) {
       actions.append(button("ログアウト", logout));
@@ -369,8 +445,8 @@ const accountSync = (() => {
         if (controls.open && !list.childElementCount) devices(list);
       });
       controls.append(list,protect("sessions","全端末でログアウト",()=>revoke("devices")));
-      for (const p of linked) if (linked.some(q=>q!==p && providers.includes(q)))
-        controls.append(protect("unlink-"+p,names[p]+" の連携を解除",()=>revoke("identities/"+p)));
+      controls.append(protect("add","パスキーを追加",()=>login("add")),
+        protect("rotate","復旧キーを再発行",rotate));
       controls.append(protect("history","クラウド履歴を削除",erase,"wrong"));
       controls.append(protect("account","退会してデータを削除",()=>revoke("account"),"wrong"));
       if (proof) controls.open = true;
@@ -378,9 +454,9 @@ const accountSync = (() => {
     }
     const policy = el("details");
     policy.append(el("summary","データの保存と削除について"),
-      el("p","ログイン時は連携先の識別子、ブラウザ種別、操作日時を保存します。学習履歴と設定は端末とクラウドに保存し、端末間の同期と復習に使います。ゲスト履歴は取り込むまで端末内だけに残ります。"),
+      el("p","登録時はランダムなID、パスキーの公開鍵と識別子、復旧キーのハッシュ、ブラウザ種別、操作日時を保存します。学習履歴と設定は端末とクラウドに保存し、端末間の同期と復習に使います。ゲスト履歴は取り込むまで端末内だけに残ります。"),
       el("p","セッションは最長30日、操作履歴は直近20件・最長90日です。アカウントの端末内履歴は保存から7日経過後の起動時に未送信分も削除します。同期停止前に JSON を保存してください。"),
-      el("p","長期未利用でもアカウントとクラウド履歴は自動削除しません。退会時に連携と履歴を削除します。他端末のコピーや書き出したファイルは個別に削除してください。共有端末ではログアウトし、共有端末モードを使ってください。"));
+      el("p","長期未利用でもアカウントとクラウド履歴は自動削除しません。退会時にパスキーの登録と履歴を削除します。他端末のコピーや書き出したファイルは個別に削除してください。共有端末ではログアウトし、共有端末モードを使ってください。"));
     box.append(policy);
     panel.prepend(box);
   }

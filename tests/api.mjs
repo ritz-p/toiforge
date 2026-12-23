@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 const origin = process.env.URL;
-const id = Date.now();
+import {createRequire} from "node:module";
+const require = createRequire(import.meta.url);
+const {chromium} = require("playwright");
+const {authenticator,perform} = require("./passkeys.cjs");
 const packet = {schema:2, generation:"0", records:{}, events:[], archived:[]};
 const cookie = response => response.headers.getSetCookie().map(c => c.split(";")[0]).filter(c => !c.endsWith("=")).join("; ");
 async function request(path, session = {}, method = "GET", extra = {}, body) {
@@ -14,66 +17,54 @@ async function request(path, session = {}, method = "GET", extra = {}, body) {
   assert.match(res.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
   return res;
 }
-async function begin(provider, user, verify = false) {
-  const res = await request("auth/" + provider, user, "POST", verify ? {"X-Verify":"1","X-Purpose":verify === true ? "history" : verify} : user ? {"X-Link":"1"} : {});
-  assert.equal(res.status, 200);
-  const params = new URL((await res.json()).url).searchParams;
-  assert.equal(params.get("code_challenge_method"), "S256");
-  assert.equal(params.get("redirect_uri"), origin + "/api/callback/" + provider);
-  const session = {cookie:[user?.cookie, cookie(res)].filter(Boolean).join("; ")};
-  const query = "?state=" + params.get("state") + "&code=" + id + "." + params.get("code_challenge");
-  return {session, query};
-}
-async function signin(provider, user, expected = "signed-in") {
-  const {session,query} = await begin(provider, user);
-  const path = "callback/" + provider + query;
-  const res = await request(path, session);
-  assert.equal(res.status, 303);
-  assert.equal(res.headers.get("Location"), "/history?account=" + expected);
-  assert.equal((await request(path, session)).headers.get("Location"), "/history?account=failed");
-  if (expected === "conflict") return;
-  assert.match(res.headers.get("Set-Cookie"), /HttpOnly/);
-  const logged = {cookie:cookie(res)};
-  const info = await (await request("session", logged)).json();
-  assert.ok(info.account);
-  return {...logged, ...info};
-}
 
-assert.equal((await request("history")).status, 401);
-assert.equal((await request("auth/google", {}, "POST", {Origin:"https://external.invalid"})).status, 403);
-const {query,session} = await begin("google");
-for (const [provider, browser] of [["github",session],["google",{}]]) {
-  const res = await request("callback/" + provider + query, browser);
-  assert.equal(res.headers.get("Location"), "/history?account=failed");
+const browser = await chromium.launch();
+try {
+async function device() {
+  const p = await browser.newPage();
+  await p.route("**/*",r => r.fulfill({contentType:"text/html",body:"test"}));
+  await p.goto(origin);
+  await authenticator(p);
+  return p;
 }
-let google = await signin("google");
-const github = await signin("github");
-assert.notEqual(google.account, github.account);
-assert.equal((await request("auth/github", google, "POST")).status, 409);
-async function confirmFor(user, purpose, via="google") {
-  const {session,query} = await begin(via,user,purpose);
-  const res = await request("callback/"+via+query, session);
-  assert.equal(res.headers.get("Location"),"/history?account=verified");
-  return {...user,cookie:cookie(res)};
-}
-assert.equal((await request("auth/github", google, "POST", {"X-Link":"1"})).status,403);
-google = await confirmFor(google,"link");
-await signin("github", google, "conflict");
-assert.equal((await request("auth/github", google, "POST", {"X-Verify":"1"})).status,409);
-assert.equal((await request("auth/google", google, "POST", {"X-Verify":"1","X-Link":"1"})).status,409);
-const mismatch = await begin("google", google, true);
-const failed = await request("callback/google" + mismatch.query.replace("code=" + id, "code=" + (id+1)), mismatch.session);
-assert.equal(failed.headers.get("Location"),"/history?account=failed");
-const proof = await begin("google", google, true);
-const verified = await request("callback/google" + proof.query, proof.session);
-assert.equal(verified.headers.get("Location"),"/history?account=verified");
-assert.equal((await request("history", google)).status,401);
-google = {...google,cookie:cookie(verified)};
-assert.equal((await request("history", google)).status,204);
 const headers = {"Content-Type":"application/json"};
+const post = (path,user,data) => request(path,user,"POST",headers,data);
+async function ceremony(p,intent,user={},extra={}) {
+  let res = await post("auth/start",user,{intent,...extra});
+  assert.equal(res.status,200,intent+" start");
+  do {
+    const {options,flow} = await res.json();
+    const ctx = {...user,cookie:[user.cookie,cookie(res)].filter(Boolean).join("; ")};
+    const payload = {flow,credential:await perform(p,options)};
+    assert.equal((await post("auth/finish",user,payload)).status,400);
+    res = await post("auth/finish",ctx,payload);
+    assert.equal(res.status,200,intent+" finish");
+    assert.ok([400,401].includes((await post("auth/finish",ctx,payload)).status));
+    if (!options.rp) break;
+  } while (true);
+  const result = await res.json();
+  assert.match(res.headers.get("Set-Cookie"),/HttpOnly/);
+  return {...result,cookie:cookie(res)};
+}
+const a=await device(), b=await device(), c=await device();
+const signin = () => ceremony(a,"login");
+const confirmFor = (user,purpose) => ceremony(a,"verify",user,{purpose});
+assert.equal((await request("history")).status,401);
+assert.equal((await request("auth/start",{},"POST",{Origin:"https://external.invalid"})).status,403);
+assert.equal((await post("auth/start",{},{intent:"recover",key:"0".repeat(48)})).status,400);
+let first = await ceremony(a,"register");
+const second = await ceremony(b,"register");
+assert.notEqual(first.account,second.account);
+assert.ok(first.recovery && first.recovery !== second.recovery);
+assert.equal((await post("auth/start",first,{intent:"add"})).status,403);
+assert.equal((await post("recovery",first,{})).status,403);
+const original = first;
+first = await confirmFor(first,"history");
+assert.equal((await request("history", original)).status,401);
+assert.equal((await request("account",first,"DELETE")).status,403);
 const fresh = {...headers, "If-None-Match":"*"};
-assert.equal((await request("history", google, "PUT", headers, packet)).status, 428);
-assert.equal((await request("history", google, "PUT", fresh, {...packet, events:[{}]})).status, 400);
+assert.equal((await request("history", first, "PUT", headers, packet)).status, 428);
+assert.equal((await request("history", first, "PUT", fresh, {...packet, events:[{}]})).status, 400);
 const record = {version:1, attempts:1, correct:1, streak:1, last:1, due:2};
 const event = {id:"q", version:1, at:1, duration_ms:1, concept_id:"", format:"standard", layout:"vertical",
   decoration:"plain", first:true, correct:true, related:false, retrieval:false, order:[]};
@@ -84,49 +75,69 @@ for (const fields of [
   {events:[{...event,order:Array(257).fill("x")}]},
   {events:[{...event,extra:"not a history field"}]},
   {preferences:{at:1,values:[true,true,true,true,true],extra:"not a preference"}},
-]) assert.equal((await request("history", google, "PUT", fresh, {...packet,...fields})).status,400);
+]) assert.equal((await request("history", first, "PUT", fresh, {...packet,...fields})).status,400);
 const snapshot = {...packet,records:{q:record},events:[event],archived:[{...record,id:"old"}]};
-assert.equal((await request("history", google, "PUT", fresh, snapshot)).status, 204);
-assert.equal((await request("history", google, "PUT", fresh, packet)).status, 412);
-assert.equal((await request("history", github)).status, 204);
-assert.equal((await request("history", {...github,account:google.account})).status, 401);
-const saved = await request("history", google);
+assert.equal((await request("history", first, "PUT", fresh, snapshot)).status, 204);
+assert.equal((await request("history", first, "PUT", fresh, packet)).status, 412);
+assert.equal((await request("history", second)).status, 204);
+assert.equal((await request("history", {...second,account:first.account})).status, 401);
+const saved = await request("history", first);
 assert.deepEqual(await saved.json(), snapshot);
 const match = {...headers, "If-Match":saved.headers.get("ETag")};
 for (const change of [packet, {events:[]}, {events:[{...event,correct:false}]}, {records:{}}, {archived:[]}])
-  assert.equal((await request("history",google,"PUT",match,{...snapshot,...change})).status,409);
-const updated = await request("history",google,"PUT",match,{...snapshot,
+  assert.equal((await request("history",first,"PUT",match,{...snapshot,...change})).status,409);
+const updated = await request("history",first,"PUT",match,{...snapshot,
   records:{q:{...record,version:2}}, archived:[...snapshot.archived,{...record,id:"q"}]});
 assert.equal(updated.status,204);
 match["If-Match"] = updated.headers.get("ETag");
-assert.equal((await request("history",google,"GET",{"If-None-Match":match["If-Match"]})).status,304);
-const clear = await request("history", google, "DELETE", match);
+assert.equal((await request("history",first,"GET",{"If-None-Match":match["If-Match"]})).status,304);
+
+first = await confirmFor(first,"rotate");
+const rotated = await (await post("recovery",first,{})).json();
+assert.ok(rotated.recovery && rotated.recovery !== original.recovery);
+assert.equal((await post("recovery",first,{})).status,403);
+assert.equal((await post("auth/start",{},{intent:"recover",key:original.recovery})).status,400);
+const another = await signin();
+const recovered = await ceremony(c,"recover",{},{key:rotated.recovery});
+assert.equal(recovered.account,first.account);
+assert.ok(recovered.recovery && recovered.recovery !== rotated.recovery);
+assert.equal((await post("auth/start",{},{intent:"recover",key:rotated.recovery})).status,400);
+for (const old of [first,another]) assert.equal((await request("history",old)).status,401);
+assert.equal((await request("history",recovered)).status,200);
+assert.equal((await request("history",recovered,"DELETE",match)).status,403);
+const stale = await post("auth/start",{},{intent:"login"});
+const {flow,options} = await stale.json();
+assert.equal((await post("auth/finish",{cookie:cookie(stale)},{flow,credential:await perform(a,options)})).status,400);
+first = await ceremony(c,"verify",recovered,{purpose:"history"});
+const clear = await request("history", first, "DELETE", match);
 assert.equal(clear.status, 200);
 assert.notEqual((await clear.json()).generation, "0");
-assert.equal((await request("history", google, "PUT", match, packet)).status, 412);
-assert.equal((await request("history", google, "PUT", {...headers,"If-Match":clear.headers.get("ETag")}, packet)).status, 412);
-assert.equal((await request("logout", google, "POST")).status, 204);
-assert.equal((await request("history", google)).status, 401);
-assert.equal((await signin("google")).account, google.account);
-let owner = await signin("google");
-for (let i=0;i<5;i++) owner = await signin("google");
+assert.equal((await request("history", first, "PUT", match, packet)).status, 412);
+assert.equal((await request("history", first, "PUT", {...headers,"If-Match":clear.headers.get("ETag")}, packet)).status, 412);
+assert.equal((await request("logout", first, "POST")).status, 204);
+assert.equal((await request("history", first)).status, 401);
+
+const login = () => ceremony(c,"login");
+let owner = await login();
+assert.equal(owner.account,first.account);
+for (let i=0;i<5;i++) owner = await login();
 const devices = async user => (await request("devices",user)).json();
 const info = await devices(owner);
 assert.equal(info.devices.length,5);
 assert.ok(info.log.length > 0 && !JSON.stringify(info).includes("token_hash"));
 const other = info.devices.find(d => !d.active);
 assert.equal((await request("devices/"+other.handle,owner,"DELETE")).status,403);
-owner = await confirmFor(owner,"sessions");
+owner = await ceremony(c,"verify",owner,{purpose:"sessions"});
 assert.equal((await request("devices/"+other.handle,owner,"DELETE")).status,204);
 assert.equal((await devices(owner)).devices.length,4);
 assert.equal((await request("devices",owner,"DELETE")).status,204);
 assert.equal((await request("history",owner)).status,401);
-owner = await signin("google");
+owner = await login();
 assert.equal((await request("account",owner,"DELETE")).status,403);
-owner = await confirmFor(owner,"account");
+owner = await ceremony(c,"verify",owner,{purpose:"account"});
 assert.equal((await request("account",owner,"DELETE")).status,204);
 assert.equal((await request("history",owner)).status,401);
-const again = await signin("google");
-assert.notEqual(again.account,owner.account);
-assert.equal((await request("history",again)).status,204);
-console.log("API: login, PKCE, replay, CSRF, isolation, linking conflict, conditional writes, delete, logout passed");
+
+assert.equal((await post("auth/start",{},{intent:"recover",key:recovered.recovery})).status,400);
+console.log("WebAuthn API, replay, CSRF, recovery, history, account isolation and erasure OK");
+} finally { await browser.close(); }

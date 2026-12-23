@@ -1,34 +1,7 @@
 import {limited} from "./guards.mjs";
-import {idle,track} from "./sessions.mjs";
-const providers = {
-  google: {
-    authorize: "https://accounts.google.com/o/oauth2/v2/auth",
-    token: "https://oauth2.googleapis.com/token",
-    profile: "https://openidconnect.googleapis.com/v1/userinfo",
-  },
-  github: {
-    authorize: "https://github.com/login/oauth/authorize",
-    token: "https://github.com/login/oauth/access_token",
-    profile: "https://api.github.com/user",
-  },
-};
+import {idle,track,purposeOK} from "./sessions.mjs";
+import {random, digest, creation, requestOptions, registration, assertion} from "./passkeys.mjs";
 
-function credentials(env, provider) {
-  return {
-    client_id: env[provider.toUpperCase() + "_CLIENT_ID"],
-    client_secret: env[provider.toUpperCase() + "_CLIENT_SECRET"],
-  };
-}
-export function enabled(env) {
-  return Object.keys(providers).filter(p => Object.values(credentials(env, p)).every(Boolean));
-}
-
-function base64url(bytes) {
-  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
-const hash = async value => base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 const lifetime = 30 * 86400;
 const proofWindow = 10 * 60 * 1000;
 export const fresh = user => user && user.authenticated_at > Date.now() - proofWindow;
@@ -48,110 +21,10 @@ export async function session(req, db) {
   if (!token) return null;
   const now = Date.now();
   const user = await db.prepare("SELECT user_id,token_hash,authenticated_at,proof,handle,last_seen FROM sessions WHERE token_hash=? AND expires>? AND last_seen>?")
-    .bind(await hash(token), now, now-idle).first();
+    .bind(await digest(token), now, now-idle).first();
   if (user && user.last_seen < now - 3600000)
     await db.prepare("UPDATE sessions SET last_seen=? WHERE token_hash=? AND last_seen<?").bind(now,user.token_hash,now).run();
   return user;
-}
-
-export async function start(env, provider, current, intent, purpose = null) {
-  const state = random(), verifier = random(), now = Date.now();
-  const challenge = await hash(verifier);
-  // The public PKCE challenge must never suffice as the browser cookie.
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM challenges WHERE expires<=?").bind(now),
-    env.DB.prepare("DELETE FROM sessions WHERE expires<=?").bind(now),
-    env.DB.prepare("INSERT INTO challenges(state_hash,browser_hash,provider,session_hash,expires,intent,purpose) VALUES(?,?,?,?,?,?,?)")
-      .bind(await hash(state), challenge, provider, current?.token_hash ?? null, now + proofWindow, intent, purpose),
-  ]);
-  const dest = new URL(providers[provider].authorize);
-  dest.search = new URLSearchParams({
-    client_id: credentials(env, provider).client_id,
-    redirect_uri: env.APP_ORIGIN + "/api/callback/" + provider,
-    response_type: "code", state, code_challenge: challenge, code_challenge_method: "S256",
-    ...(provider === "google" ? {scope:"openid", prompt:"select_account"} : {prompt:"select_account"}),
-  });
-  return Response.json({url: dest.href}, {headers: {
-    "Set-Cookie": cookie(new URL(env.APP_ORIGIN), "toi_pkce", verifier, 600),
-  }});
-}
-
-async function identify(env, provider, code, verifier, send) {
-  const {token, profile} = providers[provider];
-  const headers = {Accept: "application/json", "User-Agent": "ToiForge"};
-  const grant = await send(token, {
-    method: "POST", headers, redirect: "error",
-    body: new URLSearchParams({
-      ...credentials(env, provider), code, code_verifier: verifier,
-      redirect_uri: env.APP_ORIGIN + "/api/callback/" + provider,
-      grant_type: "authorization_code",
-    }),
-  });
-  if (!grant.ok) throw Error();
-  const {access_token} = await grant.json();
-  if (typeof access_token !== "string" || !access_token) throw Error();
-  const result = await send(profile, {
-    headers: {...headers, Authorization: "Bearer " + access_token}, redirect: "error",
-  });
-  if (!result.ok) throw Error();
-  const {sub, id} = await result.json();
-  if (provider === "google" && typeof sub === "string" && sub.length && sub.length <= 255) return sub;
-  if (provider === "github" && Number.isSafeInteger(id) && id > 0) return String(id);
-  throw Error();
-}
-
-export async function callback(req, env, provider, current, send) {
-  const url = new URL(req.url);
-  const redirect = (status, token) => {
-    const headers = new Headers({Location: "/history?account=" + status});
-    headers.append("Set-Cookie", cookie(url, "toi_pkce", "", 0));
-    if (token) headers.append("Set-Cookie", cookie(url, "toi_session", token, lifetime));
-    return new Response(null, {status: 303, headers});
-  };
-  const state = url.searchParams.get("state"), code = url.searchParams.get("code");
-  const verifier = read(req, "toi_pkce"), db = env.DB;
-  if (!state || !verifier || !code) return redirect("failed");
-  const match = await db.prepare(
-    "DELETE FROM challenges WHERE state_hash=? AND browser_hash=? AND provider=? AND expires>? RETURNING session_hash,intent,purpose"
-  ).bind(await hash(state), await hash(verifier), provider, Date.now()).first();
-  if (!match || match.session_hash !== (current?.token_hash ?? null)) return redirect("failed");
-  if (current ? !["link","verify"].includes(match.intent) : match.intent !== "login")
-    return redirect("failed");
-  if (match.intent === "link" && (!fresh(current) || current.proof !== "link")) return redirect("verify-required");
-
-  try {
-    const subject = await identify(env, provider, code, verifier, send);
-    const known = await db.prepare("SELECT user_id FROM identities WHERE provider=? AND subject=?")
-      .bind(provider, subject).first();
-    // Reverification can only prove an identity already bound to this user.
-    // Never turn a failed proof into a new login or an account link.
-    if (match.intent === "verify" && known?.user_id !== current.user_id) return redirect("failed");
-    if (match.intent === "link" && known) return redirect("conflict");
-    if (!current && !known && (env.REGISTRATION_DISABLED === "1" ||
-        await limited(env,"signup",req,"SIGNUP_LIMIT"))) return redirect("registration-unavailable");
-    const uid = current?.user_id ?? known?.user_id ?? crypto.randomUUID();
-    const token = random(), digest = await hash(token), now = Date.now();
-    // The proof may expire during the provider round trip.
-    if (match.intent === "link" && !fresh(current)) return redirect("verify-required");
-    const batch = [];
-    if (current) {
-      // Recheck the live session inside the transaction. NOT NULL aborts the batch on logout.
-      batch.push(db.prepare(`INSERT INTO sessions(token_hash,user_id,expires,authenticated_at) VALUES(?,
-        (SELECT user_id FROM sessions WHERE token_hash=? AND expires>?),?,?)`)
-        .bind(digest, current.token_hash, now, now + lifetime * 1000, now));
-      batch.push(db.prepare("DELETE FROM sessions WHERE token_hash=?").bind(current.token_hash));
-    } else {
-      if (!known) batch.push(db.prepare("INSERT INTO users VALUES(?,?)").bind(uid, now));
-      batch.push(db.prepare("INSERT INTO sessions(token_hash,user_id,expires,authenticated_at) VALUES(?,?,?,?)").bind(digest, uid, now + lifetime * 1000, now));
-    }
-    if (!known) batch.push(db.prepare("INSERT INTO identities VALUES(?,?,?)").bind(provider, subject, uid));
-    batch.push(...track(req, db, uid, digest, match.intent === "verify" ? match.purpose : null, match.intent, provider, now));
-    await db.batch(batch);
-    const states = {login:"signed-in", link:"linked", verify:"verified"};
-    return redirect(states[match.intent], token);
-  } catch {
-    return redirect("failed");
-  }
 }
 
 export async function logout(req, db, current) {
@@ -159,4 +32,167 @@ export async function logout(req, db, current) {
   return new Response(null, {status: 204, headers: {
     "Set-Cookie": cookie(new URL(req.url), "toi_session", "", 0),
   }});
+}
+
+const fail = status => new Response(null,{status});
+const ttl = 300;
+const canAdd = user => fresh(user) && user.proof === "add";
+const code = () => Array.from(crypto.getRandomValues(new Uint8Array(24)),
+  b => b.toString(16).padStart(2,"0")).join("").match(/.{6}/g).join("-");
+const canonical = value => typeof value === "string" ? value.replace(/[ -]/g,"").toLowerCase() : "";
+
+async function body(req) {
+  if (req.headers.get("Content-Type") !== "application/json" || !req.body) throw Error();
+  let raw = "";
+  for await (const bytes of req.body.pipeThrough(new TextDecoderStream())) {
+    raw += bytes;
+    if (raw.length > 32768) throw Error();
+  }
+  return JSON.parse(raw);
+}
+
+// A random HttpOnly browser secret and a separate per-request id bind each
+// ceremony. No recovery key, account selector or challenge in URLs.
+async function issue(env, user, state, options) {
+  const secret = random(), flow = random();
+  await env.DB.prepare("INSERT INTO challenges VALUES(?,?,?,?,?)")
+    .bind(await digest(secret + "." + flow), user?.token_hash ?? null,
+      JSON.stringify(state),options.challenge,Date.now()+ttl*1000).run();
+  return Response.json({flow,options},{headers:{
+    "Set-Cookie":cookie(new URL(env.APP_ORIGIN),"toi_flow",secret,ttl),
+  }});
+}
+
+async function begin(req, env, user, data) {
+  const {intent,purpose} = data;
+  const db = env.DB, origin = env.APP_ORIGIN;
+  if (!user) {
+    if (intent === "login") return issue(env,null,{intent},requestOptions(origin));
+    if (intent !== "register" && intent !== "recover") return fail(401);
+    if (intent === "register" && env.REGISTRATION_DISABLED === "1") return fail(403);
+    if (await limited(env,intent,req,"SIGNUP_LIMIT")) return fail(429);
+    const handle = random();
+    if (intent === "register")
+      return issue(env,null,{intent,handle,uid:crypto.randomUUID()},creation(origin,handle));
+    const key = canonical(data.key);
+    if (!/^[0-9a-f]{48}$/.test(key)) return fail(400);
+    const hash = await digest(key);
+    const account = await db.prepare("SELECT id FROM users WHERE recovery_hash=?").bind(hash).first();
+    if (!account) return fail(400);
+    return issue(env,null,{intent,handle,uid:account.id,hash},creation(origin,handle));
+  }
+  const uid = user.user_id;
+  const {results:keys} = await db.prepare("SELECT id,ref FROM passkeys WHERE user_id=?").bind(uid).all();
+  if (intent === "add") {
+    if (!canAdd(user)) return fail(403);
+    if (keys.length >= 8) return fail(409);
+    const handle = random();
+    return issue(env,user,{intent,handle,uid},creation(origin,handle,keys.map(k=>k.id)));
+  }
+  if (intent !== "verify" || !purposeOK(purpose)) return fail(400);
+  const allowed = keys.filter(k=>purpose !== "remove-"+k.ref).map(k=>k.id);
+  if (!allowed.length) return fail(409);
+  return issue(env,user,{intent,purpose,uid,allowed},requestOptions(origin,allowed));
+}
+
+async function finish(req, env, user, data) {
+  const secret = read(req,"toi_flow");
+  if (!secret || !/^[\w-]{43}$/.test(data.flow)) return fail(400);
+  const db = env.DB, origin = env.APP_ORIGIN;
+  const flow = await db.prepare(`DELETE FROM challenges WHERE nonce=? AND session_hash IS ?
+    AND expires>? RETURNING state,challenge`)
+    .bind(await digest(secret + "." + data.flow),user?.token_hash ?? null,Date.now()).first();
+  if (!flow) return fail(400);
+  const state = JSON.parse(flow.state);
+  const {intent,handle,purpose} = state;
+  const response = data.credential;
+  if (intent === "register" && env.REGISTRATION_DISABLED === "1") return fail(403);
+  if (intent === "add" && !canAdd(user)) return fail(403);
+  if (intent === "login" || intent === "verify") {
+    const key = await db.prepare("SELECT * FROM passkeys WHERE id=?").bind(response.id).first();
+    if (!key || (user && (user.user_id !== key.user_id || !state.allowed.includes(key.id)))) return fail(400);
+    const counter = await assertion(origin,flow.challenge,response,key,!user);
+    return commit(req,env,user,{intent,purpose,uid:key.user_id},key,counter);
+  }
+  // Attestation 'none' by itself is not proof of possession. Confirm the new
+  // credential before creating a session or invalidating any existing keys.
+  if (!state.pending) {
+    const pending = {...await registration(origin,flow.challenge,response),handle};
+    return issue(env,user,{...state,pending},requestOptions(origin,[pending.id]));
+  }
+  const counter = await assertion(origin,flow.challenge,response,state.pending,false);
+  return commit(req,env,user,state,state.pending,counter);
+}
+
+async function commit(req,env,user,state,key,counter) {
+  const {intent,uid,purpose} = state;
+  const db = env.DB, now = Date.now(), token = random(), hash = await digest(token);
+  const batch = [];
+  const add = (sql,...params) => batch.push(db.prepare(sql).bind(...params));
+  const recovery = ["register","recover"].includes(intent) ? code() : null;
+  const nextHash = recovery && await digest(canonical(recovery));
+  if (intent === "register") add("INSERT INTO users(id,created,recovery_hash) VALUES(?,?,?)",uid,now,nextHash);
+
+  // D1 batch is atomic. A stale session, counter, key or recovery hash makes
+  // the subquery return NULL, aborting the entire batch via sessions.user_id.
+  let source = "SELECT id FROM users WHERE id=?";
+  const params = [uid];
+  if (intent === "recover") {
+    source += " AND recovery_hash=?";
+    params.push(state.hash);
+  }
+  if (user) {
+    source += " AND EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>? AND last_seen>?";
+    params.push(user.token_hash,uid,now,now-idle);
+    if (intent === "add") {
+      source += " AND proof='add' AND authenticated_at>?";
+      params.push(now-proofWindow);
+    }
+    source += ")";
+  }
+  if (intent === "login" || intent === "verify") {
+    source += " AND EXISTS (SELECT 1 FROM passkeys WHERE id=? AND user_id=? AND counter=? AND ref=?)";
+    params.push(key.id,uid,key.counter,key.ref);
+  }
+  add("INSERT INTO sessions(token_hash,user_id,expires,authenticated_at) VALUES(?,("+source+"),?,?)",
+    hash,...params,now+lifetime*1000,now);
+  if (intent === "recover") {
+    add("UPDATE users SET recovery_hash=? WHERE id=?",nextHash,uid);
+    add("DELETE FROM sessions WHERE user_id=? AND token_hash<>?",uid,hash);
+    add("DELETE FROM passkeys WHERE user_id=?",uid);
+  }
+  if (user) add("DELETE FROM sessions WHERE token_hash=?",user.token_hash);
+  if (intent === "login" || intent === "verify") {
+    add("UPDATE passkeys SET counter=? WHERE id=?",counter,key.id);
+  } else {
+    add(`INSERT INTO passkeys(id,user_id,ref,handle,publicKey,counter,created)
+      VALUES(?,(SELECT id FROM users WHERE id=? AND (SELECT count(*) FROM passkeys WHERE user_id=?)<8),?,?,?,?,?)`,
+      key.id,uid,uid,crypto.randomUUID(),key.handle,key.publicKey,counter,now);
+  }
+  batch.push(...track(req,db,uid,hash,purpose ?? null,intent,now));
+  await db.batch(batch);
+  return Response.json({account:uid,recovery},{headers:{
+    "Set-Cookie":cookie(new URL(env.APP_ORIGIN),"toi_session",token,lifetime),
+  }});
+}
+
+export async function authenticate(req,env,user,step) {
+  try {
+    const data = await body(req);
+    return await (step === "start" ? begin(req,env,user,data) : finish(req,env,user,data));
+  } catch {
+    return fail(400);
+  }
+}
+
+export async function replaceRecovery(db,user) {
+  const recovery = code();
+  const result = await db.batch([
+    db.prepare(`UPDATE users SET recovery_hash=? WHERE id=? AND EXISTS
+      (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND proof='rotate'
+        AND authenticated_at>? AND expires>?)`)
+      .bind(await digest(canonical(recovery)),user.user_id,user.token_hash,user.user_id,Date.now()-proofWindow,Date.now()),
+    db.prepare("UPDATE sessions SET proof=NULL WHERE token_hash=?").bind(user.token_hash),
+  ]);
+  return result[0].meta.changes ? Response.json({recovery}) : fail(403);
 }
