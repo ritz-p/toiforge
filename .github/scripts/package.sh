@@ -40,7 +40,7 @@ for member in worker migrations wrangler.sync.toml .dev.vars.example web/sync.js
     test ! -e "$member"
 done
 
-# Build a separate overlay for local integration and manual review only.
+# Build a separate overlay for local integration and signed releases.
 cd - >/dev/null
 root="$tmp/addon/toiforge"
 mkdir -p "$root/web"

@@ -2,10 +2,7 @@
 set -euo pipefail
 
 repo="repos/$GITHUB_REPOSITORY"
-asset_name="$BUNDLE_NAME.tar.gz"
-archive="artifact/$asset_name"
-digest=$(sha256sum < "$archive")
-digest="sha256:${digest%% *}"
+assets=("$BUNDLE_NAME.tar.gz" toiforge-sync.tar.gz)
 
 is_current_release_head() {
     local head_sha
@@ -41,9 +38,11 @@ fi
 release_id=$(jq -er '.id | numbers' <<< "$release")
 
 if [[ $(jq -r '.draft' <<< "$release") == false ]]; then
-    jq -e --arg name "$asset_name" \
-        'any(.assets[]; .name == $name and .state == "uploaded" and (.digest | strings | test("^sha256:[a-f0-9]{64}$")))' \
-        <<< "$release" > /dev/null
+    for asset_name in "${assets[@]}"; do
+        jq -e --arg name "$asset_name" \
+            'any(.assets[]; .name == $name and .state == "uploaded" and (.digest | strings | test("^sha256:[a-f0-9]{64}$")))' \
+            <<< "$release" > /dev/null
+    done
     echo "Release $RELEASE_TAG is already published."
     exit 0
 fi
@@ -52,10 +51,14 @@ if [[ $(jq -r '.target_commitish' <<< "$release") != "$GITHUB_SHA" ]]; then
     echo "Draft $RELEASE_TAG does not target $GITHUB_SHA" >&2
     exit 1
 fi
-gh release upload "$RELEASE_TAG" "$archive" --clobber --repo "$GITHUB_REPOSITORY"
-gh api "$repo/releases/$release_id/assets" |
-    jq -e --arg name "$asset_name" --arg digest "$digest" \
-        'any(.[]; .name == $name and .state == "uploaded" and .digest == $digest)' > /dev/null
+for asset_name in "${assets[@]}"; do
+    archive="artifact/$asset_name"
+    digest=$(sha256sum < "$archive")
+    gh release upload "$RELEASE_TAG" "$archive" --clobber --repo "$GITHUB_REPOSITORY"
+    gh api "$repo/releases/$release_id/assets" |
+        jq -e --arg name "$asset_name" --arg digest "sha256:${digest%% *}" \
+            'any(.[]; .name == $name and .state == "uploaded" and .digest == $digest)' > /dev/null
+done
 
 if is_current_release_head; then
     gh api --method PATCH "$repo/releases/$release_id" \

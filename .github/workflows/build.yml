@@ -33,7 +33,7 @@ jobs:
           retention-days: 7
 
       - name: Save optional synchronization files separately
-        if: github.event_name == 'workflow_dispatch' && inputs.sync_overlay
+        if: (github.event_name == 'workflow_dispatch' && inputs.sync_overlay) || (github.event_name == 'push' && github.ref == 'refs/heads/release')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: toiforge-sync
@@ -127,18 +127,26 @@ jobs:
         with:
           name: toiforge-linux-amd64
           path: artifact
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: toiforge-sync
+          path: artifact
       - name: Sign artifact provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: artifact/toiforge-linux-amd64.tar.gz
+          subject-path: |
+            artifact/toiforge-linux-amd64.tar.gz
+            artifact/toiforge-sync.tar.gz
       - name: Verify provenance before publishing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh attestation verify artifact/toiforge-linux-amd64.tar.gz \
-            --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml" \
-            --source-ref refs/heads/release --source-digest "$GITHUB_SHA"
+          for archive in artifact/toiforge-{linux-amd64,sync}.tar.gz; do
+            gh attestation verify "$archive" \
+              --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml" \
+              --source-ref refs/heads/release --source-digest "$GITHUB_SHA"
+          done
       - name: Publish verified release
         env:
           GH_TOKEN: ${{ github.token }}

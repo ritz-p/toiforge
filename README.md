@@ -882,7 +882,7 @@ audit の single_sizes は単一選択式の選択肢数ごとの出題数です
 
 通常のリリースに含めるのは静的教材用の `toiforge-linux-amd64.tar.gz` だけです。ユーザー管理の Worker、マイグレーション、設定例、同期用 JavaScript は含みません。
 
-同期をローカルで検証するときは同じコミットで `.github/scripts/package.sh` を実行し、通常版に `toiforge-sync.tar.gz` を重ねて展開します。Actions から取得する場合は手動実行で sync_overlay を選び、同じ実行の両ファイルを使用します。同期用ファイルのアップロードは手動実行時だけで、リリースやデプロイは行いません。
+同期をローカルで検証するときは同じコミットで `.github/scripts/package.sh` を実行し、通常版に `toiforge-sync.tar.gz` を重ねて展開します。Actions から取得する場合は手動実行で sync_overlay を選び、同じ実行の両ファイルを使用します。release への push では通常版と同期版を個別のアーカイブとして同じ Release に公開します。両方の SHA-256 とビルド証明を同じリリースコミットに対して検証してから使用してください。
 
 ## 条件を読み比べる演習
 
