@@ -67,7 +67,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       // This question disables shuffling. Its correct choice B must stay second.
       const checkSecondAnswer = async () => {
         assert.deepEqual(
-          await p.locator(".feedback > div > b").allTextContents(),
+          await p.locator(".choice-notes > div > b").allTextContents(),
           ["A　不正解", "B　正解 ・ 選択済み"],
         );
       };

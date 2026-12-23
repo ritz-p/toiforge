@@ -61,7 +61,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       document.body.dataset.prerequisites=JSON.stringify({advanced:["pair-a","pair-b"]});
       libraryGuide(document.querySelector("#library"),"",{items:new Map()});
     });
-    const path = large.locator(".study-guide details").first();
+    const path = large.locator(".guide-content details").first();
     await path.locator("summary").first().click();
     const foundation = path.locator("li details").first();
     assert.equal(await foundation.locator("summary").innerText(),"先に確認する基礎 1問");
@@ -139,7 +139,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       ["2 問", "1 問"],
     );
     // Both guide entry points must honor the category within the article book.
-    const guide = mixed.locator(".study-guide details").first();
+    const guide = mixed.locator(".guide-content details").first();
     await guide.locator("summary").first().click();
     await guide.getByRole("button", {name:/初級から始める/}).click();
     assert.deepEqual(await mixed.evaluate(()=>round.map(q=>q.id).sort()), ["demo-add","demo-multiply"]);
