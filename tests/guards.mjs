@@ -17,8 +17,8 @@ const off = {...env,SYNC_DISABLED:"1"};
 assert.equal((await handle(request("history"),off)).status,503);
 assert.equal((await (await handle(request("session"),off)).json()).stopped,true);
 const burst = {...env,LOGIN_BURST:deny,TURNSTILE_SECRET:"test",TURNSTILE_SITE_KEY:"demo"};
-assert.equal((await challenge(request("auth/google"),burst)).status,428);
-const verify = hostname => challenge(request("auth/google","demo"),burst,
+assert.equal((await challenge(request("auth/start"),burst)).status,428);
+const verify = hostname => challenge(request("auth/start","demo"),burst,
   async()=>Response.json({success:true,action:"login",hostname}));
 assert.equal((await verify("different.invalid")).status,429);
 assert.equal(await verify("example.org"),undefined);

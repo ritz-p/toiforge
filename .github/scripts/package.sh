@@ -47,7 +47,8 @@ mkdir -p "$root/web"
 cp web/{history-merge.js,sync.js} "$root/web/"
 # Allowlist only reusable Worker source and the local template. Never ship dev credentials or test identities.
 mkdir -p "$root"/{worker,migrations}
-cp worker/{index,auth,history,sessions,privacy,guards}.mjs "$root/worker/"
+cp worker/package{,-lock}.json "$root/worker/"
+cp worker/{index,auth,passkeys,history,sessions,privacy,guards}.mjs "$root/worker/"
 cp migrations/*.sql "$root/migrations/"
 cp wrangler.sync.toml .dev.vars.example "$root/"
 overlay="$PWD/artifact/toiforge-sync.tar.gz"

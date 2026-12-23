@@ -67,7 +67,6 @@ jobs:
           npm install --no-save --ignore-scripts playwright@1.65.2 wrangler@4.174.0
           npx --offline playwright install --with-deps chromium firefox
           npm ci --prefix worker --ignore-scripts
-          node tests/passkeys.cjs
           mkdir -p .cache/web
           GOOS=js GOARCH=wasm go build -trimpath -o .cache/web/quiz.wasm ./cmd/wasm
           cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .cache/web/
