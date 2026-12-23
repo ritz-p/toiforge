@@ -71,7 +71,12 @@ async function run(engine) {
     await checkPanels(p, ".contents-list");
     await p.click("#records");
     await checkPanels(p, "#history");
+    assert.equal(await p.locator("#account-sync:visible").count(),0);
+    await p.click("#preferences");
+    await checkPanels(p, "#settings");
     await p.locator("#account-sync").waitFor();
+    await p.goBack();
+    await checkPanels(p, "#history");
     await p.click("#home");
     await p.click("#custom");
     await checkPanels(p, "#filters",".listing");

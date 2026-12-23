@@ -843,7 +843,7 @@ function save() {
     else localStorage.setItem(key, backup());
   } catch {
     if (sync?.active) writable = false;
-    notice("履歴を保存できません。学習履歴から JSON を保存してください。");
+    notice("履歴を保存できません。設定から JSON を保存してください。");
   }
 }
 function update(q, answers) {
@@ -946,6 +946,7 @@ function route(view) {
     const match = categoryPaths.find(([p,c]) => p === parent && c === child);
     if (match) return [match[2], [parent, child].filter(Boolean).join(" › ")];
   }
+  if (view === "settings") return ["/history?settings", "設定"];
   if (view === "history") return ["/history", "学習履歴"];
   if (view === "setup" && sets.length) return ["/setup", "出題条件"];
   return ["/", ""];
@@ -955,13 +956,17 @@ function address(view) {
   const [path, title] = route(view);
   const name = document.querySelector(".brand").textContent;
   document.title = title ? title + " | " + name : name + " | 技術の問題集";
-  document.querySelector('link[rel="canonical"]').href = siteURL + path;
+  document.querySelector('link[rel="canonical"]').href = siteURL + path.split("?")[0];
   return path;
 }
 // Public links carry only a stable resource key. A new history entry has
 // no pointer to another tab's private session, even if localStorage is shared.
 function openPath(path) {
   if (path === "/history") {
+    if (location.search === "?settings") {
+      showSettings();
+      return "settings";
+    }
     showHistory();
     return "history";
   }
@@ -1113,6 +1118,8 @@ function visit(state) {
     controls(state?.fields);
     sync?.restoreOptions();
     switch (state?.view) {
+      case "settings":
+        return showSettings();
       case "history":
         return showHistory();
       case "setup":
@@ -1132,7 +1139,7 @@ function visit(state) {
     restoring = false;
     if (siteURL && state?.view && $(state.view)?.hidden === false) {
       const path = address(state.view);
-      if (location.pathname !== path) history.replaceState(state, "", path);
+      if (location.pathname + location.search !== path) history.replaceState(state, "", path);
     }
   }
   if (siteURL) {
@@ -1151,14 +1158,15 @@ function visit(state) {
 }
 
 function display(id, title, subtitle) {
-  for (const name of ["library", "book", "setup", "quiz", "history"])
+  for (const name of ["library", "book", "setup", "quiz", "history", "settings"])
     $(name).hidden = name !== id;
   $("intro").hidden = id === "quiz";
   $("today").hidden = true;
   if (id === "library" || (id === "setup" && !sets.length)) showToday();
   $("heading").textContent = title || "";
   $("subtitle").textContent = subtitle || "";
-  $("home").classList.toggle("active", id !== "history");
+  $("home").classList.toggle("active", id !== "history" && id !== "settings");
+  $("preferences").classList.toggle("active", id === "settings");
   $("records").classList.toggle("active", id === "history");
   window.scrollTo(0, 0);
   if (id !== "quiz") navigate(id);
@@ -2157,7 +2165,7 @@ function showFilters() {
       .focus({ preventScroll: true });
   preview();
 }
-function analysisPanel(stats) {
+function analysisPanel(stats, model = study.profile()) {
   const panel = el("section", undefined, "breakdown");
   panel.append(
     el("h3", "回答の内訳"),
@@ -2202,13 +2210,13 @@ function analysisPanel(stats) {
     const card = el("section", undefined, "metric");
     card.append(el("h4", name));
     const available = labels.filter((k) => Object.hasOwn(values, k));
-    if (!available.length) card.append(el("p", "判定保留　記録なし", "muted"));
+    if (!available.length) continue;
     for (const label of available) {
       const score = values[label];
       const row = el("div", undefined, "metric-row");
       const rate = Math.round((100 * score.correct) / score.total);
       row.append(
-        el("span", label),
+        el("span", values === stats.concepts ? (model.topics.get(label)?.name || "その他の概念") : label),
         el("span", score.correct + " / " + score.total + "　" + rate + "%"),
       );
       const bar = el("meter");
@@ -2233,103 +2241,27 @@ function showHistory() {
   display(
     "history",
     "学習履歴",
-    temporary ? "共有端末モード ・ 再読み込みすると今回の記録は消えます。" : sync?.active ? "ログイン中のアカウントの記録です。" : "このブラウザに保存された、現在の問題の記録です。",
+    temporary ? "共有端末モード ・ 再読み込みすると今回の記録は消えます。" : sync?.active ? "ログイン中のアカウントの記録です。" : "このブラウザに保存された記録です。",
   );
-  const panel = $("history"),
-    actions = el("div", undefined, "actions");
+  const panel = $("history");
   panel.replaceChildren(
     el("h2", rows.length + " / " + bank.length + " 問に回答"),
-    el(
-      "p",
-      "回答 " +
-        count +
-        " 回　正解 " +
-        right +
-        " 回　正答率 " +
-        (count ? Math.round((right / count) * 100) + "%" : "—"),
-    ),
-    actions,
+    el("p", count ? "回答 " + count + " 回　正解 " + right + " 回　正答率 " +
+      Math.round((right / count) * 100) + "%" : "問題を解くと、ここで成績を確認できます。"),
   );
-  if (!temporary) sync?.render(panel);
-  if (!sync?.active) actions.append(button(temporary ? "共有端末モードを終了" : "共有端末モードで開始", () => {
-    if (temporary) sessionStorage.removeItem("toideck:temporary");
-    else sessionStorage.setItem("toideck:temporary","1");
-    location.replace(location.pathname);
-  }));
   const model = study.profile();
-  appendWeakTopics(panel, model);
-  study.report(panel, model);
-  appendPairHistory(panel);
-  appendPatterns(panel, rows);
-  const stats = call("stats", { events });
-  panel.append(analysisPanel(stats), el("h3", "問題別の履歴"));
-  const file = el("input");
-  file.type = "file";
-  file.accept = ".json";
-  file.hidden = true;
-  file.onchange = async () => {
-    if (!file.files.length) return;
-    if (file.files[0].size > 16 * 1024 * 1024) {
-      file.value = "";
-      alert("履歴ファイルは 16 MiB 以下にしてください。");
-      return;
-    }
-    try {
-      const data = parseBackup(await file.files[0].text());
-      if (sync?.active) {
-        if (confirm("このファイルの回答をアカウントの履歴に追加しますか？")) {
-          await sync.save(data);
-          await sync.flush();
-          showHistory();
-        }
-      } else if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
-        clearSessions();
-        restore(data);
-        writable = true;
-        notice("");
-        save();
-        showHistory();
-      }
-    } catch {
-      alert("ToiDeck の履歴ファイルを選んでください。");
-    }
-    file.value = "";
-  };
-  actions.append(
-    file,
-    button("JSON を保存", () => {
-      const a = el("a");
-      a.href = URL.createObjectURL(
-        new Blob([backup()], { type: "application/json" }),
-      );
-      a.download = "toideck-history.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    }),
-    button(sync?.active ? "JSON を統合" : "読み込む", () => file.click()),
-  );
-  if (!temporary && !sync?.active) actions.append(
-    button(
-      "履歴を全削除",
-      () => {
-        if (!confirm("このブラウザの ToiDeck の履歴をすべて削除しますか？"))
-          return;
-        try {
-          localStorage.removeItem(key);
-          writable = true;
-          notice("");
-        } catch {
-          notice("ブラウザの保存領域を変更できません。");
-        }
-        clearSessions();
-        restore({ records: Object.create(null), events: [], archived: [] });
-        showHistory();
-      },
-      "wrong",
-    ),
-  );
-  if (model.items.size)
-    panel.append(el("p","体感難易度は直近5回までの正答率から推定します。3回未満は保留、80%以上は初級、50%以上は中級、それ以外は上級です。", "muted"));
+  if (rows.length || events.length) {
+    const trends = el("details", undefined, "insights history-trends");
+    trends.append(el("summary", "学習の傾向と回答の内訳"));
+    appendWeakTopics(trends, model);
+    study.report(trends, model);
+    appendPairHistory(trends);
+    appendPatterns(trends, rows);
+    if (events.length) trends.append(analysisPanel(call("stats", { events }), model));
+    panel.append(trends);
+  }
+  if (!rows.length) return;
+  panel.append(el("h3", "問題別の履歴"));
   const more=button("さらに20問表示",appendRows,"link");
   const recent=rows.sort((a,b)=>record(b).last-record(a).last);
   let shown=0;
@@ -2360,6 +2292,83 @@ function showHistory() {
     }
   }
   appendRows();
+}
+function showSettings() {
+  if (!leave()) return;
+  display("settings", "設定", temporary ? "共有端末モード ・ 再読み込みすると今回の記録は消えます。" : "");
+  const panel = $("settings"), actions = el("div", undefined, "actions");
+  panel.replaceChildren(el("h2", "データ管理"), actions);
+  if (!temporary) sync?.render(panel);
+  if (!sync?.active) actions.append(button(temporary ? "共有端末モードを終了" : "共有端末モードで開始", () => {
+    if (temporary) sessionStorage.removeItem("toideck:temporary");
+    else sessionStorage.setItem("toideck:temporary","1");
+    location.reload();
+  }));
+  const file = el("input");
+  file.type = "file";
+  file.accept = ".json";
+  file.hidden = true;
+  file.onchange = async () => {
+    if (!file.files.length) return;
+    if (file.files[0].size > 16 * 1024 * 1024) {
+      file.value = "";
+      alert("履歴ファイルは 16 MiB 以下にしてください。");
+      return;
+    }
+    try {
+      const data = parseBackup(await file.files[0].text());
+      if (sync?.active) {
+        if (confirm("このファイルの回答をアカウントの履歴に追加しますか？")) {
+          await sync.save(data);
+          await sync.flush();
+          showSettings();
+        }
+      } else if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
+        clearSessions();
+        restore(data);
+        writable = true;
+        notice("");
+        save();
+        showSettings();
+      }
+    } catch {
+      alert("ToiDeck の履歴ファイルを選んでください。");
+    }
+    file.value = "";
+  };
+  actions.append(
+    file,
+    button("JSON を保存", () => {
+      const a = el("a");
+      a.href = URL.createObjectURL(
+        new Blob([backup()], { type: "application/json" }),
+      );
+      a.download = "toideck-history.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }),
+    button(sync?.active ? "JSON を統合" : "読み込む", () => file.click()),
+  );
+  if (!temporary && !sync?.active) panel.append(
+    button(
+      "履歴を全削除",
+      () => {
+        if (!confirm("このブラウザの ToiDeck の履歴をすべて削除しますか？"))
+          return;
+        try {
+          localStorage.removeItem(key);
+          writable = true;
+          notice("");
+        } catch {
+          notice("ブラウザの保存領域を変更できません。");
+        }
+        clearSessions();
+        restore({ records: Object.create(null), events: [], archived: [] });
+        showSettings();
+      },
+      "wrong",
+    ),
+  );
 }
 function options(id, values, prefix = "") {
   for (const v of new Set(values)) $(id).add(new Option(prefix + v, v));
@@ -4222,6 +4231,8 @@ async function init() {
   $("records").disabled = false;
   $("home").onclick = home;
   $("records").onclick = showHistory;
+  $("preferences").disabled = false;
+  $("preferences").onclick = showSettings;
   if (!temporary) sync?.bind();
   $("loading").hidden = true;
   loadSessions();

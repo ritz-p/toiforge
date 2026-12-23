@@ -101,6 +101,7 @@ const assert = require("node:assert/strict");
       assert.equal(await $("#progress").textContent(), "3 問回答済み");
       await $("#records").click();
       await fits();
+      await $("#preferences").click();
       await page.getByText("履歴を全削除").click();
       await $("#home").click();
       await $("input[value='10']").check();
@@ -149,6 +150,7 @@ const assert = require("node:assert/strict");
       await $("#quiz .primary").click();
       await $("#records").click();
       assert.match(await $("#history").innerText(), /正答率 50%/);
+      await $("#preferences").click();
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         page.getByText("JSON を保存").click(),
@@ -157,11 +159,12 @@ const assert = require("node:assert/strict");
       const file = await require("node:fs/promises").readFile(
         await download.path(),
       );
-      await $("#history input").setInputFiles({
+      await $("#settings input").setInputFiles({
         name: "backup.json",
         mimeType: "application/json",
         buffer: file,
       });
+      await $("#records").click();
       await page.getByText(/正答率 50%/).waitFor();
       await $("#home").click();
       await $(".link[type=reset]").click();

@@ -91,7 +91,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       assert.equal(await p.innerText("#quiz h2"), "2 問中 1 問正解");
       await p.goForward();
       await wait(".prompt");
-      await click("#records");
+      await click("#preferences");
       await p.getByText("履歴を全削除").click();
       await p.goBack();
       await wait("#library");
