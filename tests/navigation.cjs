@@ -23,6 +23,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goto(url);
       await wait("#library");
       const initial = await p.evaluate(() => history.length);
+      await click("#explore > summary");
       await click("#custom");
       await p.selectOption("#category", "計算");
       await p.uncheck("#shuffle");
@@ -66,7 +67,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       // This question disables shuffling. Its correct choice B must stay second.
       const checkSecondAnswer = async () => {
         assert.deepEqual(
-          await p.locator(".feedback > div > b").allTextContents(),
+          await p.locator(".choice-notes > div > b").allTextContents(),
           ["A　不正解", "B　正解 ・ 選択済み"],
         );
       };

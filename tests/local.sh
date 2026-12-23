@@ -25,6 +25,7 @@ node tests/account.cjs
 node tests/lesson.cjs
 node tests/appearance.cjs
 node tests/cards.cjs
+node tests/simple.cjs
 node tests/cross.cjs
 node tests/history-security.cjs
 node tests/cases.cjs

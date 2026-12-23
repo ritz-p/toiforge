@@ -24,6 +24,13 @@ const assert = require("node:assert/strict");
       };
       const checkFeedbackOrder = async () => {
         const labels = await $(".option > span").allTextContents();
+        if (await $(".key-answers").count()) {
+          const notes = await $(".choice-notes > div > b").allTextContents();
+          const answers = await $(".key-answers > div > b").allTextContents();
+          const keys = [...notes.map(s=>s[0]), ...answers.map(s=>s.at(-1))];
+          assert.deepEqual([...new Set(keys)].sort(),labels);
+          return;
+        }
         const details = await $(
           ".feedback > :is(.correct-detail, .other-detail) > b",
         ).allTextContents();
@@ -80,7 +87,7 @@ const assert = require("node:assert/strict");
       const ids = new Set();
       for (let i = 0; i < 3; i++) {
         const number = Number(
-          (await $("#quiz .muted").first().innerText()).split("#")[1],
+          (await $(".question-meta .muted").textContent()).split("#")[1],
         );
         ids.add(number);
         assert(number >= 1 && number <= 4);
