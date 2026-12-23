@@ -71,7 +71,7 @@ func choiceBias(q quiz.Problem, label string) []hint {
 		return nil
 	}
 	switch q.Type {
-	case "single", "repair", "next_step", "log_diagnosis", "diff", "what_if", "insufficient_info", "minimal_fix", "log_correlation":
+	case "single", "design_choice", "repair", "next_step", "log_diagnosis", "diff", "what_if", "insufficient_info", "minimal_fix", "log_correlation":
 	default:
 		return nil
 	}

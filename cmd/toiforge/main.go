@@ -26,6 +26,7 @@ type setCategory struct {
 }
 
 type problemSet struct {
+	Target     string        `toml:"target"`
 	Slug       string        `toml:"slug"`
 	Title      string        `toml:"title"`
 	Category   string        `toml:"category"`
@@ -83,12 +84,17 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
-	Description   string `toml:"description"`
-	ShareImage    string `toml:"share_image"`
-	ShareImageAlt string `toml:"share_image_alt"`
-	ImagePath     string `toml:"-"`
-	ImageWidth    int    `toml:"-"`
-	ImageHeight   int    `toml:"-"`
+	offlineBooks  map[string][]string
+	Catalog       string              `toml:"-"`
+	Prerequisites map[string][]string `toml:"prerequisites"`
+	AccountNotice bool                `toml:"account_notice"`
+	AccountSync   bool                `toml:"account_sync"`
+	Description   string              `toml:"description"`
+	ShareImage    string              `toml:"share_image"`
+	ShareImageAlt string              `toml:"share_image_alt"`
+	ImagePath     string              `toml:"-"`
+	ImageWidth    int                 `toml:"-"`
+	ImageHeight   int                 `toml:"-"`
 	preview       []byte
 	SiteURL       string            `toml:"site_url"`
 	CategorySlugs map[string]string `toml:"category_slugs"`
@@ -104,6 +110,9 @@ type config struct {
 
 func (c *config) loadPreview(dir string) error {
 	if c.SiteURL == "" {
+		if c.AccountSync {
+			return errors.New("account_sync には site_url が必要です")
+		}
 		if c.ShareImage != "" || c.ShareImageAlt != "" || c.Description != "" {
 			return errors.New("共有設定には site_url が必要です")
 		}
@@ -138,6 +147,11 @@ func (c config) GlossaryJSON() (string, error) {
 	b, e := json.Marshal(c.Glossary)
 	return string(b), e
 }
+func (c config) PrerequisitesJSON() (string, error) {
+	b, err := json.Marshal(c.Prerequisites)
+	return string(b), err
+}
+
 func (c config) LearningJSON() (string, error) {
 	b, e := json.Marshal(c.Learning)
 	return string(b), e
@@ -219,6 +233,9 @@ func run(args []string) error {
 	}
 	bank, err := content.Load(cfg.Content)
 	if err != nil {
+		return err
+	}
+	if err := validatePrerequisites(cfg.Prerequisites, bank); err != nil {
 		return err
 	}
 	if err := validateSets(cfg.Sets, bank); err != nil {
@@ -324,14 +341,31 @@ func generate(cfg config, bank []quiz.Problem) error {
 	if cfg.icon != nil {
 		files["favicon.png"] = cfg.icon
 	}
-	for _, name := range []string{"web/style.css", "web/app.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"} {
+	assets := []string{"web/style.css", "web/app.js", "web/learning.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"}
+	if cfg.AccountSync {
+		assets = append(assets, "web/history-merge.js", "web/sync.js")
+	}
+	for _, name := range assets {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return err
 		}
 		files[filepath.Base(name)] = data
 	}
+	if cfg.SiteURL != "" && len(bank) > 256 {
+		if err := splitBank(&cfg, bank, files); err != nil {
+			return err
+		}
+		var home bytes.Buffer
+		if err := t.Execute(&home, site{cfg, pages[0], paths}); err != nil {
+			return err
+		}
+		offlineAssets(files, home.Bytes(), cfg.offlineBooks)
+	}
 	if err := os.MkdirAll("dist", 0755); err != nil {
+		return err
+	}
+	if err := writeHeaders(cfg.AccountSync); err != nil {
 		return err
 	}
 	for name, data := range files {

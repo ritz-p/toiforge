@@ -42,6 +42,9 @@ func validPanels(p quiz.Problem) bool {
 	if quiz.CaseName(p.Type) == "" {
 		return n == 0
 	}
+	if p.Type == "design_choice" && n < 2 {
+		return false
+	}
 	if p.Type == "state_compare" && (n != 2 || strings.TrimSpace(p.Panels[0].Body) == strings.TrimSpace(p.Panels[1].Body)) {
 		return false
 	}
@@ -86,6 +89,7 @@ func validate(p quiz.Problem) error {
 	check(len(p.Choices) >= 2, "choices")
 	check(validDiagram(p), "diagram / choice.from")
 	check(validPanels(p), "panels")
+	check(validExercise(p), "exercise / alternatives")
 	check(validLab(p), "items / panels / answers")
 	check(validSource(p), "source / choice.line")
 	check(!p.Bidirectional || p.Type == "matching", "bidirectional")
@@ -99,7 +103,7 @@ func validate(p quiz.Problem) error {
 		check(idPattern.MatchString(c.ID) && !ids[c.ID] && strings.TrimSpace(c.Text) != "" && strings.TrimSpace(c.Explanation) != "", "choice "+c.ID)
 		check(c.Formal == "" || p.Type == "matching" && plainLine(c.Formal), "choice.formal")
 		check(c.ConceptID == "" || p.Type == "matching" && idPattern.MatchString(c.ConceptID), "choice.concept_id")
-		check(c.ConfusedWith == "" || p.Type == "single" && p.ConceptID != "" && p.ConceptID != c.ConfusedWith && !slices.Contains(p.Answers, c.ID) && idPattern.MatchString(c.ConfusedWith), "choice.confused_with")
+		check(c.ConfusedWith == "" || (p.Type == "single" || p.Type == "next_step" || p.Type == "config_log" || p.Type == "files" || p.Type == "chart") && p.ConceptID != "" && p.ConceptID != c.ConfusedWith && !slices.Contains(p.Answers, c.ID) && idPattern.MatchString(c.ConfusedWith), "choice.confused_with")
 		if c.ConceptID != "" || c.Formal != "" || c.ConfusedWith != "" {
 			check(!slices.ContainsFunc(p.Variants, func(v quiz.Variant) bool { return len(v.Choices) > 0 }), "item metadata with replacement choices")
 		}
@@ -109,7 +113,7 @@ func validate(p quiz.Problem) error {
 	if p.Type == "command_build" || p.Type == "pipeline" || p.Type == "packet_path" || p.Type == "timeline" {
 		check(len(p.Answers) >= 2, p.Type)
 	}
-	if p.Type == "multi_error" || p.Type == "minimal_config" {
+	if p.Type == "log_extract" || p.Type == "option_build" || p.Type == "multi_error" || p.Type == "minimal_config" {
 		check(len(p.Answers) < len(p.Choices), "distractor")
 	}
 	count := len(p.Choices)

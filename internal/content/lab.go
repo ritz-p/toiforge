@@ -11,7 +11,7 @@ var slotPattern = regexp.MustCompile(`\{\{([0-9]+)\}\}`)
 
 func validLab(p quiz.Problem) bool {
 	switch p.Type {
-	case "placement", "shared_fill":
+	case "log_gap", "config_fill", "placement", "shared_fill":
 		if len(p.Panels) == 0 {
 			return false
 		}

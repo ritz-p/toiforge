@@ -76,6 +76,8 @@ func (schedule Schedule) Answer(bank []Problem, p Problem, records map[string]Re
 	}
 	if name := CaseName(p.Type); name != "" {
 		a.Exercise = name
+	} else if p.Type == "multi_hotspot" {
+		a.Exercise = "図の複数選択"
 	} else if p.Type == "ordering" {
 		a.Exercise = "並べ替え"
 		if p.Pick > 0 {

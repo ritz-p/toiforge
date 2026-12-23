@@ -3,6 +3,7 @@ package quiz
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // SavedItem identifies a presentation, never the HTML or the answer key.
@@ -51,6 +52,18 @@ func Resume(bank []Problem, saved []SavedItem) ([]Item, error) {
 		if !slices.Contains([]string{"vertical", "grid", "horizontal"}, s.Layout) ||
 			!slices.Contains([]string{"plain", "indigo", "sand", "slate"}, s.Decoration) {
 			return nil, fmt.Errorf("invalid presentation")
+		}
+		// A saved two-way question can gain distractors without changing
+		// its key. Never accept missing answers or arbitrary partial orders.
+		if p.Type == "single" && len(s.Order) == 2 && len(p.Choices) > 2 && len(p.Answers) == 1 && slices.Contains(s.Order, p.Answers[0]) {
+			order := slices.Clone(s.Order)
+			for _, c := range p.Choices[2:] {
+				if !strings.HasPrefix(c.ID, "extra_") {
+					break
+				}
+				order = append(order, c.ID)
+			}
+			s.Order = order
 		}
 		if len(s.Order) != len(p.Choices) || s.Shuffled && !p.canShuffle() {
 			return nil, fmt.Errorf("invalid choice order")

@@ -20,7 +20,7 @@ func TestBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, file := range []string{"web/style.css", "web/app.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"} {
+	for _, file := range []string{"web/style.css", "web/app.js", "web/learning.js", ".cache/web/wasm_exec.js", ".cache/web/quiz.wasm", ".cache/web/GO-LICENSE.txt", "LICENSE"} {
 		if err := os.WriteFile(file, []byte("stub"), 0644); err != nil {
 			t.Fatal(err)
 		}
