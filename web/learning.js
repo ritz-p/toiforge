@@ -424,7 +424,7 @@ const study = (() => {
     }
     const stable = ids.filter(id => model.items.get(id)?.stable).length;
     const count = ids.filter(id => model.items.has(id)||record(byId.get(id))).length;
-    block.hidden = false;
+    block.hidden = !count;
     const bar = el("progress");
     bar.max = ids.length;
     bar.value = stable;
@@ -437,7 +437,9 @@ const study = (() => {
     }
     segments.lastChild.classList.add("review");
     bar.className="visually-hidden";
-    block.replaceChildren(el("span","未着手 "+(ids.length-count)+" ・ 学習中 "+(count-stable-review)+" ・ 要復習 "+review+" ・ 定着 "+stable),segments,bar);
+    const summary = [["要復習",review],["学習中",count-stable-review],["定着",stable]]
+      .filter(([,n])=>n>0).map(([name,n])=>name+" "+n).join(" ・ ");
+    block.replaceChildren(el("span",summary),segments,bar);
   }
 
   function support(panel, model) {
