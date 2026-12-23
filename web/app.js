@@ -1537,10 +1537,8 @@ function updateSets() {
         ? "最大" + ids.length + "問"
         : (count || ids.length) + "問を解く";
     card.onclick = () => {
-      if (count !== null) {
-        rememberBook(set);
+      if (count !== null)
         start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
-      }
     };
   }
   const area = $("library");
@@ -4467,7 +4465,6 @@ function showContinuation(choice, visible) {
     row.id="continue-book";
     row.append(el("span","前回の続き　"+set.title),
       button("未回答を"+(n||remaining.length)+"問解く",()=>{
-        rememberBook(set);
         start({filter:{ids:remaining},n,shuffle:false},set.title);
       },"link"));
     $("search-tools").before(row);

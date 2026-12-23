@@ -435,13 +435,13 @@ footer {
 }
 #quiz {
   max-width: 780px;
-  margin: 40px auto 0;
+  margin: clamp(12px, 2vw, 24px) auto 0;
   padding: clamp(18px, 4vw, 42px);
 }
 .track {
   height: 5px;
   background: var(--line);
-  margin: 17px 0 25px;
+  margin: 12px 0;
   border-radius: 5px;
   overflow: hidden;
 }
@@ -2047,7 +2047,7 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .retry-pairs label {display:grid;gap:.4rem;margin-bottom:.75em}
 .retry-pairs select {width:100%;min-width:0}
 .study-reason {border-inline-start:.25em solid light-dark(#187666,#9fead6);padding-inline-start:.8em}
-.mastery progress.visually-hidden {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.visually-hidden {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 
 .reader-dialog.reader-full[open] {width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0}
 .reader-full .reader-view {flex:1;min-height:0}
@@ -2160,6 +2160,18 @@ pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;positio
 #library .category-options span { padding: 6px 10px; }
 #library .category-field { margin-bottom: 6px; }
 #library .set { gap: 10px; }
+@media (min-width: 1000px) {
+  #library:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    column-gap: 24px;
+  }
+  #library > * { grid-column: 1 / -1; }
+  #library #search-tools { grid-column: 1; padding-top: 24px; }
+  #library .library-tools { grid-column: 2; grid-template-columns: minmax(0,1fr); align-content: start; }
+  #set-note { grid-column: 1; }
+  #library .counts span { padding-block: 11px; }
+}
 .continue-book {
   display: flex;
   align-items: center;

@@ -201,7 +201,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.goto(url);
       const cards = p.locator("#sets .set");
       await p.locator("#library").waitFor();
-    await p.click("#explore > summary");
+      await p.click("#explore > summary");
       assert.deepEqual(await cards.locator("strong").allTextContents(), [
         "計算の練習",
         "奇数の見分け方",
@@ -278,9 +278,9 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       await p.click("#home");
       await cards.first().press("Enter");
       for (const [index, answer] of ["6", "12 個"].entries()) {
-        assert.equal(await p.innerText("#quiz .set-title"), "計算の練習");
+        assert.equal(await p.textContent("#quiz .set-title"), "計算の練習");
         assert.match(
-          await p.innerText("#quiz .muted"),
+          await p.textContent(".question-meta .muted"),
           new RegExp("#" + (index + 1) + "$"),
         );
         assert.equal(
@@ -293,7 +293,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       }
       assert.equal(await p.innerText("#quiz h2"), "2 問中 1 問正解");
       await p.getByText("間違えた 1 問を解き直す").click();
-      assert.equal(await p.innerText("#quiz .set-title"), "計算の練習");
+      assert.equal(await p.textContent("#quiz .set-title"), "計算の練習");
       assert.equal(await p.innerText("#quiz .row b"), "問題 1 / 1");
       await p.locator(".option").first().click();
       await p.click("#quiz .primary");
@@ -305,7 +305,7 @@ const url = process.env.URL || "http://127.0.0.1:8787/";
       );
       await p.reload();
       await cards.nth(1).click();
-      assert.match(await p.innerText("#quiz .muted"), /#3$/);
+      assert.match(await p.textContent(".question-meta .muted"), /#3$/);
       assert.equal(await p.innerText("#quiz .row b"), "問題 1 / 1");
       await p.click("#home");
       await cards.first().click();
