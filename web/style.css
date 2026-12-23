@@ -156,7 +156,7 @@ nav button.active {
   min-height: 0;
   padding-block: 18px;
 }
-#intro .cards, #subtitle:empty { display: none; }
+#subtitle:empty { display: none; }
 #intro h1 { font-size: clamp(22px, 3vw, 28px); }
 h1,
 h2,
@@ -177,9 +177,6 @@ footer {
 body[data-catalog]:not([data-catalog=""]) #loading:not([hidden]) ~ footer {visibility: hidden;}
 #subtitle {
   margin-top: 4px;
-}
-.cards {
-  margin: 0 4% 0 0;
 }
 #setup {
   display: grid;
@@ -985,13 +982,6 @@ code {
     grid-template-columns: 1fr;
     gap: 20px;
   }
-  #intro {
-    min-height: 138px;
-  }
-  .cards {
-    width: 155px;
-    margin: 0;
-  }
   .wrap {
     max-width: 640px;
   }
@@ -1108,12 +1098,6 @@ code {
   }
   nav button {
     font-size: 14px;
-  }
-  #intro {
-    min-height: 125px;
-  }
-  .cards {
-    width: 95px;
   }
   #subtitle {
     font-size: 13px;
@@ -1458,7 +1442,6 @@ code {
 .contents-list .prompt { margin: 8px 0 12px; overflow-wrap: anywhere; }
 .contents-list pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
-  main:has(#book:not([hidden])) .cards { display: none; }
   .contents-list pre { padding: 10px; font-size: clamp(13px, 3.6vw, 15px); }
   .contents-list > details > summary { grid-template-columns: auto 1fr auto auto; font-size: 14px; }
   .contents-list > details > summary b { grid-row: 2; grid-column: 1 / -1; font-size: 16px; }
