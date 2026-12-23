@@ -2047,7 +2047,7 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 .retry-pairs label {display:grid;gap:.4rem;margin-bottom:.75em}
 .retry-pairs select {width:100%;min-width:0}
 .study-reason {border-inline-start:.25em solid light-dark(#187666,#9fead6);padding-inline-start:.8em}
-.visually-hidden {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.mastery progress.visually-hidden, .visually-hidden {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 
 .reader-dialog.reader-full[open] {width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0}
 .reader-full .reader-view {flex:1;min-height:0}
