@@ -57,7 +57,7 @@
 </g></svg>
 </div>
 <div id="loading" role="status">問題を読み込んでいます…</div>
-<section id="today" class="panel" hidden aria-label="今日の復習"></section>
+<section id="today" class="panel action-panel" hidden aria-label="今日の復習"></section>
 <section id="library" hidden aria-labelledby="heading">
 <div id="search-tools" class="panel">
 <label for="find">教材を検索</label>
@@ -75,13 +75,19 @@
 <div class="category-options"></div>
 </fieldset>
 <div id="child-picks"></div>
-<section class="panel assessment" id="assessment" hidden>
-<div><strong>問題集横断の実力テスト</strong><span id="assess-summary"></span><p id="assess-note" class="muted"></p></div>
-<button type="button" id="assess-start" aria-describedby="assess-note"></button>
+<section class="panel action-panel assessment" id="assessment" hidden aria-labelledby="assess-title">
+<div>
+<div class="assess-heading">
+<h2 id="assess-title">問題集横断の実力テスト</h2>
+<span id="assess-summary" class="badge"></span>
+</div>
+<p id="assess-note" class="muted" role="status"></p>
+</div>
+<button type="button" class="primary" id="assess-start" aria-describedby="assess-title assess-summary assess-note"></button>
 </section>
 <p id="mix-hint" class="muted" hidden>カテゴリを選ぶと、その中の問題集を混ぜて解けます。</p>
-<div id="mix" hidden>
-<div><strong id="mix-title"></strong><p id="mix-note" role="status"></p></div>
+<div id="mix" class="panel action-panel" hidden>
+<div><h2 id="mix-title"></h2><p id="mix-note" role="status"></p></div>
 <button type="button" class="primary" id="mix-start" aria-describedby="mix-note"></button>
 </div>
 <div id="sets">
