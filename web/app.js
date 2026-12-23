@@ -925,6 +925,8 @@ function controls(values) {
     if (values && Object.hasOwn(values, name)) field[prop] = values[name];
     result[name] = field[prop];
   }
+  if (values) $("found").hidden = values.shelfOnly === true;
+  result.shelfOnly = $("found").hidden;
   return result;
 }
 const categoryPaths = JSON.parse(document.body.dataset.categories || "[]") || [];
@@ -1008,7 +1010,7 @@ function navigate(view, replace = false, expanded = null) {
   if (view === "quiz") Object.assign(state, { id: session.id, pos });
   try {
     const path = address(view);
-    const same = history.state?.view === view && (!path || location.pathname === path);
+    const same = history.state?.view === view && (!path || location.pathname + location.search === path);
     if (replace || (view !== "quiz" && same))
       history.replaceState(state, "", path);
     else history.pushState(state, "", path);
@@ -1537,10 +1539,8 @@ function updateSets() {
         ? "最大" + ids.length + "問"
         : (count || ids.length) + "問を解く";
     card.onclick = () => {
-      if (count !== null) {
-        rememberBook(set);
+      if (count !== null)
         start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
-      }
     };
   }
   const area = $("library");
@@ -1625,6 +1625,14 @@ function openResult(q,v) {
   question();
 }
 let searchIndex, shelfMatches;
+function showShelfAction(results) {
+  if (!sets.length) return;
+  results.append(button("絞り込んだ問題集を見る", () => {
+    results.hidden = true;
+    rememberControls();
+    $("shelf-progress").focus();
+  }, "show-shelf"));
+}
 function showSearch(limit=5) {
   const query = normalizeSearch($("find").value);
   const results = $("found");
@@ -1650,6 +1658,7 @@ function showSearch(limit=5) {
       if (normalizeSearch($("find").value)) {
         results.textContent="検索索引を読み込めません。問題集名で絞り込んでいます。";
         if (sets.length) updateSets();
+        showShelfAction(results);
       }
     });
     return;
@@ -1683,14 +1692,33 @@ function showSearch(limit=5) {
     results.append(button("#"+q.number+"　"+q.title+"　"+(kind || q.categories[0]),
       ()=>openResult(q,v),"link"));
   }
+  showShelfAction(results);
   if (hits.length>limit || books.length>limit)
     results.append(button("さらに表示",()=>showSearch(limit+24)));
 }
 function initSearch() {
   const input = $("find");
   if (!sets.length) $("setup").prepend($("search-tools"));
+  else {
+    const tools = $("search-tools"), results = $("found");
+    const expand = () => {
+      if (!results.hidden) return;
+      results.hidden = false;
+      rememberControls();
+    };
+    input.onclick = expand;
+    tools.onkeydown = e => {
+      if (e.key === "Enter" && e.target === input) expand();
+      if (e.key !== "Escape" || results.hidden || !results.childNodes.length) return;
+      e.preventDefault();
+      input.focus();
+      results.hidden = true;
+      rememberControls();
+    };
+  }
   let timer;
   input.oninput = () => {
+    $("found").hidden = false;
     clearTimeout(timer);
     timer = setTimeout(()=>showSearch(),120);
   };
@@ -4467,7 +4495,6 @@ function showContinuation(choice, visible) {
     row.id="continue-book";
     row.append(el("span","前回の続き　"+set.title),
       button("未回答を"+(n||remaining.length)+"問解く",()=>{
-        rememberBook(set);
         start({filter:{ids:remaining},n,shuffle:false},set.title);
       },"link"));
     $("search-tools").before(row);
