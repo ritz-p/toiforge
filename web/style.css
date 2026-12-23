@@ -2155,7 +2155,12 @@ pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;positio
 #explore { margin: 4px 0; }
 #explore > summary { color: var(--teal); font-weight: 600; }
 #explore .action-panel > button { margin: 0; max-width: 100%; }
-#library #search-tools { margin-block: 0 14px; }
+#library #search-tools { margin-block: 0 14px; min-width: 0; }
+/* Keep the footer below short result lists while the search index loads. */
+#library:has(#found:not(:empty):not([hidden])) { min-height: 70svh; align-content: start; }
+#library #search-tools:has(#found:not(:empty):not([hidden])) ~ * { display: none; }
+#library #found button { max-width: 100%; }
+#library #found .show-shelf { padding-inline: 12px; margin-block: 10px; }
 #library .counts span { padding-block: 6px; }
 #library .category-options span { padding: 6px 10px; }
 #library .category-field { margin-bottom: 6px; }
@@ -2167,7 +2172,7 @@ pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;positio
     column-gap: 24px;
   }
   #library > * { grid-column: 1 / -1; }
-  #library #search-tools { grid-column: 1; padding-top: 24px; }
+  #library #search-tools { grid-column: 1; padding-top: 24px; align-self: start; }
   #library .library-tools { grid-column: 2; grid-template-columns: minmax(0,1fr); align-content: start; }
   #set-note { grid-column: 1; }
   #library .counts span { padding-block: 11px; }

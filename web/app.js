@@ -1623,6 +1623,13 @@ function openResult(q,v) {
   question();
 }
 let searchIndex, shelfMatches;
+function showShelfAction(results) {
+  if (!sets.length) return;
+  results.append(button("絞り込んだ問題集を見る", () => {
+    results.hidden = true;
+    $("shelf-progress").focus();
+  }, "show-shelf"));
+}
 function showSearch(limit=5) {
   const query = normalizeSearch($("find").value);
   const results = $("found");
@@ -1648,6 +1655,7 @@ function showSearch(limit=5) {
       if (normalizeSearch($("find").value)) {
         results.textContent="検索索引を読み込めません。問題集名で絞り込んでいます。";
         if (sets.length) updateSets();
+        showShelfAction(results);
       }
     });
     return;
@@ -1681,14 +1689,27 @@ function showSearch(limit=5) {
     results.append(button("#"+q.number+"　"+q.title+"　"+(kind || q.categories[0]),
       ()=>openResult(q,v),"link"));
   }
+  showShelfAction(results);
   if (hits.length>limit || books.length>limit)
     results.append(button("さらに表示",()=>showSearch(limit+24)));
 }
 function initSearch() {
   const input = $("find");
   if (!sets.length) $("setup").prepend($("search-tools"));
+  else {
+    const tools = $("search-tools"), results = $("found");
+    input.onclick = () => { results.hidden = false; };
+    tools.onkeydown = e => {
+      if (e.key === "Enter" && e.target === input) results.hidden = false;
+      if (e.key !== "Escape" || results.hidden || !results.childNodes.length) return;
+      e.preventDefault();
+      input.focus();
+      results.hidden = true;
+    };
+  }
   let timer;
   input.oninput = () => {
+    $("found").hidden = false;
     clearTimeout(timer);
     timer = setTimeout(()=>showSearch(),120);
   };
@@ -2166,6 +2187,7 @@ function home() {
   if (!sets.length) return showFilters();
   display("library", "問題集");
   $("explore").querySelector("#custom").after($("learning"));
+  $("found").hidden = false;
   showSearch();
 }
 function showFilters() {
