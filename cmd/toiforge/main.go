@@ -87,6 +87,7 @@ type config struct {
 	offlineBooks  map[string][]string
 	Catalog       string              `toml:"-"`
 	Prerequisites map[string][]string `toml:"prerequisites"`
+	AccountNotice bool                `toml:"account_notice"`
 	AccountSync   bool                `toml:"account_sync"`
 	Description   string              `toml:"description"`
 	ShareImage    string              `toml:"share_image"`

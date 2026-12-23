@@ -28,7 +28,7 @@ export async function manage(req, path, env, user, allowed) {
         WHERE user_id=? AND expires>? AND last_seen>? ORDER BY last_seen DESC`)
         .bind(user.handle,uid,now,now-idle),
       db.prepare("SELECT at,kind FROM activity WHERE user_id=? ORDER BY at DESC,rowid DESC LIMIT 20").bind(uid),
-      db.prepare("SELECT ref,created FROM passkeys WHERE user_id=? ORDER BY created").bind(uid),
+      db.prepare("SELECT ref,created,substr(handle,1,8) AS label FROM passkeys WHERE user_id=? ORDER BY created").bind(uid),
     ]);
     return Response.json({devices:devices.results,log:log.results,keys:keys.results});
   }

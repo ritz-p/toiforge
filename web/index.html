@@ -151,7 +151,7 @@
 </section>
 <section id="history" hidden class="panel pad"></section>
 <section id="quiz" hidden class="panel pad"></section>
-<footer>Powered by ToiForge<span>{{if .AccountSync}}学習履歴から端末間の同期を設定できます{{else}}学習履歴はこのブラウザに保存されます{{end}}</span></footer>
+<footer>Powered by ToiForge<span>{{if .AccountSync}}学習履歴から端末間の同期を設定できます{{if .AccountNotice}} ・ <a id="account-notice" href="/account-info" target="_blank" rel="noopener noreferrer">利用条件とプライバシー</a>{{end}}{{else}}学習履歴はこのブラウザに保存されます{{end}}</span></footer>
 </main>
 </body></html>
 
