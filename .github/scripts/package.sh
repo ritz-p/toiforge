@@ -58,9 +58,14 @@ cd "$tmp/test/toiforge"
 test -s worker/index.mjs
 test -s migrations/0001_accounts.sql
 test -s migrations/0002_recent_authentication.sql
-printf 'account_sync = true\nsite_url = "https://example.org"\n' > "$tmp/test.toml"
+test -s migrations/0005_passkeys.sql
+test -s worker/passkeys.mjs
+test -s worker/package-lock.json
+test ! -e worker/node_modules
+printf 'account_sync = true\naccount_notice = true\nsite_url = "https://example.org"\n' > "$tmp/test.toml"
 cat "$config" >> "$tmp/test.toml"
 ./toiforge build -config "$tmp/test.toml" -content "$(dirname "$config")/example/content"
 test -s dist/history-merge.js
 test -s dist/sync.js
 grep -q 'src="/sync.js"' dist/index.html
+grep -q 'href="/account-info"' dist/index.html

@@ -14,6 +14,7 @@ wrangler=(npx --offline --yes wrangler@4.174.0)
 setsid "${wrangler[@]}" dev --local --ip 127.0.0.1 --port "$port" --config "$config" --persist-to "$state" >"$state/local.log" 2>&1 &
 pid=$!
 echo "Local Wrangler logs: $state/local.log"
+python3 tests/migration.py
 node tests/history-merge.cjs
 node tests/transfer.cjs
 curl --noproxy '*' --retry 20 --retry-connrefused --retry-delay 1 -fsS -H 'X-ToiForge: 1' "$URL/api/session" || { cat "$state/local.log"; exit 1; }

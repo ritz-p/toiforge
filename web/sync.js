@@ -372,7 +372,10 @@ const accountSync = (() => {
   }
   async function revoke(path) {
     if (path === "devices" && !await allowLogout()) return;
-    if (!confirm(path === "account" ? "退会するとクラウドの履歴・アカウント・全パスキーとこの端末の未送信回答を削除します。元に戻せません。退会しますか？" : "選択した操作を実行しますか？")) return;
+    const prompt = path === "account" ? "退会するとクラウドの履歴・アカウント・全パスキーとこの端末の未送信回答を削除します。元に戻せません。退会しますか？"
+      : path.startsWith("keys/") ? "このパスキーを削除し、他の端末をログアウトしますか？"
+      : "選択した操作を実行しますか？";
+    if (!confirm(prompt)) return;
     try {
       const response = await api(path, "DELETE");
       if (path === "devices" || path === "account") {
@@ -399,8 +402,9 @@ const accountSync = (() => {
         box.append(row);
       }
       box.append(el("h4","登録済みパスキー"));
+      if (data.keys.length > 1) box.append(el("p","削除時には残すパスキーで本人確認します。他の端末はログアウトします。"));
       for (const item of data.keys) {
-        const row = el("p",when(item.created)+" ・ "+item.ref.slice(0,8));
+        const row = el("p",when(item.created)+" ・ "+item.label);
         if (data.keys.length > 1)
           row.append(protect("remove-"+item.ref,"このパスキーを削除",()=>revoke("keys/"+item.ref)));
         box.append(row);
@@ -430,6 +434,12 @@ const accountSync = (() => {
     const note = el("p", status || "");
     note.id = "sync-status";
     note.setAttribute("role", "status");
+    const noticeLink = $("account-notice");
+    if (noticeLink) {
+      const link = noticeLink.cloneNode(true);
+      link.removeAttribute("id");
+      box.append(link);
+    }
     box.append(note, actions);
     if (account) {
       if (!paused) actions.append(button("今すぐ同期", refresh, "primary"));
@@ -448,13 +458,15 @@ const accountSync = (() => {
       controls.append(protect("add","パスキーを追加",()=>login("add")),
         protect("rotate","復旧キーを再発行",rotate));
       controls.append(protect("history","クラウド履歴を削除",erase,"wrong"));
-      controls.append(protect("account","退会してデータを削除",()=>revoke("account"),"wrong"));
+      controls.append(protect("account","退会・データ削除",()=>revoke("account"),"wrong"));
       if (proof) controls.open = true;
       box.append(controls);
     }
     const policy = el("details");
     policy.append(el("summary","データの保存と削除について"),
-      el("p","登録時はランダムなID、パスキーの公開鍵と識別子、復旧キーのハッシュ、ブラウザ種別、操作日時を保存します。学習履歴と設定は端末とクラウドに保存し、端末間の同期と復習に使います。ゲスト履歴は取り込むまで端末内だけに残ります。"),
+      el("p","認証と不正利用防止のために、ランダムなID、パスキーの公開鍵と識別子、復旧キーのハッシュ、ブラウザ種別、操作日時を保存します。学習履歴と設定は端末とクラウドに保存し、端末間の同期と復習に使います。ゲスト履歴は取り込むまで端末内だけに残ります。"),
+      el("p","パスキーの秘密鍵や生体情報は当サイトに送信されません。復旧キーは照合用のハッシュだけを保管します。パスキーと復旧キーの両方を失うと復旧できません。"),
+      el("p","認証情報と履歴の保存には Cloudflare を使用します。大量のログイン操作の際に追加確認が有効な場合、Turnstile が IP アドレスやブラウザ情報を処理します。"),
       el("p","セッションは最長30日、操作履歴は直近20件・最長90日です。アカウントの端末内履歴は保存から7日経過後の起動時に未送信分も削除します。同期停止前に JSON を保存してください。"),
       el("p","長期未利用でもアカウントとクラウド履歴は自動削除しません。退会時にパスキーの登録と履歴を削除します。他端末のコピーや書き出したファイルは個別に削除してください。共有端末ではログアウトし、共有端末モードを使ってください。"));
     box.append(policy);

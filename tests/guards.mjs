@@ -31,3 +31,18 @@ mock.HISTORY.delete = async keys => assert.deepEqual(keys,["v1/old.json"]);
 await cleanup(mock);
 assert.equal(batches,3);
 console.log("Headers, rate limits, shutdown, challenge and erasure retry passed");
+
+import {fresh} from "../worker/auth.mjs";
+assert.equal(fresh({authenticated_at:Date.now()-600001}),false);
+const post = (path,data) => new Request(origin+"/api/"+path,{
+  method:"POST",headers:{"X-ToiForge":"1",Origin:origin,"Content-Type":"application/json"},
+  body:JSON.stringify(data),
+});
+const allowed = {limit:async()=>({success:true})};
+const noSignup = {...env,ACCOUNT_LIMIT:allowed,REGISTRATION_DISABLED:"1"};
+assert.equal((await handle(post("auth/start",{intent:"register"}),noSignup)).status,403);
+for (const intent of ["register","recover"])
+  assert.equal((await handle(post("auth/start",{intent}),{...env,ACCOUNT_LIMIT:allowed,SIGNUP_LIMIT:deny})).status,429);
+assert.equal((await handle(post("auth/start",{intent:"login",data:"X".repeat(33000)}),noSignup)).status,400);
+assert.equal((await handle(post("auth/finish",{}),env)).status,429);
+assert.equal((await handle(request("auth/start"),noSignup)).status,405);

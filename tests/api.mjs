@@ -18,6 +18,7 @@ async function request(path, session = {}, method = "GET", extra = {}, body) {
   return res;
 }
 
+assert.equal(new URL(origin).hostname,"localhost");
 const browser = await chromium.launch();
 try {
 async function device() {
@@ -58,6 +59,9 @@ assert.notEqual(first.account,second.account);
 assert.ok(first.recovery && first.recovery !== second.recovery);
 assert.equal((await post("auth/start",first,{intent:"add"})).status,403);
 assert.equal((await post("recovery",first,{})).status,403);
+const initialKeys = (await (await request("devices",first)).json()).keys;
+assert.equal(initialKeys.length,1);
+assert.equal((await post("auth/start",first,{intent:"verify",purpose:"remove-"+initialKeys[0].ref})).status,409);
 const original = first;
 first = await confirmFor(first,"history");
 assert.equal((await request("history", original)).status,401);
@@ -98,13 +102,31 @@ assert.ok(rotated.recovery && rotated.recovery !== original.recovery);
 assert.equal((await post("recovery",first,{})).status,403);
 assert.equal((await post("auth/start",{},{intent:"recover",key:original.recovery})).status,400);
 const another = await signin();
+// Two browsers can start with the same backup key. Only the first
+// successfully verified replacement may change the account.
+const rival = await device();
+const interrupted = await post("auth/start",{},{intent:"recover",key:rotated.recovery});
+const firstStep = await interrupted.json();
+const pending = await post("auth/finish",{cookie:cookie(interrupted)},{
+  flow:firstStep.flow, credential:await perform(rival,firstStep.options),
+});
+assert.equal(pending.status,200);
+const pendingStep = await pending.json();
+assert.equal((await request("history",another)).status,200);
 const recovered = await ceremony(c,"recover",{},{key:rotated.recovery});
+const replay = await post("auth/finish",{cookie:cookie(pending)},{
+  flow:pendingStep.flow, credential:await perform(rival,pendingStep.options),
+});
+assert.equal(replay.status,400);
+assert.equal(replay.headers.get("Set-Cookie"),null);
 assert.equal(recovered.account,first.account);
 assert.ok(recovered.recovery && recovered.recovery !== rotated.recovery);
 assert.equal((await post("auth/start",{},{intent:"recover",key:rotated.recovery})).status,400);
 for (const old of [first,another]) assert.equal((await request("history",old)).status,401);
 assert.equal((await request("history",recovered)).status,200);
 assert.equal((await request("history",recovered,"DELETE",match)).status,403);
+const metadata = JSON.stringify(await (await request("devices",recovered)).json());
+assert.ok(!metadata.includes(recovered.recovery) && !metadata.includes("publicKey"));
 const stale = await post("auth/start",{},{intent:"login"});
 const {flow,options} = await stale.json();
 assert.equal((await post("auth/finish",{cookie:cookie(stale)},{flow,credential:await perform(a,options)})).status,400);
