@@ -50,6 +50,7 @@ const url = new URL(process.env.URL || "http://127.0.0.1:8787/").origin;
       await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {
         value: { writeText: async () => { throw Error("denied"); } },
       }));
+      await click("#quiz .question-info summary");
       await click("#quiz .share-question button");
       await wait("#quiz .share-question input:focus");
       assert.equal(await p.inputValue("#quiz .share-question input"), "https://quiz.example.org/questions/1");

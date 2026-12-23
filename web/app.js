@@ -2800,7 +2800,7 @@ function answerSummary(q) {
     lead.before(point);
     point.append(el("h3", "覚えるポイント"), lead);
   }
-  summary.prepend(el("h3","理由"));
+  if (!summary.querySelector(".takeaway")) summary.prepend(el("h3","理由"));
   workedExample(q,summary);
   return summary;
 }
@@ -3252,7 +3252,7 @@ function materialTools(prompt,options){
     d.prepend(el("summary","資料を開閉"));
     d.append(pre);
   }
-  if(!files.length&&!prompt.querySelector("figure,.source-view"))return;
+  if (prompt.offsetHeight < innerHeight * .65 && !prompt.querySelector(".material-fold")) return;
   const nav=el("div",undefined,"material-nav");
   nav.append(button("回答へ",jump,"link"));
   prompt.prepend(nav);
@@ -3623,33 +3623,19 @@ function question() {
     q.type === "multiple" ? "当てはまるものをすべて選択" : "1 つ選択",
     "muted",
   );
-  panel.replaceChildren(
-    top,
-    track,
-    el(
-      "span",
-      q.categories.join(" / ") +
-        " ・ " +
-        levels[q.difficulty] +
-        " ・ #" +
-        q.number,
-      "muted",
-    ),
-    markdown(q.question, "prompt"),
-    instruction,
-  );
-  const target=sets.find(s=>s.card.dataset.target && s.ids.includes(q.id))?.card.dataset.target;
-  if(target) panel.querySelector(".muted").append(el("small","　対象　"+target));
-  if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
-  if (siteURL) {
-    const meta = panel.querySelector(".muted");
-    const row = el("div", undefined, "question-meta");
-    meta.replaceWith(row);
-    row.append(meta, shareQuestion(q));
-  }
+  const info = el("details", undefined, "question-info");
+  const meta = el("div", undefined, "question-meta");
+  meta.append(el("span", q.categories.join(" / ") + " ・ " + levels[q.difficulty] + " ・ #" + q.number, "muted"));
+  if (siteURL) meta.append(shareQuestion(q));
+  info.append(el("summary", siteURL ? "問題情報・共有" : "問題情報"), meta);
+  if (setTitle) info.append(el("p", setTitle, "set-title"));
   const reason=session.reasons?.[q.id];
-  if(typeof reason==="string") panel.prepend(el("p","今回の出題理由　"+reason,"study-reason"));
-  if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
+  if(typeof reason==="string") info.append(el("p","今回の出題理由　"+reason,"study-reason"));
+  panel.replaceChildren(top, track, info);
+  const target=sets.find(s=>s.card.dataset.target && s.ids.includes(q.id))?.card.dataset.target;
+  if (target) panel.append(el("p", "対象　" + target, "muted question-target"));
+  panel.append(markdown(q.question, "prompt"), instruction);
+  if (window.matchMedia("(max-width: 680px)").matches) q.layout = "vertical";
   panel.dataset.decoration = q.decoration;
   const optionsBox = el("div", undefined, "choices " + q.layout);
   const grade = button(session.exam ? (pos+1 === round.length ? "回答して結果を見る" : "回答して次へ") : "答え合わせ", evaluate, "primary");
@@ -3837,8 +3823,9 @@ function question() {
       correct ? "正解！" : "不正解",
       correct ? "right" : "wrong",
     );
-    box.append(result,el("h3","結論"));
-    if (correct && !ordered && !fields && !q.stages) {
+    const simple = singleChoice(q) && q.answers.length === 1 && responseKey.length === 1;
+    box.append(result);
+    if (correct && !simple && !ordered && !fields && !q.stages) {
       for (const id of q.answers) box.append(choiceBody(q,choiceFor(q,id)));
     }
     if (log) {
@@ -3857,7 +3844,7 @@ function question() {
     } else if (fields) {
       optionsBox.remove();
       box.append(pairs(q, session.grades[pos].selected));
-    } else if (!correct) box.append(compareAnswers(q, selected));
+    } else if (!correct && !simple) box.append(compareAnswers(q, selected));
     if(q.type==="matching") {
       const correctList=el("details",undefined,"correct-mapping");
       const mappings=el("dl");
@@ -3914,8 +3901,10 @@ function question() {
       material.append(line);
     }
     review.append(material);
-    box.prepend(review);
-    if (q.type !== "matching")
+    const other = el("details", undefined, "choice-notes");
+    other.append(el("summary", correct ? "選択肢ごとの解説" : "その他の選択肢"));
+    const mainAnswers = el("section", undefined, "key-answers");
+    if (!simple && q.type !== "matching")
       box.append(el("h3", q.type === "next_step" ? "それぞれの行動の結果" : "選択肢ごとの解説"));
     choices.forEach((b, i) => {
       if (q.type === "matching") return;
@@ -3946,9 +3935,33 @@ function question() {
       const body = choiceBody(q, c);
       body.classList.add(good ? "answer-text" : "choice-text");
       detail.append(body);
-      detail.append(explanation(c.explanation));
-      box.append(detail);
+      const why = explanation(c.explanation);
+      if (!simple) {
+        detail.append(why);
+        box.append(detail);
+      } else if (good || mistaken) {
+        detail.firstElementChild.textContent = (mistaken ? "あなたの回答" : "正解") +
+          " ・ " + (c.line ? c.line + "行目" : String.fromCharCode(65 + i));
+        if (correct) {
+          const note = el("div", undefined, "correct-detail");
+          note.append(el("b", label), why);
+          other.append(note);
+        } else if (why.querySelector("a,figure,pre,img,table") ||
+                   why.textContent.trim() !== box.querySelector(".takeaway p")?.textContent.trim()) {
+          detail.append(why);
+        }
+        if (mistaken) mainAnswers.prepend(detail);
+        else mainAnswers.append(detail);
+      } else {
+        detail.append(why);
+        other.append(detail);
+      }
     });
+    if (simple) {
+      result.after(mainAnswers);
+      if (other.childElementCount > 1) box.append(other);
+    }
+    box.append(review);
     function link(text, url) {
       const a = el("a", text + " ↗");
       a.href = url;
@@ -3970,7 +3983,7 @@ function question() {
     if(!correct) {
       const ids=session.grades[pos].selected;
       const mixed=q.choices.filter(c=>ids.includes(c.id) && !q.answers.includes(c.id));
-      if (mixed.length && q.answers.length===1) {
+      if (!simple && mixed.length && q.answers.length===1) {
         const help=el("details",undefined,"why-missed");
         help.append(el("summary","迷いやすい違い"));
         for(const c of [...mixed,choiceFor(q,q.answers[0])]) {
@@ -3981,6 +3994,8 @@ function question() {
       explainRepeat(q,box);
     }
     reviewLinks(box,prompt);
+    const summary = box.querySelector(".answer-summary");
+    if (summary && !summary.childNodes.length) summary.remove();
     for(const detail of box.querySelectorAll(".correct-detail,.other-detail,.pair-fields dd")){
       for(const p of detail.querySelectorAll("p"))if(!p.closest(".answer-text,.choice-text,figure,button"))inlineWords(p);
     }
@@ -4036,7 +4051,7 @@ function question() {
     }
     const actions = el("div", undefined, "study-actions");
     actions.append(
-      button("解説を隠して思い出す", () => show("prompt")),
+      button("解説を隠して思い出す", () => show("prompt"), "link"),
       ...(session.exam && pos+1 < round.length ? [button("結果に戻る", () => { pos=round.length; navigate("quiz"); finish(); })] : []),
       button(nextLabel, next, "primary"),
     );

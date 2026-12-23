@@ -1399,7 +1399,34 @@ code {
   gap: 4px 12px;
   min-width: 0;
 }
-.question-meta { justify-content: space-between; }
+.question-meta { justify-content: space-between; margin-top: 6px; }
+.question-info { background: transparent; padding: 0; margin-block: 8px; }
+.question-info summary { font-size: 14px; width: fit-content; padding-block: 6px; }
+.question-info .set-title { font-size: 14px; margin: 4px 0; }
+.question-target { margin: 4px 0; overflow-wrap: anywhere; }
+#quiz > .prompt:focus-visible { outline: 0; box-shadow: -3px 0 var(--teal); }
+#quiz .feedback { background: transparent; padding: 0; }
+.feedback .key-answers > div {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 10px 0;
+  margin: 0;
+}
+.feedback .choice-notes, .feedback .pinned-review {
+  margin-block: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.feedback :is(.choice-notes, .pinned-review) > summary {
+  padding: 10px 0;
+  color: var(--teal);
+  font-weight: 600;
+}
+.study-actions .primary { grid-column: 1 / -1; }
+.study-actions .link { padding: 6px; }
 .share-question .link { min-height: 36px; padding: 4px 0; font-size: .9rem; }
 .share-question input { flex: 1 0 100%; min-width: 0; width: 100%; }
 .contents-list { margin-top: 16px; }
