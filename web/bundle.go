@@ -22,9 +22,12 @@ var visuals []byte
 //go:embed progress.js
 var progress []byte
 
+//go:embed practice.js
+var practice []byte
+
 //go:embed offline.js
 var offline []byte
 
 func Bundle(app []byte) []byte {
-	return bytes.Join([][]byte{[]byte(`"use strict";`), navigation, search, library, visuals, progress, offline, app}, []byte("\n;\n"))
+	return bytes.Join([][]byte{[]byte(`"use strict";`), navigation, search, library, visuals, progress, practice, offline, app}, []byte("\n;\n"))
 }
