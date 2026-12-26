@@ -139,7 +139,7 @@ function openPath(path) {
   return sets.length ? "library" : "setup";
 }
 function navigate(view, replace = false, expanded = null) {
-  navigationTicket++;
+  advanceNavigation();
   if (restoring) return;
   const state = { view, fields: controls() };
   if (view === "book") Object.assign(state, { title: $("book").dataset.title, expanded, bookFilter:$("book").bookFilter });
