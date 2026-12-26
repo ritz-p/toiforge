@@ -250,6 +250,19 @@ function updateSets() {
     const progressLabel = card.querySelector(".set-progress");
     progressLabel.dataset.state = !done ? "empty" : done === ids.length ? "done" : "reading";
     study.mastery(card, ids, model);
+    card.querySelector(".level-counts")?.remove();
+    const counts=el("small",undefined,"level-counts");
+    const bar=el("span");
+    const labels=[];
+    for (const [level,label] of Object.entries(levels)) {
+      const n=ids.filter(id=>byId.get(id).difficulty===level).length;
+      const segment=el("span",undefined,level);
+      segment.style.flex=String(n);
+      bar.append(segment);
+      labels.push(label+" "+n);
+    }
+    counts.append(bar,labels.join(" ・ "));
+    card.querySelector("strong").after(counts);
     card.disabled = count === null;
     card.querySelector(".set-action b").textContent =
       count === null
@@ -306,7 +319,7 @@ function updateSets() {
   };
 }
 
-function browseBook(set, expanded) {
+function browseBook(set, expanded, restored) {
   if (!set) throw Error("問題集が見つかりません。");
   const selected = $("category-picks").querySelector(":checked")?.value;
   const scope = set.categories.get(selected)?.ids ?? set.ids;
@@ -315,6 +328,7 @@ function browseBook(set, expanded) {
   if (hasSearchFilters()) showSearch();
   const ids = hasSearchFilters() ? bookMatches(set,scope) : scope;
   const panel = $("book");
+  panel.bookFilter=restored;
   rememberBook(set);
   panel.dataset.title = set.title;
   const done = ids.filter(id => record(byId.get(id))).length;
@@ -332,9 +346,9 @@ function browseBook(set, expanded) {
     panel.append(status);
     searchRequest.then(() => {
       if (ticket !== navigationTicket || !status.isConnected) return;
-      if (searchIndex) browseBook(set,expanded);
+      if (searchIndex) browseBook(set,expanded,restored);
       else status.replaceChildren(el("span","検索索引を読み込めません。"),
-        button("再試行",()=>browseBook(set,expanded),"link"));
+        button("再試行",()=>browseBook(set,expanded,restored),"link"));
     });
     return;
   }
@@ -376,7 +390,11 @@ function browseBook(set, expanded) {
   let pool, revision = 0;
   const mix = panel.querySelector(".interleave");
   const subset = button("",()=>startFiltered({filter:{ids:pool}, shuffle:true},set.title,null,false,local),"subset");
-  input.oninput = picker.onchange = async () => {
+  input.value=restored?.query || "";
+  if (filters[restored?.status]) picker.selectedIndex=restored.status;
+  input.oninput = picker.onchange = async event => {
+    panel.bookFilter={query:input.value,status:picker.selectedIndex};
+    if (event) navigate("book",true);
     const ticket = ++revision;
     const query = normalizeSearch(input.value);
     const terms = query.split(" ");
@@ -463,14 +481,16 @@ function browseBook(set, expanded) {
       if (siteURL) row.append(shareQuestion(q));
     };
     list.append(row);
-    if (expanded === id) {
-      row.open = true;
-      focus = summary;
-    }
+    if (expanded === id) focus=summary;
   }
-  picker.onchange();
-  (focus || back).focus();
-  if (focus) focus.scrollIntoView({block: "center"});
+  picker.onchange().then(()=>{
+    if (!back.isConnected || revision!==1) return;
+    if (focus && !focus.parentElement.hidden && !list.hidden) {
+      focus.parentElement.open=true;
+      focus.focus();
+      focus.scrollIntoView({block:"center"});
+    } else back.focus();
+  });
 }
 function categoryLabels(names) {
   return call("categoryLabels", { labels: [...new Set(names)] });

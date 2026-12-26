@@ -81,6 +81,9 @@ function mergeHistory(left, right, schedule) {
   if (left.bookmarks || right.bookmarks) {
     merged.bookmarks = mergeBookmarks(left.bookmarks, right.bookmarks);
   }
+  for (const field of ["labels","notes"]) {
+    if (left[field] || right[field]) merged[field]=mergeBookmarks(left[field],right[field]);
+  }
   return merged;
 }
 

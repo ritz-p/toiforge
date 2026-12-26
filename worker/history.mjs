@@ -32,16 +32,18 @@ function attempt(e) {
     && (e.pair_marks === undefined || (Array.isArray(e.pair_marks) && e.pair_marks.length <= 256
       && e.pair_marks.every(v => typeof v === "boolean")));
 }
-function validBookmarks(rows) {
+function validBookmarks(rows,limit=0) {
   return Array.isArray(rows) && rows.length <= 20000 &&
     rows.every(r => Array.isArray(r) && r.length === 3 && id(r[0]) &&
-      (r[1] === null || r[1] === "" || id(r[1])) && natural(r[2]) && r[2] <= 8640000000000000) &&
+      (r[1] === null || (limit ? typeof r[1]==="string" && r[1].length<=limit : r[1] === "" || id(r[1]))) && natural(r[2]) && r[2] <= 8640000000000000) &&
     new Set(rows.map(r=>r[0])).size === rows.length;
 }
 export function valid(data) {
   return data?.schema === 2 && string(data.generation)
     && /^(0|[a-f0-9-]{36})$/.test(data.generation)
-    && Object.keys(data).every(k => ["schema","records","events","archived","generation","preferences","bookmarks"].includes(k))
+    && Object.keys(data).every(k => ["schema","records","events","archived","generation","preferences","bookmarks","notes","labels"].includes(k))
+    && (data.labels === undefined || validBookmarks(data.labels,60))
+    && (data.notes === undefined || validBookmarks(data.notes,4000))
     && (data.bookmarks === undefined || validBookmarks(data.bookmarks))
     && data.records && typeof data.records === "object" && !Array.isArray(data.records)
     && Object.keys(data.records).length <= 20000 && Object.entries(data.records).every(([k, r]) => id(k) && record(r))
@@ -81,6 +83,7 @@ function retains(previous, next) {
 
 const fail = status => new Response(null, {status});
 export async function history(req, bucket, uid) {
+  const includeNotes=req.headers.get("X-Study-Notes")==="1";
   const key = "v1/" + uid + ".json";
   if (req.method === "GET") {
     const etag = req.headers.get("If-None-Match");
@@ -88,6 +91,11 @@ export async function history(req, bucket, uid) {
       ? {onlyIf:{etagDoesNotMatch:etag.slice(1,-1)}} : {});
     if (!stored) return fail(204);
     if (!stored.body) return new Response(null,{status:304,headers:{ETag:stored.httpEtag}});
+    if (!includeNotes && stored.customMetadata?.notes==="1") {
+      const data=await new Response(decoded(stored)).json();
+      delete data.notes;
+      return Response.json(data,{headers:{ETag:stored.httpEtag}});
+    }
     return new Response(decoded(stored), {headers: {"Content-Type":"application/json", ETag:stored.httpEtag}});
   }
   if (!["PUT", "DELETE", "PATCH"].includes(req.method)) return fail(405);
@@ -134,7 +142,7 @@ export async function history(req, bucket, uid) {
       data.resets = resets;
       data.events = data.events.filter(e=>!remove.has(e.id));
       data.archived = data.archived.filter(r=>!remove.has(r.id));
-    } else if (!valid(data)) return fail(400);
+    } else if (!valid(data) || (!includeNotes && data.notes!==undefined)) return fail(400);
     else if (fresh) {
       if (data.generation !== "0") return fail(412);
     } else {
@@ -148,10 +156,11 @@ export async function history(req, bucket, uid) {
       if (stored.resets) data.resets = stored.resets;
       // Older clients do not know this field. Keep the last saved state
       // across their history updates, including removal timestamps.
-      if (stored.bookmarks && data.bookmarks === undefined) data.bookmarks = stored.bookmarks;
-      if (stored.bookmarks) {
-        const updated = new Map(data.bookmarks.map(([id,,at]) => [id,at]));
-        if (stored.bookmarks.some(([id,,at]) => !(updated.get(id) >= at))) return fail(409);
+      for (const field of ["bookmarks","labels","notes"]) {
+        if (!stored[field]) continue;
+        if (data[field]===undefined) data[field]=stored[field];
+        const updated = new Map(data[field].map(([id,,at]) => [id,at]));
+        if (stored[field].some(([id,,at]) => !(updated.get(id) >= at))) return fail(409);
       }
       if (JSON.stringify(stored) === JSON.stringify(data))
         return new Response(null,{status:204,headers:{ETag:tag}});
@@ -163,10 +172,11 @@ export async function history(req, bucket, uid) {
   const stream = new Response(encoded).body.pipeThrough(new CompressionStream("gzip"));
   const compressed = await new Response(stream).arrayBuffer();
   const saved = await bucket.put(key, compressed, {
-    onlyIf, customMetadata: {generation:data.generation, format:"gzip"},
+    onlyIf, customMetadata: {generation:data.generation, format:"gzip", notes:data.notes?"1":"0"},
     httpMetadata: {contentType:"application/gzip"},
   });
   if (!saved) return fail(412);
   const headers = {ETag:saved.httpEtag};
+  if (!includeNotes) delete data.notes;
   return req.method !== "PUT" ? Response.json(data, {headers}) : new Response(null, {status:204, headers});
 }

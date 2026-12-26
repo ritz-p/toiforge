@@ -14,7 +14,7 @@ function bookmarks() {
 
 async function changeBookmark(id,variant) {
   if (sync?.active && !await sync.setMark(id,variant)) return false;
-  if (variant===null) {
+  if (!sync?.active && variant===null) {
     const labels = bookmarkLabels();
     if (labels.delete(id)) writeStudy("labels",[...labels]);
   }
@@ -44,7 +44,7 @@ function bookmarkButton(q) {
 }
 
 function bookmarkLabels() {
-  const rows = readStudy("labels");
+  const rows = sync?.active ? sync.marks("labels") : readStudy("labels");
   return new Map(Array.isArray(rows) ? rows.filter(r=>Array.isArray(r) &&
     typeof r[0]==="string" && typeof r[1]==="string" && r[1].trim()) : []);
 }
@@ -63,7 +63,7 @@ function showBookmarks(root) {
     const labels = bookmarkLabels();
     const groups = new Set(all.map(([id])=>labels.get(id) || ""));
     const picker = el("select");
-    picker.setAttribute("aria-label","ブックマークの分類（この端末のみ）");
+    picker.setAttribute("aria-label","ブックマークの分類");
     picker.add(new Option("すべての分類","*"));
     for (const name of groups) picker.add(new Option(name || "未分類","="+name));
     if (!groups.has(selected.slice(1))) selected = "*";
@@ -74,7 +74,7 @@ function showBookmarks(root) {
     const tools = el("div",undefined,"study-tools");
     tools.append(el("small",sync?.active ? "アカウントの同期対象" : "このブラウザに保存","muted"),
       button("まとめて解く", () => openPractice(marks,"ブックマーク"),"primary"));
-    tools.prepend(picker,el("small","分類はこの端末のみ","muted"));
+    tools.prepend(picker);
     panel.append(tools);
     const more = button("さらに表示", append, "link");
     let shown = 0;
@@ -94,17 +94,45 @@ function showBookmarks(root) {
         row.append(button("#" + q.number + "　" + q.title,
           () => openPractice([[id,variant]], "ブックマーク"), "link"));
         const edit = button(labels.get(id) || "分類する",()=>{
-          const value = prompt("分類名（30文字以内・空欄で未分類）",labels.get(id) || "");
-          if (value===null) return;
-          const name = value.trim();
-          if (Array.from(name).length>30) return notice("分類名は30文字以内で入力してください。");
-          const current = bookmarkLabels();
-          if (name) current.set(id,name);
-          else current.delete(id);
-          if (writeStudy("labels",[...current])) {
-            refresh();
-            panel.querySelector("select").focus();
-          }
+          const dialog=el("dialog",undefined,"label-editor");
+          dialog.setAttribute("aria-label","分類を変更");
+          const input=el("input");
+          input.value=labels.get(id) || "";
+          input.maxLength=60;
+          input.setAttribute("aria-label","分類名");
+          const choices=el("select");
+          choices.setAttribute("aria-label","既存の分類");
+          choices.add(new Option("分類から選ぶ",""));
+          for (const group of groups) if (group) choices.add(new Option(group,group));
+          choices.onchange=()=>{input.value=choices.value;input.focus();};
+          const save=button("保存",async()=>{
+            const name=input.value.trim();
+            if (Array.from(name).length>30) {
+              input.setCustomValidity("分類名は30文字以内で入力してください。");
+              input.reportValidity();
+              return;
+            }
+            const current=bookmarkLabels();
+            if (name) current.set(id,name);
+            else current.delete(id);
+            save.disabled=true;
+            const ok=sync?.active ? await sync.setMark(id,name || null,"labels") : writeStudy("labels",[...current]);
+            save.disabled=false;
+            if (ok) {
+              dialog.close();
+              refresh();
+              panel.querySelector("select")?.focus();
+            }
+          },"primary");
+          input.oninput=()=>input.setCustomValidity("");
+          input.onkeydown=e=>{if (e.key==="Enter" && !e.isComposing) save.click();};
+          dialog.append(el("h2","分類を変更"),choices,el("p","分類名（30文字以内）"),input,
+            button("未分類にする",()=>{input.value="";choices.value="";input.focus();},"link"),
+            save,button("キャンセル",()=>dialog.close()));
+          dialog.onclose=()=>dialog.remove();
+          document.body.append(dialog);
+          dialog.showModal();
+          input.focus();
         },"mark-label");
         edit.setAttribute("aria-label","#"+q.number+" の分類を変更　"+(labels.get(id)||"未分類"));
         row.append(edit,remove);
@@ -121,7 +149,7 @@ function showBookmarks(root) {
 }
 
 function refreshBookmarks() {
-  document.querySelector(".bookmark")?.refreshMark?.();
+  for (const mark of document.querySelectorAll(".bookmark")) mark.refreshMark?.();
   const root = sets.length ? $("library") : $("setup");
   if (!root.hidden) {
     if ($("bookmarks")) $("bookmarks").refreshMarks();
@@ -132,6 +160,7 @@ function refreshBookmarks() {
 
 // Keep private notes separate from history, exported answers and shared links.
 function savedNotes() {
+  if (sync?.notesEnabled()) return new Map(sync.marks("notes"));
   const data = readStudy("notes");
   return new Map((Array.isArray(data) ? data : []).filter(row =>
     Array.isArray(row) && row.length === 2 && typeof row[1] === "string"));
@@ -195,7 +224,16 @@ function problemNote(q) {
     title.textContent = input.value ? "問題メモ（記入あり）" : "問題メモ";
     remove.hidden = !input.value;
   }
-  function persist() {
+  const synced=!!sync?.notesEnabled();
+  let revision=0;
+  async function persist() {
+    const request=++revision;
+    if (synced) {
+      label();
+      const ok=await sync.setMark(q.id,input.value || null,"notes");
+      if (request===revision) status.textContent=ok?"端末に保存済み":"保存できませんでした";
+      return;
+    }
     const rows = savedNotes();
     if (input.value) rows.set(q.id,input.value);
     else rows.delete(q.id);
@@ -205,7 +243,7 @@ function problemNote(q) {
   }
   label();
   input.oninput = persist;
-  box.append(title,el("small",sync?.active
+  box.append(title,el("small",synced ? "このアカウントで同期します。" : sync?.active
     ? "このブラウザだけに自動保存。ログアウトすると削除されます。"
     : "このブラウザだけに自動保存。問題の別形式でも読めます。","muted"),input,status,remove);
   return box;
