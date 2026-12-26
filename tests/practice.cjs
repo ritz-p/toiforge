@@ -18,12 +18,15 @@ async function run(engine) {
       q.variants = [{id:"spaces",kind:"application",task:{
         question:"<p>空白は二つ？</p>",type:"test_case",
         choices:["a b","a  b","a\tb"].map((s,i)=>({
-          id:"c"+i,text:"<p><code>"+s+"</code></p>",explanation:"理由"+i
+          id:"c"+i,text:"<p><code>"+s+"</code></p>",explanation:i === 1 ? "<p>スペースを数えます。</p>" : "理由"+i
         })),answers:["c1"],explanation:"<p>スペースを数えます。</p>"
       }}];
       await route.fulfill({json:bank});
     });
     await p.goto(url);
+    await p.click("#book-view");
+    await p.reload();
+    await p.waitForSelector("#sets.compact");
     await p.fill("#find","#1");
     const picker = p.locator("#found select");
     await picker.waitFor();
@@ -31,20 +34,21 @@ async function run(engine) {
     assert.equal(await p.locator(".search-hit").count(),1);
     await picker.selectOption("spaces");
     await p.click(".start-pattern");
-    await p.waitForSelector(".spaces-toggle");
+    await p.waitForSelector("#quiz .spaces-toggle");
     await p.click(".problem-note summary");
     const memo = p.locator(".problem-note textarea");
     await memo.fill("比較 <tag>\nメモ 1");
     await p.reload();
-    await p.waitForSelector(".spaces-toggle");
+    await p.waitForSelector("#quiz .spaces-toggle");
     await p.click(".problem-note summary");
     assert.equal(await memo.inputValue(), "比較 <tag>\nメモ 1");
     assert.equal(await p.evaluate(()=>backup().includes("メモ 1")),false);
     await p.click(".problem-note button");
     assert.equal(await memo.inputValue(),"");
+    await memo.fill("見直し <tag> １");
     const codes = p.locator(".option code");
     assert.deepEqual(await codes.allInnerTexts(),["a b","a  b","a\tb"]);
-    await p.click(".spaces-toggle");
+    await p.click("#quiz .spaces-toggle");
     assert.equal(await codes.nth(1).locator(".space-char").count(),2);
     assert.equal(await codes.nth(2).locator(".tab-char").count(),1);
     assert.deepEqual(await codes.allTextContents(),["a b","a  b","a\tb"]);
@@ -72,8 +76,19 @@ async function run(engine) {
     await card.waitFor();
     assert.deepEqual(await card.locator(".mistake-comparison code").allInnerTexts(),["a b","a  b"]);
     assert.match(await card.innerText(),/スペースを数えます/);
-    await card.getByText("解き直す").click();
-    await p.waitForSelector(".spaces-toggle");
+    assert.equal((await card.innerText()).split("スペースを数えます").length,2);
+    await card.locator(".spaces-toggle").click();
+    assert.equal(await card.locator(".mistake-comparison code .space-char").count(),3);
+    await p.click("#note-index summary");
+    const filterNotes = p.locator("#note-index input");
+    await filterNotes.fill("missing");
+    assert.equal(await p.locator("#note-index article").count(),0);
+    await filterNotes.fill("見直し 1");
+    assert.equal(await p.locator("#note-index article p").textContent(),"見直し <tag> １");
+    assert.equal(await p.locator("#note-index tag").count(),0);
+    await p.click("#mistake-notebook .retry-open");
+    assert.equal(await p.evaluate(()=>round[0].variant_id),"spaces");
+    await p.waitForSelector("#quiz .spaces-toggle");
     assert.equal(await p.evaluate(()=>events.length),1);
     await p.goto(url);
     await p.fill("#find","#2");
@@ -117,6 +132,14 @@ async function run(engine) {
       showHistory();
     });
     assert.equal(await state.inputValue(),"open");
+    await p.evaluate(()=>{
+      events.push({...events[0],variant_id:"",at:events[0].at+4});
+      showHistory();
+    });
+    await p.click("#mistake-notebook summary");
+    assert.match(await p.innerText("#mistake-notebook .retry-open"),/1問/);
+    await p.click("#mistake-notebook .retry-open");
+    assert.deepEqual(await p.evaluate(()=>round.map(q=>q.variant_id || "")),[""]);
     await p.evaluate(()=>{for(const e of events)e.version++;});
     await p.click("#records");
     assert.match(await p.locator("#mistake-notebook summary").textContent(),/0件/);
