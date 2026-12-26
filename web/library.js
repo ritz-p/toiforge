@@ -152,6 +152,7 @@ function bookFilters(){
   count.id="shelf-count";
   progress.onchange=updateSets;
   const reset = button("解除", () => {
+    resetSearchFilters();
     $("find").value="";
     progress.value="all";
     const first=$("category-picks").querySelector("input");
@@ -199,8 +200,8 @@ function updateSets() {
       selected !== "" && (!entry || (child !== "" && !entry.children.has(child)));
     if(!card.hidden){
       const pool=selected?entry.ids:set.ids;
-      const matches = !query || query.split(" ").every(term => normalizeSearch(set.title).includes(term)) ||
-        (shelfMatches?.query === query && pool.some(id => shelfMatches.ids.has(id)));
+      const matches = shelfMatches?.filtered ? bookMatches(set,pool).length > 0 :
+        matchesBook(set,query) || (shelfMatches?.query === query && pool.some(id => shelfMatches.ids.has(id)));
       const done=pool.filter(id=>record(byId.get(id))).length;
       const state=!done?"empty":done===pool.length?"done":"reading";
       card.hidden=!matches || (progress!=="all" && progress!==state);
@@ -208,7 +209,8 @@ function updateSets() {
     card.parentElement.hidden = card.hidden;
     if (card.hidden) continue;
     set.browse.onclick = () => browseBook(set);
-    const ids = selected ? entry.ids : set.ids;
+    const scope = selected ? entry.ids : set.ids;
+    const ids = bookMatches(set,scope);
     groups.push(ids);
     const count = countFor(choice, ids.length);
     const done = ids.filter((id) => record(byId.get(id))).length;
@@ -231,9 +233,9 @@ function updateSets() {
   if (model.items.size) study.recommendations(area, model, sets.filter(set => !set.card.hidden), selected);
   const rec = area.querySelector(".recommended-books");
   if (rec) $("explore").append(rec);
-  $("clear-shelf").hidden = !query && !selected && progress==="all" && !collapsedBooks.size;
-  showStudyShelf(!query && !selected && progress==="all");
-  showContinuation(choice, !query && !selected && progress==="all");
+  $("clear-shelf").hidden = !query && !shelfMatches?.filtered && !selected && progress==="all" && !collapsedBooks.size;
+  showStudyShelf(!query && !shelfMatches?.filtered && !selected && progress==="all");
+  showContinuation(choice, !query && !shelfMatches?.filtered && !selected && progress==="all");
   if($("shelf-count")) $("shelf-count").textContent=groups.length?groups.length+"冊":"該当する問題集がありません";
   assessment(groups, child || selected, choice);
   libraryGuide(area,selected,model);
@@ -275,8 +277,11 @@ function updateSets() {
 function browseBook(set, expanded) {
   if (!set) throw Error("問題集が見つかりません。");
   const selected = $("category-picks").querySelector(":checked")?.value;
-  const ids = set.categories.get(selected)?.ids ?? set.ids;
-  if (!ids?.length) throw Error("問題集の対象がありません。");
+  const scope = set.categories.get(selected)?.ids ?? set.ids;
+  // A restored book may be the first view in a new tab. Rebuild from
+  // controls and current answers, including when the last match disappeared.
+  if (hasSearchFilters()) showSearch();
+  const ids = hasSearchFilters() ? bookMatches(set,scope) : scope;
   const panel = $("book");
   rememberBook(set);
   panel.dataset.title = set.title;
@@ -287,6 +292,23 @@ function browseBook(set, expanded) {
     set.browse.focus();
   }, "link");
   panel.replaceChildren(back);
+  if (hasSearchFilters() && searchFile && !searchIndex && !matchesBook(set,shelfMatches.query)) {
+    const ticket = navigationTicket;
+    const status = el("p","検索索引を読み込み中…");
+    panel.append(status);
+    searchRequest.then(() => {
+      if (ticket !== navigationTicket || !status.isConnected) return;
+      if (searchIndex) browseBook(set,expanded);
+      else status.replaceChildren(el("span","検索索引を読み込めません。"),
+        button("再試行",()=>browseBook(set,expanded),"link"));
+    });
+    return;
+  }
+  if (!ids.length) {
+    panel.append(el("p","現在の検索条件に該当する問題はありません。"));
+    back.focus();
+    return;
+  }
   if (!temporary) panel.append(pinButton(set));
   const partnerTitle=set.title.endsWith("・実践編")?set.title.slice(0,-4):set.title+"・実践編";
   const paired=sets.find(s=>s.title===partnerTitle);

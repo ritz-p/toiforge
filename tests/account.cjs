@@ -45,6 +45,7 @@ async function run(engine) {
       assert.deepEqual(errors,[]);
       return;
     }
+    await a.evaluate(()=>writeStudy("bookmarks",[[bank[0].id,""]]));
     await click(a,"パスキーを作成");
     const code = await a.locator("dialog.recovery code").innerText();
     assert.match(code,/^[a-f0-9-]{55}$/);
@@ -60,6 +61,13 @@ async function run(engine) {
     await click(a,"ゲスト履歴を取り込む");
     await a.getByText("同期済み",{exact:true}).waitFor();
     assert.equal(await count(a),1);
+    assert.equal(await a.evaluate(()=>bookmarks().size),0);
+    await click(a,"ゲストのブックマークを取り込む");
+    await a.waitForFunction(()=>bookmarks().size===1);
+    await a.getByText("同期済み",{exact:true}).waitFor();
+    assert.equal(await a.evaluate(()=>bookmarks().size),1);
+    assert.ok(await a.evaluate(()=>changeBookmark(bank[0].id,null)));
+    assert.ok(await a.evaluate(()=>sync.flush()));
     const saved = await a.evaluate(() => backup());
     await a.locator("#settings input[type=file]").setInputFiles({
       name:"copy.json", mimeType:"application/json", buffer:Buffer.from(saved),
@@ -81,16 +89,30 @@ async function run(engine) {
     await a.device.remove();
     a.device = await authenticator(a);
     await auth(a,"パスキーを追加");
+    // Migrate marks previously saved only in this account's browser.
+    const mark = await a.evaluate(()=>{
+      const q = bank.find(q=>q !== bank[0] && q.variants?.length) || bank[1];
+      const row = [q.id,q.variants?.[0]?.id || ""];
+      writeStudy("bookmarks",[row]);
+      writeStudy("notes",[[q.id,"private text"]]);
+      return row;
+    });
+    await a.reload();
+    await wait(a);
+    assert.ok(await a.evaluate(()=>sync.flush()));
     const b = await device();
     await b.device.add(primary);
     await auth(b,"パスキーでログイン");
     assert.equal(await count(b),1);
+    assert.deepEqual(await b.evaluate(()=>[...bookmarks()]),[mark]);
+    assert.equal(await b.evaluate(()=>readStudy("notes")),null);
     assert.equal(await b.evaluate(() => $("choiceShuffle").checked),choiceSetting);
     assert.equal(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     await click(a,"同期を停止");
     await answer(a);
     assert.equal(await a.evaluate(() => sync.flush()),false);
     await b.context().setOffline(true);
+    assert.ok(await b.evaluate(([id])=>changeBookmark(id,null),mark));
     await answer(b);
     assert.equal(await b.evaluate(() => sync.flush()),false);
     await b.context().setOffline(false);
@@ -98,6 +120,11 @@ async function run(engine) {
     await click(a,"同期を再開");
     await a.getByText("同期済み",{exact:true}).waitFor();
     assert.equal(await count(a),3);
+    assert.deepEqual(await a.evaluate(()=>[...bookmarks()]),[]);
+    assert.ok(await a.evaluate(([id,v])=>changeBookmark(id,v),mark));
+    assert.ok(await a.evaluate(()=>sync.flush()));
+    assert.ok(await b.evaluate(()=>sync.flush()));
+    assert.deepEqual(await b.evaluate(()=>[...bookmarks()]),[mark]);
     await Promise.all([answer(a),answer(b)]);
     assert.deepEqual(await Promise.all([a,b].map(p => p.evaluate(() => sync.flush()))),[true,true]);
     await a.reload();
@@ -136,6 +163,7 @@ async function run(engine) {
     await Promise.all([b.waitForEvent("load"),click(b,"同期を再開")]);
     await wait(b);
     assert.equal(await count(b),0);
+    assert.deepEqual(await b.evaluate(()=>[...bookmarks()]),[]);
     await manage(a);
     const remove = a.getByRole("button",{name:"本人確認してこのパスキーを削除",exact:true}).first();
     await Promise.all([a.waitForEvent("load"),remove.click()]);
@@ -146,6 +174,7 @@ async function run(engine) {
     await Promise.all([a.waitForEvent("load"),click(a,"ログアウト")]);
     await wait(a);
     assert.equal(await count(a),1);
+    assert.equal(await a.evaluate(()=>bookmarks().size),1);
     await click(a,"共有端末モードで開始");
     await a.getByText("共有端末モードを終了").waitFor();
     assert.equal(await count(a),0);

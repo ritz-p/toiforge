@@ -963,7 +963,7 @@ function showSettings() {
           await sync.flush();
           showSettings();
         }
-      } else if (confirm("現在の履歴をファイルの内容で置き換えますか？")) {
+      } else if (confirm("現在の履歴をファイルの内容で置き換えますか？ このブラウザのゲスト用メモとブックマークも消去されます。")) {
         clearSessions();
         restore(data);
         writable = true;
@@ -993,7 +993,7 @@ function showSettings() {
     button(
       "履歴を全削除",
       () => {
-        if (!confirm("このブラウザの ToiDeck の履歴をすべて削除しますか？"))
+        if (!confirm("このブラウザの ToiDeck の履歴、メモ、ブックマークをすべて削除しますか？"))
           return;
         try {
           localStorage.removeItem(key);
@@ -2274,6 +2274,7 @@ function question() {
   const reason=session.reasons?.[q.id];
   if(typeof reason==="string") info.append(el("p","今回の出題理由　"+reason,"study-reason"));
   panel.replaceChildren(top, track, info);
+  if (!temporary && !session.exam) panel.append(problemNote(q));
   const target=sets.find(s=>s.card.dataset.target && s.ids.includes(q.id))?.card.dataset.target;
   if (target) panel.append(el("p", "対象　" + target, "muted question-target"));
   panel.append(markdown(q.question, "prompt"), instruction);

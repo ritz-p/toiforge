@@ -54,6 +54,18 @@
 <label for="find" class="visually-hidden">教材を検索</label>
 <div class="find-bar"><input id="find" type="search" autocomplete="off" placeholder="問題集・問題文・タグ・#番号を検索" maxlength="120">
 <button id="clear-find" type="button" hidden>クリア</button></div>
+<details id="search-filters">
+<summary>検索結果を絞り込む</summary>
+<div class="study-tools">
+<label>回答状況 <select id="find-status">
+<option value="">すべて</option><option value="new">未回答</option>
+<option value="wrong">直近が不正解</option><option value="correct">直近が正解</option>
+</select></label>
+<label>分野 <select id="find-subject"><option value="">すべて</option></select></label>
+<label><input type="checkbox" id="find-marked">ブックマークのみ</label>
+<button type="button" id="reset-search-filters" class="link">条件を解除</button>
+</div>
+</details>
 <div id="found" aria-live="polite"></div>
 </div>
 <div class="library-tools">
