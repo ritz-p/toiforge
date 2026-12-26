@@ -73,6 +73,8 @@ const record = {version:1, attempts:1, correct:1, streak:1, last:1, due:2};
 const event = {id:"q", version:1, at:1, duration_ms:1, concept_id:"", format:"standard", layout:"vertical",
   decoration:"plain", first:true, correct:true, related:false, retrieval:false, order:[]};
 for (const fields of [
+  {bookmarks:[["q","x",2],["q","",3]]}, {bookmarks:[["q",null,-1]]}, {bookmarks:[["q","",1,"note"]]},
+  {notes:[["q","private"]]},
   {records:{q:{...record,privateNote:"not a history field"}}},
   {archived:[{...record,id:"q",privateNote:"not a history field"}]},
   {events:[{...event,event_id:"a".repeat(513)}]},

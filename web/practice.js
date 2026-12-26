@@ -1,7 +1,7 @@
 // Keep bookmark identity at the problem level. Remember the presentation
 // separately so the same exercise can be opened from the shelf.
 function bookmarks() {
-  const rows = readStudy("bookmarks");
+  const rows = sync?.active ? sync.marks() : readStudy("bookmarks");
   const result = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!Array.isArray(row)) continue;
@@ -12,13 +12,22 @@ function bookmarks() {
   return result;
 }
 
+async function changeBookmark(id,variant) {
+  if (sync?.active) return sync.setMark(id,variant);
+  const marks = bookmarks();
+  if (variant === null) marks.delete(id);
+  else marks.set(id,variant);
+  return writeStudy("bookmarks",[...marks]);
+}
 function bookmarkButton(q) {
-  const control = button("", () => {
-    const marks = bookmarks();
-    if (marks.has(q.id)) marks.delete(q.id);
-    else marks.set(q.id, q.variant_id || "");
-    if (writeStudy("bookmarks", [...marks])) refresh();
+  const control = button("", async () => {
+    control.disabled = true;
+    const value = bookmarks().has(q.id) ? null : (q.variant_id || "");
+    await changeBookmark(q.id,value);
+    control.disabled = false;
+    refresh();
   }, "link bookmark");
+  control.refreshMark = refresh;
   function refresh() {
     const saved = bookmarks().has(q.id);
     control.textContent = saved ? "★ 保存済み" : "☆ ブックマーク";
@@ -42,7 +51,7 @@ function showBookmarks(root) {
     }
     panel.replaceChildren(el("summary", "★ ブックマーク　" + marks.length + "問"));
     const tools = el("div",undefined,"study-tools");
-    tools.append(el("small","このブラウザに保存","muted"),
+    tools.append(el("small",sync?.active ? "アカウントの同期対象" : "このブラウザに保存","muted"),
       button("まとめて解く", () => openPractice(marks,"ブックマーク"),"primary"));
     panel.append(tools);
     const more = button("さらに表示", append, "link");
@@ -52,11 +61,10 @@ function showBookmarks(root) {
       for (const [id, variant] of marks.slice(shown,shown+12)) {
         const q = byId.get(id);
         const row = el("div",undefined,"study-tools");
-        const remove = button("解除", () => {
-          const current = bookmarks();
-          current.delete(id);
-          if (writeStudy("bookmarks", [...current])) {
+        const remove = button("解除", async () => {
+          if (await changeBookmark(id,null)) {
             refresh();
+            if ($("find-marked").checked) showSearch();
             panel.querySelector("summary")?.focus();
           }
         }, "link");
@@ -70,8 +78,62 @@ function showBookmarks(root) {
     }
     append();
   }
+  panel.refreshMarks = refresh;
   root.prepend(panel);
   refresh();
+}
+
+function refreshBookmarks() {
+  document.querySelector(".bookmark")?.refreshMark?.();
+  const root = sets.length ? $("library") : $("setup");
+  if (!root.hidden) {
+    if ($("bookmarks")) $("bookmarks").refreshMarks();
+    else showBookmarks(root);
+    if ($("find-marked").checked) showSearch();
+  }
+}
+
+// Keep private notes separate from history, exported answers and shared links.
+function problemNote(q) {
+  const box = el("details",undefined,"problem-note");
+  const title = el("summary");
+  const input = el("textarea");
+  input.rows = 3;
+  input.maxLength = 4000;
+  input.placeholder = "覚え方や間違えた理由を記録";
+  input.setAttribute("aria-label","問題メモ");
+  const note = () => {
+    const data = readStudy("notes");
+    return new Map((Array.isArray(data) ? data : []).filter(row =>
+    Array.isArray(row) && row.length === 2 && typeof row[1] === "string"));
+  };
+  input.value = note().get(q.id) || "";
+  const status = el("small",undefined,"muted");
+  status.setAttribute("role","status");
+  const remove = button("削除",() => {
+    if (confirm("この問題のメモを削除しますか？")) {
+      input.value = "";
+      persist();
+    }
+  },"link");
+  function label() {
+    title.textContent = input.value ? "問題メモ（記入あり）" : "問題メモ";
+    remove.hidden = !input.value;
+  }
+  function persist() {
+    const rows = note();
+    if (input.value) rows.set(q.id,input.value);
+    else rows.delete(q.id);
+    const ok = writeStudy("notes",rows.size ? [...rows] : null);
+    status.textContent = ok ? (input.value ? "保存済み" : "削除しました") : "保存できませんでした";
+    label();
+  }
+  label();
+  input.oninput = persist;
+  box.append(title,el("small",sync?.active
+    ? "このブラウザだけに自動保存。ログアウトすると削除されます。"
+    : "このブラウザだけに自動保存。問題の別形式でも読めます。","muted"),input,status,remove);
+  return box;
 }
 
 // Generate a visual layer, leaving the original whitespace intact for
@@ -169,13 +231,15 @@ function mistakeCard(q, attempt, variant) {
 function mistakeNotebook() {
   // Read directly from history. Never store another copy of a private answer
   // or re-grade an old answer against a newer version.
-  const mistakes = new Map();
+  const mistakes = new Map(), latest = new Map();
   for (const e of events) {
     const q = byId.get(e.id);
-    if (e.correct || !q || q.version !== e.version || !record(q)) continue;
+    if (!q || q.version !== e.version || !record(q)) continue;
     const variant = q.variants?.find(v=>v.id === e.variant_id);
     if (e.variant_id && !variant) continue;
     const name = JSON.stringify([q.id,e.variant_id || ""]);
+    if (!latest.has(name) || latest.get(name).at <= e.at) latest.set(name,e);
+    if (e.correct) continue;
     if (!mistakes.has(name) || mistakes.get(name).at <= e.at) mistakes.set(name,e);
   }
   const panel = el("details",undefined,"study-list");
@@ -185,22 +249,44 @@ function mistakeNotebook() {
     panel.append(el("p","現在の版で間違えた回答があると、ここに解説が並びます。","muted"));
     return panel;
   }
-  panel.append(el("p","出題パターンごとに、直近の誤答を新しい順で表示します。","muted"));
-  const rows = [...mistakes.values()].sort((a,b)=>b.at-a.at);
-  let shown = 0;
+  const recovered = new Set();
+  for (const [name, mistake] of mistakes) {
+    if (latest.get(name).correct) recovered.add(mistake);
+  }
+  const filter = el("select");
+  filter.setAttribute("aria-label","克服状況");
+  filter.add(new Option("未克服 " + (mistakes.size-recovered.size) + "件","open"));
+  filter.add(new Option("克服済み " + recovered.size + "件","done"));
+  filter.add(new Option("すべて " + mistakes.size + "件","all"));
+  if (recovered.size === mistakes.size) filter.value = "done";
+  panel.append(el("p","同じ出題形式で直近の回答が正解なら克服済みです。最後の誤答と解説を表示します。","muted"));
+  const list = el("div");
+  panel.append(filter,list);
+  let rows, shown;
   const more = button("さらに表示",append,"link");
+  function reset() {
+    list.replaceChildren();
+    rows = [...mistakes.values()].filter(e => filter.value === "all" ||
+      recovered.has(e) === (filter.value === "done")).sort((a,b)=>b.at-a.at);
+    shown = 0;
+    if (!rows.length) list.append(el("p","該当する問題はありません。","muted"));
+    append();
+  }
+  filter.onchange = reset;
   function append() {
     more.remove();
     for (const attempt of rows.slice(shown,shown+6)) {
       const slot = el("div","教材を読み込んでいます…");
-      panel.append(slot);
+      list.append(slot);
       async function load() {
         try {
           await hydrate([attempt.id]);
           if (!slot.isConnected) return;
           const q = byId.get(attempt.id);
           const variant = q.variants?.find(v=>v.id===attempt.variant_id);
-          slot.replaceWith(mistakeCard(q,attempt,variant));
+          const card = mistakeCard(q,attempt,variant);
+          card.prepend(el("small", recovered.has(attempt) ? "克服済み" : "未克服", "muted"));
+          slot.replaceWith(card);
         } catch {
           slot.replaceChildren(el("span","教材を読み込めません。"),button("再試行",load,"link"));
         }
@@ -208,8 +294,8 @@ function mistakeNotebook() {
       load();
     }
     shown += 6;
-    if (shown < rows.length) panel.append(more);
+    if (shown < rows.length) list.append(more);
   }
-  panel.ontoggle = () => { if (panel.open && !shown) append(); };
+  panel.ontoggle = () => { if (panel.open && !rows) reset(); };
   return panel;
 }

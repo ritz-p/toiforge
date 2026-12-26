@@ -152,6 +152,7 @@ function bookFilters(){
   count.id="shelf-count";
   progress.onchange=updateSets;
   const reset = button("解除", () => {
+    resetSearchFilters();
     $("find").value="";
     progress.value="all";
     const first=$("category-picks").querySelector("input");
@@ -199,7 +200,7 @@ function updateSets() {
       selected !== "" && (!entry || (child !== "" && !entry.children.has(child)));
     if(!card.hidden){
       const pool=selected?entry.ids:set.ids;
-      const matches = !query || query.split(" ").every(term => normalizeSearch(set.title).includes(term)) ||
+      const matches = (!shelfMatches?.filtered && (!query || query.split(" ").every(term => normalizeSearch(set.title).includes(term)))) ||
         (shelfMatches?.query === query && pool.some(id => shelfMatches.ids.has(id)));
       const done=pool.filter(id=>record(byId.get(id))).length;
       const state=!done?"empty":done===pool.length?"done":"reading";
@@ -208,7 +209,8 @@ function updateSets() {
     card.parentElement.hidden = card.hidden;
     if (card.hidden) continue;
     set.browse.onclick = () => browseBook(set);
-    const ids = selected ? entry.ids : set.ids;
+    const scope = selected ? entry.ids : set.ids;
+    const ids = shelfMatches?.filtered ? scope.filter(id=>shelfMatches.ids.has(id)) : scope;
     groups.push(ids);
     const count = countFor(choice, ids.length);
     const done = ids.filter((id) => record(byId.get(id))).length;
@@ -231,9 +233,9 @@ function updateSets() {
   if (model.items.size) study.recommendations(area, model, sets.filter(set => !set.card.hidden), selected);
   const rec = area.querySelector(".recommended-books");
   if (rec) $("explore").append(rec);
-  $("clear-shelf").hidden = !query && !selected && progress==="all" && !collapsedBooks.size;
-  showStudyShelf(!query && !selected && progress==="all");
-  showContinuation(choice, !query && !selected && progress==="all");
+  $("clear-shelf").hidden = !query && !shelfMatches?.filtered && !selected && progress==="all" && !collapsedBooks.size;
+  showStudyShelf(!query && !shelfMatches?.filtered && !selected && progress==="all");
+  showContinuation(choice, !query && !shelfMatches?.filtered && !selected && progress==="all");
   if($("shelf-count")) $("shelf-count").textContent=groups.length?groups.length+"冊":"該当する問題集がありません";
   assessment(groups, child || selected, choice);
   libraryGuide(area,selected,model);
@@ -275,7 +277,9 @@ function updateSets() {
 function browseBook(set, expanded) {
   if (!set) throw Error("問題集が見つかりません。");
   const selected = $("category-picks").querySelector(":checked")?.value;
-  const ids = set.categories.get(selected)?.ids ?? set.ids;
+  const scope = set.categories.get(selected)?.ids ?? set.ids;
+  const filtered = shelfMatches?.filtered ? scope.filter(id=>shelfMatches.ids.has(id)) : [];
+  const ids = filtered.length ? filtered : scope;
   if (!ids?.length) throw Error("問題集の対象がありません。");
   const panel = $("book");
   rememberBook(set);

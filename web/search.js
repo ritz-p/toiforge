@@ -65,17 +65,29 @@ function showShelfAction(results) {
     $("shelf-progress").focus();
   }, "show-shelf"));
 }
+function resetSearchFilters() {
+  $("find-status").value = "";
+  $("find-subject").value = "";
+  $("find-marked").checked = false;
+}
 function showSearch(limit=5) {
   const query = normalizeSearch($("find").value);
   const results = $("found");
   results.replaceChildren();
-  $("clear-find").hidden = !query;
-  if (!query) {
+  const status = $("find-status").value;
+  const subject = $("find-subject").value;
+  const marked = $("find-marked").checked ? bookmarks() : null;
+  const filtered = !!(status || subject || marked);
+  $("search-filters").querySelector("summary").textContent =
+    filtered ? "検索結果を絞り込む（条件あり）" : "検索結果を絞り込む";
+  $("clear-find").hidden = !query && !filtered;
+  if (!query && !filtered) {
     shelfMatches = null;
     if (sets.length) updateSets();
     return;
   }
-  if (searchFile && !searchIndex) {
+  if (query && searchFile && !searchIndex) {
+    shelfMatches = null;
     results.textContent="検索索引を読み込み中…";
     if (sets.length) updateSets();
     searchRequest ??= publicJSON(searchFile).then(rows=>{
@@ -97,17 +109,26 @@ function showSearch(limit=5) {
   }
   const terms = query.split(" ");
   const matches = text => terms.every(term=>text.includes(term));
-  const books = sets.filter(s=>matches(normalizeSearch(s.title)));
-  searchIndex ??= bank.map(q => [q,[searchText(q,q),...(q.variants||[]).map(v=>
+  let books = sets.filter(s=>matches(normalizeSearch(s.title)));
+  if (query) searchIndex ??= bank.map(q => [q,[searchText(q,q),...(q.variants||[]).map(v=>
     searchText(q,presentation(q,v)))]]);
   const hits = [];
-  for (const [q,versions] of searchIndex) {
+  // A filter-only search uses the catalog even when the full text index
+  // is not available offline. Status is for the current problem version.
+  const index = query ? searchIndex : bank.map(q=>[q, Array(1+(q.variants?.length || 0)).fill("")]);
+  for (const [q,versions] of index) {
+    if (subject && !q.categories.includes(subject)) continue;
+    if (marked && !marked.has(q.id)) continue;
+    const r = record(q);
+    if (status === "new" && r || status === "wrong" && (!r || r.streak !== 0) ||
+        status === "correct" && !r?.streak) continue;
     if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
     const patterns = versions.flatMap((text,i) => matches(text) ? [i ? q.variants[i-1] : null] : []);
     if (patterns.length) hits.push([q,patterns]);
   }
   if (sets.length) {
-    shelfMatches={query, ids:new Set(hits.map(([q])=>q.id))};
+    shelfMatches={query, filtered, ids:new Set(hits.map(([q])=>q.id))};
+    if (filtered) books = books.filter(book => book.ids.some(id=>shelfMatches.ids.has(id)));
     updateSets();
   }
   results.append(el("p","全教材から　問題集名 "+books.length+"冊 ・ 問題 "+hits.length+"問","muted"));
@@ -163,12 +184,22 @@ function initSearch() {
     };
   }
   let timer;
+  for (const category of categories) $("find-subject").add(new Option(category,category));
+  function filter() {
+    clearTimeout(timer);
+    $("found").hidden = false;
+    showSearch();
+    rememberControls();
+  }
+  $("search-filters").onchange = filter;
+  $("reset-search-filters").onclick = () => { resetSearchFilters(); filter(); };
   input.oninput = () => {
     $("found").hidden = false;
     clearTimeout(timer);
     timer = setTimeout(()=>showSearch(),120);
   };
   $("clear-find").onclick = () => {
+    resetSearchFilters();
     input.value = "";
     showSearch();
     rememberControls();

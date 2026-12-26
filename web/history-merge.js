@@ -77,5 +77,23 @@ function mergeHistory(left, right, schedule) {
   }
   const preferences = (left.preferences?.at || 0) > (right.preferences?.at || 0)
     ? left.preferences : right.preferences;
-  return {schema:2, records, events, archived, preferences};
+  const merged = {schema:2, records, events, archived, preferences};
+  if (left.bookmarks || right.bookmarks) {
+    merged.bookmarks = mergeBookmarks(left.bookmarks, right.bookmarks);
+  }
+  return merged;
+}
+
+
+// A null presentation is a removal. Keep it across offline merges so an old
+// snapshot cannot restore deleted marks. Ties favor removal, then stable ID.
+function mergeBookmarks(left = [], right = []) {
+  const latest = new Map();
+  for (const row of [...left, ...right]) {
+    const [id, variant, at] = row;
+    const prev = latest.get(id);
+    if (!prev || at > prev[2] || (at === prev[2] && prev[1] !== null &&
+        (variant === null || variant > prev[1]))) latest.set(id,row);
+  }
+  return [...latest.values()].sort((a,b) => a[2]-b[2] || (a[0]<b[0] ? -1 : 1));
 }

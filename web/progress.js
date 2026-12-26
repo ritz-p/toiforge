@@ -22,7 +22,7 @@ function writeStudy(part, data) {
 }
 function clearStudy(owner) {
   if (temporary) return;
-  for (const part of ["round", "pins", "owners", "bookmarks"]) {
+  for (const part of ["round", "pins", "owners", "bookmarks", "notes"]) {
     try { localStorage.removeItem(localStudyKey(owner, part)); } catch {}
   }
 }
