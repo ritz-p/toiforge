@@ -936,8 +936,8 @@ function resetButton(ids,title,refresh,book=false) {
           localStorage.setItem(key,JSON.stringify({schema:2,...data}));
         }
         restore(parseBackup(JSON.stringify(data)));
+        forgetRounds(ids);
       }
-      forgetRounds(ids);
       if (control.isConnected && !control.closest("[hidden]")) refresh();
       notice("対象の回答履歴をリセットしました。");
     } catch {

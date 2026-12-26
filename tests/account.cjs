@@ -170,7 +170,8 @@ async function run(engine) {
     await click(a,"学習履歴");
     await a.click("#history .reset-answers");
     await a.waitForFunction(()=>!events.length);
-    await tab.waitForFunction(()=>!playing && !readStudy("round"));
+    await tab.waitForFunction(()=>!playing && !readStudy("round") && events.length===0);
+    await tab.waitForSelector("#library");
     await tab.close();
     assert.ok(await a.evaluate(()=>readStudy("notes")?.length));
     assert.deepEqual(await a.evaluate(()=>[...bookmarks()]),[mark]);

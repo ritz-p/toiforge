@@ -399,6 +399,9 @@ const accountSync = (() => {
           "Content-Type":"application/json","If-Match":disk.etag,
         }, JSON.stringify(ids));
         const data = read(await result.text());
+        // Invalidate open rounds before publishing the generation change.
+        // Otherwise another tab can reload a stale quiz URL first.
+        forgetRounds(ids);
         install({...data,etag:result.headers.get("ETag")},false);
       } catch (error) {
         if (error.status===403) proof=null;
@@ -584,7 +587,14 @@ const accountSync = (() => {
       if (e.key === key + ":pause") paused = e.newValue === "1";
       if (e.key !== key || !own()) return;
       const latest = cached();
-      if (generation !== latest.generation) return location.reload();
+      if (generation !== latest.generation) {
+        // The reset marker has already invalidated affected rounds across
+        // tabs. Keep unrelated sessions open on the new partial revision.
+        const previous = read(e.oldValue);
+        if (!latest.resets || generation!==previous.generation ||
+            latest.resets.base!==(previous.resets?.base ?? generation)) return location.reload();
+        generation = latest.generation;
+      }
       preferences = latest.preferences;
       if (writable) restore(latest);
       refreshBookmarks();
