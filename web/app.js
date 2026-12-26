@@ -426,7 +426,7 @@ function update(q, answers) {
     else if (!events.some(e => e.id === q.id && e.version === q.version)) next.prefix = old;
   }
   historyData[q.id] = next;
-  if (q.type === "matching" || q.type === "single" || q.choices.some(c=>c.confused_with)) event.selected_ids = [...answers];
+  if (!event.correct || q.type === "matching" || q.type === "single" || q.choices.some(c=>c.confused_with)) event.selected_ids = [...answers];
   if (sync && crypto.randomUUID) event.event_id = crypto.randomUUID();
   events.push(event);
   save();
@@ -439,6 +439,7 @@ function display(id, title, subtitle) {
   $("today").hidden = true;
   if (id === "library" || (id === "setup" && !sets.length)) {
     showToday();
+    showBookmarks($(id));
     showCheckpoint($(id));
   }
   $("heading").textContent = title || "";
@@ -898,6 +899,7 @@ function showHistory() {
     if (events.length) trends.append(analysisPanel(call("stats", { events }), model));
     panel.append(trends);
   }
+  panel.append(mistakeNotebook());
   if (!rows.length) return;
   panel.append(el("h3", "問題別の履歴"));
   const more=button("さらに20問表示",appendRows,"link");
@@ -1623,7 +1625,8 @@ function choiceFor(q, id) {
 }
 
 function choiceBody(q, c) {
-  const body = markdown(c.text);
+  const body = markdown(c.text, "answer-value");
+  if (hasWhitespace(q)) markSpaces(body);
   if (c.from) {
     const to = q.diagram.actors.find(actor => actor !== c.from);
     body.prepend(el("small", c.from + " → " + to, "message-route"));
@@ -2241,6 +2244,7 @@ function question() {
     el("b", "問題 " + (pos + 1) + " / " + round.length),
     button("終了", home, "link"),
   );
+  if (!temporary) top.lastElementChild.before(bookmarkButton(q));
   const instruction = el(
     "p",
     casePrompts.has(q.type) ? casePrompts.get(q.type) :
@@ -2326,6 +2330,7 @@ function question() {
   }
   const ids = previous ? previous.selected : session.selected;
   const fields = q.items ? pairFields(q, ids, grade, optionsBox) : null;
+  spaceTools(q,top,optionsBox);
   const renderStage = q.stages ? stageView(q, selected, choices, grade, optionsBox, saveSelection) : null;
   renderStage?.(false);
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
