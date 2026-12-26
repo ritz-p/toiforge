@@ -200,6 +200,18 @@ async function run(engine) {
     await p.click("#records");
     await p.click("#history .history-chart summary");
     await p.waitForSelector("#history .score-bar");
+    const stale = await p.evaluate(()=>{
+      const q=bank.find(q=>q.number===1);
+      const other=bank.find(item=>item!==q);
+      openPractice([[q.id,""],[other.id,""]],"削除する演習");
+      return structuredClone(session);
+    });
+    await p.evaluate(()=>forgetRounds([session.saved[0].id]));
+    assert.deepEqual(await p.evaluate(data=>{
+      pauseTimer();
+      return [playing,ownsRound(data),roundOwners().has(data.id),readStudy("round")];
+    },stale),[false,false,false,null]);
+    await p.click("#records");
     await p.click("#history .reset-answers");
     assert.deepEqual(await p.evaluate(()=>[events.length,bookmarks().size,savedNotes().size]),[0,1,1]);
     await p.evaluate(()=>sessionStorage.setItem("toideck:temporary","1"));

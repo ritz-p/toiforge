@@ -881,17 +881,40 @@ function dropAnswers(data,ids) {
   data.archived = data.archived.filter(r=>!ids.has(r.id));
 }
 function forgetRounds(ids) {
-  const removed = new Set(ids);
-  const affected = data=>data?.saved?.some?.(q=>removed.has(q.id));
-  if (affected(readStudy("round"))) writeStudy("round",null);
+  const state = resetState();
+  const revision = state.revision+1;
+  const questions = new Set(ids);
+  for (const id of ids) state.questions[id] = revision;
+  writeStudy("round-resets",{revision,questions:state.questions});
+  discardRounds(data=>data?.saved?.some?.(q=>questions.has(q?.id)));
+}
+function discardRounds(affected) {
+  const owners = roundOwners();
+  const discard = data=>{
+    if (!data || !affected(data)) return false;
+    owners.delete(data.id);
+    return true;
+  };
+  if (discard(readStudy("round"))) writeStudy("round",null);
   if (!temporary) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(roundsKey) || "[]");
-      sessionStorage.setItem(roundsKey,JSON.stringify(saved.filter(([,s])=>!affected(s))));
+      sessionStorage.setItem(roundsKey,JSON.stringify(saved.filter(([,s])=>!discard(s))));
     } catch {}
   }
-  for (const [id,s] of sessions) if (affected(s)) sessions.delete(id);
-  if (affected(session) && !playing) session=null;
+  for (const [id,s] of sessions) if (discard(s)) sessions.delete(id);
+  writeStudy("owners",[...owners]);
+  if (session && affected(session)) {
+    playing = false;
+    started = undefined;
+    session = null;
+    if (!$("quiz").hidden) {
+      $("quiz").replaceChildren();
+      $("quiz").onkeydown = null;
+      home();
+      notice("履歴がリセットされたため演習を終了しました。");
+    }
+  }
 }
 function resetButton(ids,title,refresh,book=false) {
   const label = book ? "問題集全体の回答履歴をリセット" : "回答履歴をリセット";
@@ -3039,7 +3062,17 @@ async function init() {
   $("records").onclick = showHistory;
   $("preferences").disabled = false;
   $("preferences").onclick = showSettings;
-  if (!temporary) sync?.bind();
+  if (!temporary) {
+    sync?.bind();
+    window.addEventListener("storage",e=>{
+      if (e.key!==localStudyKey(key,"round-resets") || !e.newValue) return;
+      if (!sync?.active) {
+        try { restore(parseBackup(localStorage.getItem(key))); }
+        catch { writable = false; }
+      }
+      discardRounds(staleRound);
+    });
+  }
   $("loading").hidden = true;
   loadSessions();
   history.scrollRestoration = "manual";

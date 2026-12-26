@@ -22,7 +22,7 @@ function writeStudy(part, data) {
 }
 function clearStudy(owner) {
   if (temporary) return;
-  for (const part of ["round", "pins", "owners", "bookmarks", "labels", "notes", "compact"]) {
+  for (const part of ["round", "round-resets", "pins", "owners", "bookmarks", "labels", "notes", "compact"]) {
     try { localStorage.removeItem(localStudyKey(owner, part)); } catch {}
   }
 }
@@ -34,7 +34,20 @@ function roundOwners() {
   return new Map(Array.isArray(rows) ? rows.filter(row =>
     Array.isArray(row) && row.length === 2 && row.every(s => typeof s === "string")) : []);
 }
+// A tab may hold an older snapshot, including one that has no lease yet.
+function resetState() {
+  const state = readStudy("round-resets");
+  return Number.isSafeInteger(state?.revision) && state.questions ?
+    state : {revision:0,questions:Object.create(null)};
+}
+function staleRound(data) {
+  const state = resetState();
+  const revision = data.revision || 0;
+  return revision < state.revision && Array.isArray(data.saved) &&
+    data.saved.some(q=>state.questions[q?.id]>revision);
+}
 function ownsRound(data) {
+  if (!data || staleRound(data)) return false;
   if (temporary) return true;
   if (!data.owner) {
     if (roundOwners().has(data.id)) return false;
@@ -49,6 +62,7 @@ function ownsRound(data) {
   return roundOwners().get(data.id) === data.owner;
 }
 function takeRound(data) {
+  if (staleRound(data)) return false;
   const owners = roundOwners();
   // Drop abandoned leases by age, not by the number of other tabs or rounds.
   const cutoff = Date.now() - 30 * 86400000;
@@ -98,7 +112,7 @@ function showCheckpoint(root) {
   const saved = data.saved;
   if (typeof data.id !== "string" || typeof data.setTitle !== "string" ||
       !Array.isArray(saved) || !Array.isArray(data.grades) ||
-      data.grades.length >= saved.length ||
+      staleRound(data) || data.grades.length >= saved.length ||
       saved.some(s => !s || !byId.has(s.id) || byId.get(s.id).version !== s.version)) {
     writeStudy("round", null);
     notice("教材が更新されたか、保存した演習を読み込めません。回答履歴は残っています。");

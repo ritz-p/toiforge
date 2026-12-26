@@ -122,11 +122,11 @@ export async function history(req, bucket, uid) {
       // Keep the last reset revision per question. Offline devices can keep
       // unrelated unsent attempts within the same full-deletion generation.
       const resets = data.resets || {base:data.generation, ids:{}};
-      const changed = new Set([...Object.keys(data.records),...data.archived.map(r=>r.id),
-        ...data.events.map(e=>e.id)].filter(k=>remove.has(k)));
-      if (!changed.size) return fail(409);
+      // Even a question with no uploaded attempts may be pending offline.
+      if (![...Object.keys(data.records),...data.archived.map(r=>r.id),...data.events.map(e=>e.id)]
+          .some(k=>remove.has(k))) return fail(409);
       data.generation = crypto.randomUUID();
-      for (const k of changed) {
+      for (const k of remove) {
         delete data.records[k];
         resets.ids[k] = data.generation;
       }

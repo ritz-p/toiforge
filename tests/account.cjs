@@ -152,7 +152,11 @@ async function run(engine) {
     await a.reload();
     await wait(a);
     assert.equal(await count(a),7);
-    await tab.close();
+    await tab.evaluate(()=>{
+      const id = events[0].id;
+      openPractice([[id,""],[bank.find(q=>q.id!==id).id,""]],"別タブの演習");
+    });
+    await tab.waitForSelector("#quiz .prompt");
 
     // Reset only one question while a second device has unsent, unrelated work.
     await click(b,"同期を停止");
@@ -166,6 +170,8 @@ async function run(engine) {
     await click(a,"学習履歴");
     await a.click("#history .reset-answers");
     await a.waitForFunction(()=>!events.length);
+    await tab.waitForFunction(()=>!playing && !readStudy("round"));
+    await tab.close();
     assert.ok(await a.evaluate(()=>readStudy("notes")?.length));
     assert.deepEqual(await a.evaluate(()=>[...bookmarks()]),[mark]);
     await click(b,"同期を再開");
