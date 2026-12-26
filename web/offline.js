@@ -5,13 +5,14 @@ async function publicJSON(name) {
   if(!r.ok) throw Error("教材を取得できません");
   return r.json();
 }
-async function hydrate(ids) {
+async function hydrate(ids, progress, active=()=>true) {
   const chunks=new Map();
   for(const id of ids) {
     const q=byId.get(id);
     if(q?.chunk) chunks.set(q.chunk,q);
   }
   const pending=[...chunks.values()];
+  let done=0;
   async function load(name) {
     const chunk=await publicJSON(name);
     if (!Array.isArray(chunk) || !chunk.length || chunk.some(p=>{
@@ -26,21 +27,54 @@ async function hydrate(ids) {
     }
   }
   async function next() {
-    while(pending.length) {
+    while(pending.length && active()) {
       // A preview may finish loading this chunk while the round is queued.
       const name=pending.pop().chunk;
-      if(!name) continue;
+      if(!name) { progress?.(++done,chunks.size); continue; }
       if(!inFlight.has(name)) inFlight.set(name,load(name).finally(()=>inFlight.delete(name)));
       await inFlight.get(name);
+      progress?.(++done,chunks.size);
     }
   }
   await Promise.all(Array.from({length:Math.min(6,pending.length)},next));
-  if(ids.some(id=>byId.get(id)?.chunk)) throw Error("教材が不足しています");
+  if(active() && ids.some(id=>byId.get(id)?.chunk)) throw Error("教材が不足しています");
 }
 function pendingStudy(ids,run) {
   const ticket=++navigationTicket;
   if(!ids.some(id=>byId.get(id)?.chunk)) return false;
-  hydrate(ids).then(()=>{if(ticket===navigationTicket) run();}).catch(()=>{
+  const total=new Set(ids.map(id=>byId.get(id)?.chunk).filter(Boolean)).size;
+  const active=()=>ticket===navigationTicket;
+  const dialog=el("dialog",undefined,"round-loading");
+  const label=el("p"),meter=el("progress");
+  const update=(n,max)=>{
+    label.textContent="教材を読み込み中　"+n+" / "+max;
+    meter.max=max;
+    meter.value=n;
+  };
+  function dismiss() {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+  }
+  function cancel() {
+    if (active()) {
+      navigationTicket++;
+      dismiss();
+      if (!document.querySelector("main section:not([hidden])")) home();
+    }
+  }
+  if (total>1) {
+    dialog.setAttribute("aria-label","演習の準備");
+    meter.setAttribute("aria-label","読み込み済みの教材");
+    update(0,total);
+    dialog.append(label,meter,button("中止",cancel));
+    dialog.oncancel=cancel;
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  // A book already in flight may also be needed by a preview. Stop
+  // scheduling new books, but let shared requests finish.
+  hydrate(ids,update,active).then(()=>{dismiss();if(active()) run();}).catch(()=>{
+    dismiss();
     if(ticket===navigationTicket) {
       notice("問題を読み込めません。接続を確認し、もう一度お試しください。");
       if (!document.querySelector("main section:not([hidden])")) home();
