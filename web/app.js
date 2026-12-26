@@ -277,6 +277,10 @@ function appendWeakTopics(panel, model = study.profile()) {
     const entry = el("li", example.categories[0] + " ・ " + (term || example.title) +
       "　直近" + total + "回中" + misses + "回誤答　");
     const pool = [...(model.questions.get(id) || [example])].sort(study.compare(model));
+    const pick = pool.find(p=>!record(p)) || pool[0] || example;
+    entry.append(el("b","正答率 "+Math.round(100*(total-misses)/total)+"%"),
+      el("br"),button("おすすめ　#"+pick.number+" "+pick.title,
+        ()=>openResult(pick,null,"重点的に復習するテーマ"),"link"));
     entry.append(button("集中演習", () => study.practice(pool, "苦手な概念の集中演習", {concept:id}), "link"));
     list.append(entry);
   }
@@ -900,6 +904,7 @@ function showHistory() {
     panel.append(trends);
   }
   panel.append(mistakeNotebook());
+  if (!temporary) panel.append(noteIndex());
   if (!rows.length) return;
   panel.append(el("h3", "問題別の履歴"));
   const more=button("さらに20問表示",appendRows,"link");
@@ -2273,8 +2278,10 @@ function question() {
   if (setTitle) info.append(el("p", setTitle, "set-title"));
   const reason=session.reasons?.[q.id];
   if(typeof reason==="string") info.append(el("p","今回の出題理由　"+reason,"study-reason"));
-  panel.replaceChildren(top, track, info);
-  if (!temporary && !session.exam) panel.append(problemNote(q));
+  const tools = el("div",undefined,"quiz-tools");
+  tools.append(info);
+  if (!temporary && !session.exam) tools.append(problemNote(q));
+  panel.replaceChildren(top, track, tools);
   const target=sets.find(s=>s.card.dataset.target && s.ids.includes(q.id))?.card.dataset.target;
   if (target) panel.append(el("p", "対象　" + target, "muted question-target"));
   panel.append(markdown(q.question, "prompt"), instruction);
@@ -2331,7 +2338,8 @@ function question() {
   }
   const ids = previous ? previous.selected : session.selected;
   const fields = q.items ? pairFields(q, ids, grade, optionsBox) : null;
-  spaceTools(q,top,optionsBox);
+  spaceTools(q,tools,optionsBox);
+  grade.classList.add("quiz-submit");
   const renderStage = q.stages ? stageView(q, selected, choices, grade, optionsBox, saveSelection) : null;
   renderStage?.(false);
   const controls = q.type === "fill" ? [plan.panel, optionsBox, grade] :
@@ -2584,19 +2592,20 @@ function question() {
       const body = choiceBody(q, c);
       body.classList.add(good ? "answer-text" : "choice-text");
       detail.append(body);
+      const repeated = good && c.explanation?.trim() === q.explanation?.trim();
       const why = explanation(c.explanation);
       if (!simple) {
-        detail.append(why);
+        if (!repeated) detail.append(why);
         box.append(detail);
       } else if (good || mistaken) {
         detail.firstElementChild.textContent = (mistaken ? "あなたの回答" : "正解") +
           " ・ " + (c.line ? c.line + "行目" : String.fromCharCode(65 + i));
-        if (correct) {
+        if (correct && !repeated) {
           const note = el("div", undefined, "correct-detail");
           note.append(el("b", label), why);
           other.append(note);
-        } else if (why.querySelector("a,figure,pre,img,table") ||
-                   why.textContent.trim() !== box.querySelector(".takeaway p")?.textContent.trim()) {
+        } else if (!repeated && (why.querySelector("a,figure,pre,img,table") ||
+                   why.textContent.trim() !== box.querySelector(".takeaway p")?.textContent.trim())) {
           detail.append(why);
         }
         if (mistaken) mainAnswers.prepend(detail);
@@ -2673,16 +2682,27 @@ function question() {
       }
       const pairs=confusions();
       for (const id of [...topics]) if (pairs.has(id)) topics.push(pairs.get(id).other);
-      const related = p => topics.includes(p.concept_id) && p.id !== q.id &&
-        (!perItem || p.type !== "matching");
+      // Prefer a direct peer, including a matching question's composite topic.
+      const direct = p => q.concept_id && p.concept_id === q.concept_id && p.id !== q.id;
+      const related = p => direct(p) || (topics.includes(p.concept_id) && p.id !== q.id &&
+        (!perItem || p.type !== "matching"));
       const peers = bank.filter(related);
-      const pending = round.findIndex((p, i) => i > pos && related(p));
+      const scheduled = round.findIndex((p, i) => i > pos && direct(p));
+      const pending = scheduled >= 0 ? scheduled : round.findIndex((p,i)=>i>pos && related(p));
       const extra = peers.filter(p => !round.some(item => item.id === p.id));
-      const candidate = extra.find(p => !record(p)) || extra[0];
+      const candidate = extra.find(p => direct(p) && !record(p)) || extra.find(direct) ||
+        extra.find(p => !record(p)) || extra[0];
       if (pending >= 0 || candidate) {
         const existing = pending >= 0;
         const label = existing ? "関連問題を次に解く" : "関連問題を追加して解く（＋1問）";
-        box.append(button(label, function insertRelated() {
+        const peer = existing ? round[pending] : candidate;
+        const suggestion = el("aside",undefined,"peer-practice");
+        suggestion.append(el("b",direct(peer) ? "同じテーマで確認" : "関連するテーマで確認"),
+          el("div","#"+peer.number+"　"+byId.get(peer.id).title));
+        const links = box.querySelector(".related-links");
+        if (links) links.before(suggestion);
+        else box.append(suggestion);
+        suggestion.append(button(label, function insertRelated() {
           if (!existing && pendingStudy([candidate.id],()=>{if(box.isConnected) insertRelated();})) return;
           if (existing) {
             round.splice(pos + 1, 0, round.splice(pending, 1)[0]);
@@ -2698,7 +2718,7 @@ function question() {
         }, "related-next"));
       }
     }
-    const actions = el("div", undefined, "study-actions");
+    const actions = el("div", undefined, "study-actions quiz-submit");
     actions.append(
       button("解説を隠して思い出す", () => show("prompt"), "link"),
       ...(session.exam && pos+1 < round.length ? [button("結果に戻る", () => { pos=round.length; navigate("quiz"); finish(); })] : []),
