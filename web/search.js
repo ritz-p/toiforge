@@ -12,24 +12,30 @@ function presentation(q,v) {
   }
   return {...q,...v,environment:"",full_code:""};
 }
-function searchText(q,t) {
-  return normalizeSearch([
+function searchText(q,t,raw=false) {
+  const text=[
     "#"+q.number,q.title,...q.categories,...(q.tags || []),plainText(t.question),
     plainText(t.situation),t.source,t.full_code,t.environment,...(t.items || []),
     ...(t.stages || []),...(t.diagram?.rows || []),...(t.panels || []).flatMap(p=>[p.title,p.body]),
     ...(t.choices || []).flatMap(c=>[plainText(c.text),c.formal]),
     casePrompts.get(t.type)?.split(" ・ ")[0],
-  ].join(" "));
+  ].join(" ");
+  return raw?text:normalizeSearch(text);
 }
 // Only the presentation selected by search changes. Grading still uses the Wasm bank.
 function patternName(q,v) {
-  const labels = {paraphrase:"言い換え", application:"応用", reverse:"逆方向", distractors:"誤答の変更"};
-  const kind = v ? labels[v.kind] : "通常";
-  const same = v ? q.variants.filter(x=>x.kind===v.kind) : [];
-  const number = same.length > 1 ? " " + (same.findIndex(x=>x.id===v.id)+1) : "";
-  const type = v?.task?.type || q.type;
-  const format = study.format(type);
-  return kind + number + (format ? " ・ " + format : "");
+  const labels = {paraphrase:"言い換え",application:"応用",reverse:"逆方向",distractors:"誤答の変更"};
+  const names={paired:"二つの設問の判定",find_input:"入力値の逆算",compare_runs:"実行結果の比較",
+    target:"目標値から選ぶ",lookup:"条件に合う項目",focus:"分類の確認",compare_inputs:"条件の比較",
+    change:"条件変更",visual:"図で確認",review:"復習",position:"位置の特定",gap:"空欄の補完"};
+  const type=v?.task?.type || q.type;
+  const title=study.format(type);
+  if (!v) return "通常 ・ "+title;
+  const primary=names[v.id] || (v.task && type!==q.type ? title : labels[v.kind]);
+  const same=(q.variants||[]).filter(x=>(names[x.id] || (x.task && x.task.type!==q.type ? study.format(x.task.type) : labels[x.kind]))===primary);
+  const i=same.findIndex(x=>x.id===v.id);
+  const label=primary+(same.length>1?" "+(i+1):"");
+  return label+(primary===title?"":" ・ "+title);
 }
 
 function openResult(q,v,title = "検索結果") {
@@ -75,13 +81,15 @@ function hasSearchFilters() {
   return !!($("find-level").value || $("find-type").value || $("find-status").value || $("find-subject").value || $("find-marked").checked);
 }
 function matchingPatterns(q, type, match = () => true) {
+  const level=$("find-level").value;
   return [null,...(q.variants || [])].filter((v,i)=>
-    (!type || type === (v?.task?.type || q.type)) && match(v,i));
+    (!level || level===(v?.task?.difficulty || q.difficulty)) &&
+    (!type || (type==="input_value" ? v?.id==="find_input" : type === (v?.task?.type || q.type))) && match(v,i));
 }
 // Keep the matched task when starting a book, mix or assessment.
 function startFiltered(params,title,order,exam,local) {
   const type = $("find-type").value;
-  if (type || local?.size) {
+  if (type || $("find-level").value || shelfMatches?.query || local?.size) {
     const preferred = Object.create(null);
     for (const id of params.filter.ids) {
       const q = byId.get(id);
@@ -101,8 +109,7 @@ function searchScope(query) {
   const filtered = hasSearchFilters();
   const eligible = new Set();
   for (const q of bank) {
-    if (level && level !== q.difficulty) continue;
-    if (type && !matchingPatterns(q,type).length) continue;
+    if ((level || type) && !matchingPatterns(q,type).length) continue;
     if (subject && !q.categories.includes(subject)) continue;
     if (marked && !marked.has(q.id)) continue;
     const r = record(q);
@@ -116,7 +123,7 @@ function matchesBook(set,query) {
   return !query || query.split(" ").every(term => normalizeSearch(set.title).includes(term));
 }
 function bookMatches(set,ids) {
-  if (!shelfMatches?.filtered) return ids;
+  if (!shelfMatches) return ids;
   const matches = matchesBook(set,shelfMatches.query) ? shelfMatches.eligible : shelfMatches.ids;
   return ids.filter(id=>matches.has(id));
 }
@@ -156,7 +163,8 @@ function searchTags() {
       searchTags();
     }
   };
-  for (const [label,values] of entries()) {
+  const saved=entries();
+  for (const [index,[label,values]] of saved.entries()) {
     const row=el("div",undefined,"study-tools");
     const remove=button("削除",()=>{
       if (writeStudy("searches",entries().filter(([n])=>n!==label))) searchTags();
@@ -168,27 +176,107 @@ function searchTags() {
         else $(id).value=values[i] || "";
       });
       $("search-filters").onchange();
-    },"link"),remove);
+    },"link"));
+    const edit=el("details",undefined,"edit-search");
+    const rename=el("input");
+    rename.value=label;
+    rename.maxLength=40;
+    rename.setAttribute("aria-label",label+" の新しい名前");
+    const change=fn=>{
+      const rows=entries(), at=rows.findIndex(([n])=>n===label);
+      if (at<0 || !fn(rows,at)) return;
+      if (writeStudy("searches",rows)) searchTags();
+    };
+    const move=delta=>button(delta<0?"上へ":"下へ",()=>change((rows,i)=>{
+      if (!rows[i+delta]) return false;
+      [rows[i],rows[i+delta]]=[rows[i+delta],rows[i]];
+      return true;
+    }));
+    const up=move(-1),down=move(1);
+    up.disabled=index===0;
+    down.disabled=index===saved.length-1;
+    edit.append(el("summary","編集"),rename,button("名前を変更",()=>change((rows,i)=>{
+      const next=rename.value.trim();
+      if (!next || rows.some(([n],j)=>j!==i && n===next)) return notice("重複しない条件名を入力してください。");
+      rows[i][0]=next;
+      return true;
+    })),button("現在の条件で更新",()=>change((rows,i)=>{
+      if (!tags.childElementCount) return notice("条件を選択してください。");
+      if (!confirm(label+" を現在の検索条件で更新しますか？")) return false;
+      rows[i][1]=searchFields.map(id=>id==="find-marked"?$(id).checked:$(id).value);
+      return true;
+    })),up,down,remove);
+    row.append(edit);
     list.append(row);
   }
 }
 
 // Search index text is untrusted, even when it looks like markup.
 function highlightMatch(root,text,terms) {
-  root.replaceChildren();
-  let i=0;
-  const words=terms.filter(Boolean).sort((a,b)=>b.length-a.length);
-  while (i<text.length) {
-    const next=words.map(w=>[text.indexOf(w,i),w]).filter(([p])=>p>=0).sort(([a],[b])=>a-b)[0];
-    if (!next) {root.append(text.slice(i));break;}
-    root.append(text.slice(i,next[0]),el("mark",next[1]));
-    i=next[0]+next[1].length;
+  // Keep source text intact even for compatibility characters that expand.
+  let normalized="";
+  for (const ch of text) {
+    const part=ch.normalize("NFKC").toLowerCase();
+    normalized+=part;
   }
+  const map=[0];
+  let cursor=0;
+  for (const ch of text) {
+    const length=ch.normalize("NFKC").toLowerCase().length;
+    for (let j=1;j<length;j++) map.push(cursor);
+    cursor+=ch.length;map.push(cursor);
+  }
+  const term=terms.find(t=>normalized.includes(t));
+  const center=term?normalized.indexOf(term):0;
+  let i=map[Math.max(0,center-32)];
+  const end=map[Math.min(normalized.length,center+(term?.length||0)+52)];
+  root.replaceChildren();
+  if (i) root.append("…");
+  const marked=new Set();
+  for (const t of terms.filter(Boolean)) {
+    for (let j=normalized.indexOf(t);j>=0;j=normalized.indexOf(t,j+t.length)) {
+      for (let k=j;k<j+t.length;k++) marked.add(map[k]);
+    }
+  }
+  let node;
+  for (const ch of text.slice(i,end)) {
+    const hit=marked.has(i);
+    if (!node || hit!==(node.nodeName==="MARK")) {
+      node=hit?el("mark"):document.createTextNode("");
+      root.append(node);
+    }
+    node.textContent+=ch;
+    i+=ch.length;
+  }
+  if (end<text.length) root.append("…");
 }
-function showSearch(limit=5, chosen=new Map()) {
+function randomBatch(hits,balanced) {
+  const pool=hits.slice();
+  for (let i=pool.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1));
+    [pool[i],pool[j]]=[pool[j],pool[i]];
+  }
+  if (!balanced) return pool.slice(0,10);
+  const groups=new Map(),result=[];
+  for (const hit of pool) {
+    const key=hit[0].categories[0];
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(hit);
+  }
+  while (result.length<Math.min(10,hits.length)) {
+    for (const group of groups.values()) {
+      if (group.length) result.push(group.pop());
+      if (result.length===10) break;
+    }
+  }
+  return result;
+}
+let originalIndex;
+function showSearch(limit=5, chosen=new Map(), section="all") {
   const query = normalizeSearch($("find").value);
   const results = $("found");
   results.replaceChildren();
+  $("see-results")?.remove();
   searchTags();
   if (!(sets.length ? $("library") : $("setup")).hidden) $("today").hidden=!!query || hasSearchFilters();
   const scope = searchScope(query);
@@ -207,6 +295,7 @@ function showSearch(limit=5, chosen=new Map()) {
     if (sets.length) updateSets();
     searchRequest ??= publicJSON(searchFile).then(rows=>{
       if(rows.length!==bank.length) throw Error("index");
+      originalIndex=rows;
       searchIndex=bank.map((q,i)=>[q,rows[i].map((s,n)=>{
         const type=n?q.variants[n-1].task?.type||q.type:q.type;
         return normalizeSearch(["#"+q.number,q.title,...q.categories,...(q.tags||[]),s,casePrompts.get(type)?.split(" ・ ")[0]].join(" "));
@@ -236,7 +325,7 @@ function showSearch(limit=5, chosen=new Map()) {
     if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
     const patterns = matchingPatterns(q,scope.type,(_,i)=>matches(versions[i]));
     if (patterns.length) scope.patterns.set(q.id,patterns);
-    if (patterns.length) hits.push([q,patterns,versions]);
+    if (patterns.length) hits.push([q,patterns]);
   }
   if (query) {
     const rank = new Map();
@@ -254,12 +343,43 @@ function showSearch(limit=5, chosen=new Map()) {
     updateSets();
   }
   results.append(el("p","全教材から　問題集名 "+books.length+"冊 ・ 問題 "+hits.length+"問","muted"));
-  if (hits.length) {
-    const begin = n=>openPractice(hits.slice(0,n).map(([q,p])=>[q.id,chosen.get(q.id) ?? (p[0]?.id || "")]),"検索結果");
+  if (hits.length || books.length) {
+    const see=button("結果を見る（"+hits.length+"問・"+books.length+"冊）",()=>{
+      $("search-filters").open=false;
+      results.hidden=false;
+      results.tabIndex=-1;
+      results.focus();
+      results.scrollIntoView({block:"start"});
+      rememberControls();
+    },"primary");
+    see.id="see-results";
+    $("search-filters").append(see);
+  }
+  if (hits.length && books.length) {
+    const tabs=el("div",undefined,"result-switch");
+    for (const [key,label] of [["all","すべて"],["questions","問題 "+hits.length],["books","問題集 "+books.length]]) {
+      const tab=button(label,()=>{
+        showSearch(limit,chosen,key);
+        results.querySelector('[aria-pressed="true"]').focus();
+      });
+      tab.setAttribute("aria-pressed",String(key===section));
+      tabs.append(tab);
+    }
+    results.append(tabs);
+  } else section="all";
+  if (hits.length && section!=="books") {
+    const begin = (n,items=hits)=>openPractice(items.slice(0,n).map(([q,p])=>[q.id,chosen.get(q.id) ?? (p[0]?.id || "")]),"検索結果");
     if (hits.length>10) results.append(button("先頭10問を解く",()=>begin(10),"primary"));
     results.append(button("該当する全"+hits.length+"問を解く",()=>begin(hits.length),"batch-search "+(hits.length>10?"":"primary")));
+    if (hits.length>1) {
+      const amount=Math.min(10,hits.length);
+      const modes=el("div",undefined,"batch-modes");
+      modes.append(button("ランダム "+amount+"問",()=>begin(amount,randomBatch(hits,false))),
+        button("分野を分散 "+amount+"問",()=>begin(amount,randomBatch(hits,true))));
+      results.append(modes);
+    }
   }
-  for (const set of books.slice(0,limit)) {
+  if (section!=="questions") for (const set of books.slice(0,limit)) {
     results.append(button("問題集　"+set.title, () => {
       const all = $("category-picks").querySelector("input");
       if (all) all.checked=true;
@@ -267,7 +387,7 @@ function showSearch(limit=5, chosen=new Map()) {
       browseBook(set);
     },"link"));
   }
-  for (const [q,patterns,versions] of hits.slice(0,limit)) {
+  if (section!=="books") for (const [q,patterns] of hits.slice(0,limit)) {
     const row = el("div",undefined,"search-hit");
     const select = el("select");
     const label = "#" + q.number + "　" + q.title;
@@ -290,10 +410,13 @@ function showSearch(limit=5, chosen=new Map()) {
     function preview() {
       if (!query) return;
       const v=patterns[select.selectedIndex];
-      const text=versions[v?q.variants.indexOf(v)+1:0];
-      const term=terms.find(t=>!normalizeSearch(label).includes(t)) || terms[0];
-      const i=text.indexOf(term), left=Math.max(0,i-32), right=i+term.length+48;
-      highlightMatch(snippet,(left?"…":"")+text.slice(left,right)+(right<text.length?"…":""),terms);
+      const i=v?q.variants.findIndex(item=>item.id===v.id)+1:0;
+      const detail=originalIndex?.[bank.indexOf(q)]?.[i];
+      const metadata=[...new Set([label,...q.categories,...(q.tags||[])])].join(" ");
+      const source=detail===undefined ? searchText(q,presentation(q,v),true) : detail;
+      const body=source.replace(/\s+/g," ").trim();
+      const text=terms.some(t=>normalizeSearch(body).includes(t))?body:metadata;
+      highlightMatch(snippet,text,terms);
     }
     select.onchange=()=>{chosen.set(q.id,select.value);preview();};
     preview();
@@ -310,8 +433,8 @@ function showSearch(limit=5, chosen=new Map()) {
       $("find").focus();
     },"link"));
   } else showShelfAction(results);
-  if (hits.length>limit || books.length>limit)
-    results.append(button("さらに表示",()=>showSearch(limit+24,chosen)));
+  if ((section!=="books" && hits.length>limit) || (section!=="questions" && books.length>limit))
+    results.append(button("さらに表示",()=>showSearch(limit+24,chosen,section)));
 }
 function initSearch() {
   const input = $("find");
@@ -338,6 +461,7 @@ function initSearch() {
   const types = new Set(bank.flatMap(q=>[q.type,...(q.variants || []).map(v=>v.task?.type || q.type)]));
   for (const type of [...types].sort((a,b)=>study.format(a).localeCompare(study.format(b),"ja")))
     $("find-type").add(new Option(study.format(type),type));
+  if (bank.some(q=>q.variants?.some(v=>v.id==="find_input"))) $("find-type").add(new Option("入力値の逆算","input_value"));
   for (const category of categories) $("find-subject").add(new Option(category,category));
   function filter() {
     clearTimeout(timer);
@@ -345,7 +469,9 @@ function initSearch() {
     showSearch();
     rememberControls();
   }
-  $("search-filters").onchange = filter;
+  $("search-filters").onchange = event=>{
+    if (!event || searchFields.includes(event.target.id)) filter();
+  };
   $("reset-search-filters").onclick = () => { resetSearchFilters(); filter(); };
   input.oninput = () => {
     $("found").hidden = false;

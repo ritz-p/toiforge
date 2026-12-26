@@ -33,6 +33,8 @@ assert.ok(["127.0.0.1","localhost"].includes(new URL(url).hostname));
         assert.equal(await p.locator(".set:visible").count(),1);
         await p.click(".book-card:visible .browse");
         await p.waitForSelector(".contents-list");
+        assert.equal(await p.locator(".contents-list details:visible").count(),1);
+        assert.match(await p.innerText(".subset"),/1問/);
         await p.goBack();
         await p.waitForSelector(".set:visible");
         assert.equal(await p.inputValue("#find"),"＃１");

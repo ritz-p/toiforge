@@ -230,7 +230,7 @@ function updateSets() {
       selected !== "" && (!entry || (child !== "" && !entry.children.has(child)));
     if(!card.hidden){
       const pool=selected?entry.ids:set.ids;
-      const matches = shelfMatches?.filtered ? bookMatches(set,pool).length > 0 :
+      const matches = shelfMatches ? bookMatches(set,pool).length > 0 :
         matchesBook(set,query) || (shelfMatches?.query === query && pool.some(id => shelfMatches.ids.has(id)));
       const done=pool.filter(id=>record(byId.get(id))).length;
       const state=!done?"empty":done===pool.length?"done":"reading";
@@ -255,7 +255,7 @@ function updateSets() {
     const bar=el("span");
     const labels=[];
     for (const [level,label] of Object.entries(levels)) {
-      const n=ids.filter(id=>byId.get(id).difficulty===level).length;
+      const n=ids.filter(id=>($("find-level").value || byId.get(id).difficulty)===level).length;
       const segment=el("span",undefined,level);
       segment.style.flex=String(n);
       bar.append(segment);
@@ -325,8 +325,9 @@ function browseBook(set, expanded, restored) {
   const scope = set.categories.get(selected)?.ids ?? set.ids;
   // A restored book may be the first view in a new tab. Rebuild from
   // controls and current answers, including when the last match disappeared.
-  if (hasSearchFilters()) showSearch();
-  const ids = hasSearchFilters() ? bookMatches(set,scope) : scope;
+  const searching=hasSearchFilters() || !!normalizeSearch($("find").value);
+  if (searching) showSearch();
+  const ids = searching ? bookMatches(set,scope) : scope;
   const panel = $("book");
   panel.bookFilter=restored;
   rememberBook(set);
@@ -340,7 +341,7 @@ function browseBook(set, expanded, restored) {
   const nav = el("div",undefined,"book-nav");
   nav.append(back);
   panel.replaceChildren(nav);
-  if (hasSearchFilters() && searchFile && !searchIndex && !matchesBook(set,shelfMatches.query)) {
+  if (shelfMatches?.query && searchFile && !searchIndex && !matchesBook(set,shelfMatches.query)) {
     const ticket = navigationTicket;
     const status = el("p","検索索引を読み込み中…");
     panel.append(status);
@@ -416,7 +417,9 @@ function browseBook(set, expanded, restored) {
     pool = ids.filter((id,i)=>{
       const q = byId.get(id);
       if (query) {
+        const global=shelfMatches?.query && !matchesBook(set,shelfMatches.query) ? shelfMatches.patterns.get(id) : null;
         const matches = matchingPatterns(q,type,v=>{
+          if (global && !global.some(other=>other?.id===v?.id)) return false;
           const text = searchText(q,presentation(q,v));
           return terms.every(term=>/^#\d+$/.test(term) ? term==="#"+q.number : text.includes(term));
         });
@@ -450,7 +453,7 @@ function browseBook(set, expanded, restored) {
     summary.append(
       el("span", "#" + q.number, "num"),
       el("b", q.title),
-      el("span", levels[q.difficulty], "pill"),
+      el("span", levels[$("find-level").value || q.difficulty], "pill"),
       el("span", !r ? "未回答" : study.needsReview(q,model) ? "要復習" : "正解",
         !r ? "muted" : study.needsReview(q,model) ? "wrong" : "right"),
     );
@@ -466,7 +469,7 @@ function browseBook(set, expanded, restored) {
         catch {row.open=false; notice("問題を読み込めません。再度開いてください。");return;}
         if (!row.open || row.childElementCount>1) return;
       }
-      const variant = local.has(id) ? local.get(id)[0] : ($("find-type").value ?
+      const variant = local.has(id) ? local.get(id)[0] : (shelfMatches ?
         (shelfMatches?.patterns.get(id) || matchingPatterns(q,$("find-type").value))[0] : null);
       // Hydration replaces catalog tasks. Match the ID against the full book.
       const view = presentation(q,variant && q.variants.find(v=>v.id===variant.id));
