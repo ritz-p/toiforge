@@ -85,6 +85,17 @@ function showCheckpoint(root) {
       notice("別のタブで演習が更新されました。");
       return;
     }
+    // The home tab may have loaded before the previous tab's last grade.
+    // Sync handles account changes separately. Never overwrite unreadable history.
+    if (!sync?.active) {
+      try {
+        const raw = localStorage.getItem(key);
+        restore(raw === null ? {records:Object.create(null), events:[], archived:[]} : parseBackup(raw));
+      } catch {
+        notice("最新の履歴を読み込めないため、演習を再開できません。");
+        return;
+      }
+    }
     try {
       if (!takeRound(data)) return;
       sessions.set(data.id, data);

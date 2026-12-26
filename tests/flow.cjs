@@ -93,6 +93,26 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
       await fresh.locator(".set").first().click();
       await fresh.waitForSelector(".option");
       assert.equal(await fresh.evaluate(()=>localStorage.getItem(localStudyKey(key,"round"))),null);
+      // A guest home tab was opened before the other tab graded question 1.
+      const guest = await browser.newContext();
+      guest.setDefaultTimeout(8000);
+      const a = await guest.newPage();
+      await a.goto(url);
+      await a.locator(".set").first().click();
+      await a.click(".option");
+      const b = await guest.newPage();
+      await b.goto(url);
+      await b.waitForSelector("#resume-round");
+      await a.click("#quiz .primary");
+      await a.waitForSelector(".feedback");
+      await b.click("#resume-round button");
+      await b.getByRole("button",{name:"2問目から再開"}).click();
+      await b.click(".option");
+      await b.click("#quiz .primary");
+      await b.waitForSelector(".feedback");
+      assert.deepEqual(await b.evaluate(()=>JSON.parse(localStorage.getItem(key)).events.map(e=>e.id)),
+        await b.evaluate(()=>round.map(q=>q.id)));
+      await guest.close();
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "courses, pins, resume and variant links OK");
     } finally { await browser.close(); }
