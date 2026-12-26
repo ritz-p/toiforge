@@ -133,6 +133,23 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
       assert.deepEqual(await more.evaluate(()=>[readStudy("round").saved.length,
         readStudy("round").grades.length]),[2,1]);
       await more.close();
+      const legacy = await browser.newPage();
+      await legacy.goto(url);
+      await legacy.locator(".set").first().click();
+      await legacy.click(".option");
+      await legacy.evaluate(()=>{
+        delete session.owner;
+        writeStudy("owners", null);
+        writeStudy("round", session);
+        sessionStorage.setItem(roundsKey,JSON.stringify([...sessions]));
+        playing = false; // Leave the old snapshot intact across reload.
+      });
+      await legacy.reload();
+      await legacy.waitForSelector(".option[aria-pressed=true]");
+      assert(await legacy.evaluate(()=>!!session.owner && ownsRound(session)));
+      await legacy.click("#quiz .primary");
+      await legacy.waitForSelector(".feedback");
+      await legacy.close();
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "courses, pins, resume and variant links OK");
     } finally { await browser.close(); }

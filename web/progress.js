@@ -36,7 +36,16 @@ function roundOwners() {
 }
 function ownsRound(data) {
   if (temporary) return true;
-  if (!data.owner) return !data.checkpointed && !roundOwners().has(data.id);
+  if (!data.owner) {
+    if (roundOwners().has(data.id)) return false;
+    if (!data.checkpointed) return true;
+    // Before all writers had tokens the original tab only set checkpointed.
+    // Accept it only while the matching ownerless checkpoint is still current.
+    // The next save assigns a token. A transferred or completed copy stays stale.
+    const checkpoint = readStudy("round");
+    return checkpoint?.id === data.id && !checkpoint.owner &&
+      checkpoint.grades?.length === data.grades.length;
+  }
   return roundOwners().get(data.id) === data.owner;
 }
 function takeRound(data) {
