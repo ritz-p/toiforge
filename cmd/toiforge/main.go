@@ -17,6 +17,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/ritz-p/toiforge/internal/content"
 	"github.com/ritz-p/toiforge/internal/quiz"
+	"github.com/ritz-p/toiforge/web"
 )
 
 // A library path classifies an entire set, independently of its question filter.
@@ -84,6 +85,7 @@ func validateSets(sets []problemSet, bank []quiz.Problem) error {
 }
 
 type config struct {
+	Courses       []course `toml:"courses"`
 	offlineBooks  map[string][]string
 	Catalog       string              `toml:"-"`
 	Prerequisites map[string][]string `toml:"prerequisites"`
@@ -241,6 +243,9 @@ func run(args []string) error {
 	if err := validateSets(cfg.Sets, bank); err != nil {
 		return err
 	}
+	if err := cfg.validateCourses(); err != nil {
+		return err
+	}
 	if _, _, err := routes(&cfg, bank); err != nil {
 		return err
 	}
@@ -352,6 +357,7 @@ func generate(cfg config, bank []quiz.Problem) error {
 		}
 		files[filepath.Base(name)] = data
 	}
+	files["app.js"] = web.Bundle(files["app.js"])
 	if cfg.SiteURL != "" && len(bank) > 256 {
 		if err := splitBank(&cfg, bank, files); err != nil {
 			return err

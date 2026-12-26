@@ -37,7 +37,7 @@
 {{end}}<script defer src="{{if .SiteURL}}/{{end}}learning.js"></script>
 <script defer src="{{if .SiteURL}}/{{end}}app.js"></script>
 {{end}}{{template "head" .}}</head>
-<body data-catalog="{{.Catalog}}" data-site="{{.SiteURL}}" data-categories="{{.CategoryPaths}}" data-blog="{{.Blog}}" data-glossary="{{.GlossaryJSON}}" data-learning="{{.LearningJSON}}" data-prerequisites="{{.PrerequisitesJSON}}">
+<body data-courses="{{.CoursesJSON}}" data-catalog="{{.Catalog}}" data-site="{{.SiteURL}}" data-categories="{{.CategoryPaths}}" data-blog="{{.Blog}}" data-glossary="{{.GlossaryJSON}}" data-learning="{{.LearningJSON}}" data-prerequisites="{{.PrerequisitesJSON}}">
 <header><div class="wrap bar">
 <a class="brand" href="{{if .SiteURL}}/{{else}}./{{end}}"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="6" width="22" height="26" rx="5" fill="#1e3441" transform="rotate(-12 14 19)"/><rect x="10" y="4" width="23" height="27" rx="5" fill="#0b826e" stroke="white" stroke-width="2" transform="rotate(9 21 17)"/><path d="M16 17l4 5 8-9" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{{.Title}}</a>
 <nav><button id="home" disabled class="active">演習</button><button id="records" disabled>学習履歴</button><button id="preferences" disabled>設定</button></nav>
