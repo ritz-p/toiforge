@@ -120,10 +120,77 @@ function bookMatches(set,ids) {
   const matches = matchesBook(set,shelfMatches.query) ? shelfMatches.eligible : shelfMatches.ids;
   return ids.filter(id=>matches.has(id));
 }
-function showSearch(limit=5) {
+const searchFields = ["find","find-status","find-level","find-type","find-subject","find-marked"];
+function searchTags() {
+  const tags = $("filter-tags");
+  tags.replaceChildren();
+  for (const id of searchFields) {
+    const field = $(id), check = field.type==="checkbox";
+    if (check ? !field.checked : !field.value.trim()) continue;
+    const label = check ? "ブックマーク" : field.selectedOptions?.[0]?.text || field.value;
+    const chip = button(label+" ×",()=>{
+      if (check) field.checked=false;
+      else field.value="";
+      $("search-filters").onchange();
+      $("find").focus();
+    },"search-chip");
+    chip.setAttribute("aria-label",label+" を解除");
+    tags.append(chip);
+  }
+  const panel = $("saved-searches");
+  panel.hidden = temporary;
+  if (temporary) return;
+  const list = panel.lastElementChild, name = panel.querySelector("input");
+  list.replaceChildren();
+  const entries = () => {
+    const data = readStudy("searches");
+    return Array.isArray(data) ? data.filter(row=>Array.isArray(row) && typeof row[0]==="string" && Array.isArray(row[1])) : [];
+  };
+  panel.querySelector("button").onclick=()=>{
+    const label=name.value.trim(), rows=entries();
+    if (!label || !tags.childElementCount) return notice("検索条件と条件名を入力してください。");
+    if (rows.some(([n])=>n===label) && !confirm("同じ名前の条件を上書きしますか？")) return;
+    const values=searchFields.map(id=>id==="find-marked"?$(id).checked:$(id).value);
+    if (writeStudy("searches",[[label,values],...rows.filter(([n])=>n!==label)])) {
+      name.value="";
+      searchTags();
+    }
+  };
+  for (const [label,values] of entries()) {
+    const row=el("div",undefined,"study-tools");
+    const remove=button("削除",()=>{
+      if (writeStudy("searches",entries().filter(([n])=>n!==label))) searchTags();
+    },"link");
+    remove.setAttribute("aria-label",label+" を削除");
+    row.append(button(label,()=>{
+      searchFields.forEach((id,i)=>{
+        if (id==="find-marked") $(id).checked=values[i]===true;
+        else $(id).value=values[i] || "";
+      });
+      $("search-filters").onchange();
+    },"link"),remove);
+    list.append(row);
+  }
+}
+
+// Search index text is untrusted, even when it looks like markup.
+function highlightMatch(root,text,terms) {
+  root.replaceChildren();
+  let i=0;
+  const words=terms.filter(Boolean).sort((a,b)=>b.length-a.length);
+  while (i<text.length) {
+    const next=words.map(w=>[text.indexOf(w,i),w]).filter(([p])=>p>=0).sort(([a],[b])=>a-b)[0];
+    if (!next) {root.append(text.slice(i));break;}
+    root.append(text.slice(i,next[0]),el("mark",next[1]));
+    i=next[0]+next[1].length;
+  }
+}
+function showSearch(limit=5, chosen=new Map()) {
   const query = normalizeSearch($("find").value);
   const results = $("found");
   results.replaceChildren();
+  searchTags();
+  if (!(sets.length ? $("library") : $("setup")).hidden) $("today").hidden=!!query || hasSearchFilters();
   const scope = searchScope(query);
   const {filtered,eligible} = scope;
   shelfMatches = scope;
@@ -169,7 +236,7 @@ function showSearch(limit=5) {
     if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
     const patterns = matchingPatterns(q,scope.type,(_,i)=>matches(versions[i]));
     if (patterns.length) scope.patterns.set(q.id,patterns);
-    if (patterns.length) hits.push([q,patterns]);
+    if (patterns.length) hits.push([q,patterns,versions]);
   }
   if (query) {
     const rank = new Map();
@@ -187,6 +254,11 @@ function showSearch(limit=5) {
     updateSets();
   }
   results.append(el("p","全教材から　問題集名 "+books.length+"冊 ・ 問題 "+hits.length+"問","muted"));
+  if (hits.length) {
+    const begin = n=>openPractice(hits.slice(0,n).map(([q,p])=>[q.id,chosen.get(q.id) ?? (p[0]?.id || "")]),"検索結果");
+    if (hits.length>10) results.append(button("先頭10問を解く",()=>begin(10),"primary"));
+    results.append(button("該当する全"+hits.length+"問を解く",()=>begin(hits.length),"batch-search "+(hits.length>10?"":"primary")));
+  }
   for (const set of books.slice(0,limit)) {
     results.append(button("問題集　"+set.title, () => {
       const all = $("category-picks").querySelector("input");
@@ -195,7 +267,7 @@ function showSearch(limit=5) {
       browseBook(set);
     },"link"));
   }
-  for (const [q,patterns] of hits.slice(0,limit)) {
+  for (const [q,patterns,versions] of hits.slice(0,limit)) {
     const row = el("div",undefined,"search-hit");
     const select = el("select");
     const label = "#" + q.number + "　" + q.title;
@@ -213,6 +285,19 @@ function showSearch(limit=5) {
       picker.append(begin);
       row.append(open,picker);
     }
+    if (chosen.has(q.id)) select.value=chosen.get(q.id);
+    const snippet=el("small",undefined,"match-preview");
+    function preview() {
+      if (!query) return;
+      const v=patterns[select.selectedIndex];
+      const text=versions[v?q.variants.indexOf(v)+1:0];
+      const term=terms.find(t=>!normalizeSearch(label).includes(t)) || terms[0];
+      const i=text.indexOf(term), left=Math.max(0,i-32), right=i+term.length+48;
+      highlightMatch(snippet,(left?"…":"")+text.slice(left,right)+(right<text.length?"…":""),terms);
+    }
+    select.onchange=()=>{chosen.set(q.id,select.value);preview();};
+    preview();
+    if (query) row.append(snippet);
     results.append(row);
   }
   if (!hits.length && !books.length) {
@@ -226,7 +311,7 @@ function showSearch(limit=5) {
     },"link"));
   } else showShelfAction(results);
   if (hits.length>limit || books.length>limit)
-    results.append(button("さらに表示",()=>showSearch(limit+24)));
+    results.append(button("さらに表示",()=>showSearch(limit+24,chosen)));
 }
 function initSearch() {
   const input = $("find");
@@ -265,7 +350,9 @@ function initSearch() {
   input.oninput = () => {
     $("found").hidden = false;
     clearTimeout(timer);
-    timer = setTimeout(()=>showSearch(),120);
+    $("today").hidden=true;
+    $("found").replaceChildren(el("small","検索中…"));
+    timer = setTimeout(()=>{showSearch();rememberControls();},120);
   };
   $("clear-find").onclick = () => {
     resetSearchFilters();

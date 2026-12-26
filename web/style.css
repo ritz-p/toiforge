@@ -2428,3 +2428,52 @@ body:has(textarea:focus,input:focus) .back-top { display: none; }
   #found .pattern-picker .start-pattern { margin: 2px 0; width: 100%; text-align: center; }
   #book .book-nav { gap: 4px; }
 }
+
+#library .set { gap: 10px; }
+.level-counts { display:block; width:100%; color:var(--dim); font-size:.8rem; }
+.level-counts > span { display:flex; height:5px; margin-bottom:.3rem; border-radius:4px; overflow:hidden; }
+.level-counts .beginner { background:#149488; }
+.level-counts .intermediate { background:#c2841c; }
+.level-counts .advanced { background:#9262bd; }
+#library #study-shelf, #library #explore, #library .courses, #library .study-guide { margin-block:0; }
+#library :is(.study-guide,.courses,.study-list):not([open]) > summary { padding-block: .35rem; }
+#library .library-tools { margin-block:4px; }
+#saved-searches { margin-top:.5rem; }
+#saved-searches input, .label-editor input, .label-editor select { max-width:100%; min-width:0; padding:8px; font:inherit; }
+.label-editor { border:1px solid var(--dim); border-radius:16px; width:min(90vw,24rem); color:inherit; }
+.label-editor::backdrop { background:#10273077; }
+.label-editor :is(input,select) { display:block; width:100%; }
+.label-editor button { margin:6px 4px 0 0; }
+#filter-tags { grid-column:1; display:flex; flex-wrap:wrap; gap:.25rem; }
+#filter-tags:empty { display:none; }
+.search-chip, #saved-searches button { white-space:normal; overflow-wrap:anywhere; }
+.search-chip { padding:6px 10px; font-size:.85rem; border-radius:2rem; color:var(--teal); }
+.match-preview { flex-basis:100%; min-width:0; overflow-wrap:anywhere; color:var(--dim); padding-bottom:6px; }
+#found .batch-search { margin: .25rem; }
+@media (min-width:1000px) {
+  #library #search-tools:has(#found:not(:empty):not([hidden])) { grid-template-rows:auto auto 1fr; align-items:start; }
+  #library #found:not(:empty) { grid-row:1 / 4; }
+}
+.history-actions, .past-answer { flex-basis:100%; min-width:0; }
+.history-actions summary, .past-answer summary, .deferred-list summary { cursor:pointer; padding:.5rem 0; }
+.deferred-list, .past-answer { overflow-wrap:anywhere; }
+.deferred-list[open] { flex-basis:100%; }
+body:has(#quiz:not([hidden])) .back-top {display:none;}
+.answer-diff > div { display:grid; grid-template-columns: 3em minmax(0,1fr); margin-block:6px; }
+.answer-diff code { white-space:pre-wrap; overflow-wrap:anywhere; }
+.answer-diff del,.answer-diff ins { color:#152734; background:#ffd9cd; outline:1px solid #b84835; }
+.answer-diff ins { background:#b5f4d9; outline-color:#077358; }
+.answer-diff :is(del,ins):empty { display:inline-block; height:1em; width:2px; vertical-align:middle; }
+
+#library #search-tools { margin-bottom:2px; }
+#library #search-filters { margin-block: .3rem 0; }
+#library:has(#found:not(:empty):not([hidden])) > :is(#resume-round,#bookmarks,#continue-book,#study-shelf) { display:none; }
+#found .batch-search, #found button.primary { padding:10px 16px; text-align:center; margin:.35rem 0; width:100%; }
+#library #found .search-hit > button.link { padding-inline:8px; }
+#library .match-preview { padding-inline:8px; }
+#library.many-books #shelf-options { padding-inline:10px; }
+#library .book-filters { margin-block:0 6px; }
+@media (min-width:1000px) {
+  #library:not([hidden]) { row-gap:2px; }
+  #library #explore:not([open]),#library .courses:not([open]) { margin-block:0; }
+}
