@@ -70,14 +70,42 @@ function resetSearchFilters() {
   $("find-subject").value = "";
   $("find-marked").checked = false;
 }
+// Book titles and question text are two independent ways to match a
+// search. A title match still respects the filters on individual problems.
+function hasSearchFilters() {
+  return !!($("find-status").value || $("find-subject").value || $("find-marked").checked);
+}
+function searchScope(query) {
+  const status = $("find-status").value;
+  const subject = $("find-subject").value;
+  const marked = $("find-marked").checked ? bookmarks() : null;
+  const filtered = hasSearchFilters();
+  const eligible = new Set();
+  for (const q of bank) {
+    if (subject && !q.categories.includes(subject)) continue;
+    if (marked && !marked.has(q.id)) continue;
+    const r = record(q);
+    if (status === "new" && r || status === "wrong" && (!r || r.streak !== 0) ||
+        status === "correct" && !r?.streak) continue;
+    eligible.add(q.id);
+  }
+  return {query, filtered, eligible, ids:new Set()};
+}
+function matchesBook(set,query) {
+  return !query || query.split(" ").every(term => normalizeSearch(set.title).includes(term));
+}
+function bookMatches(set,ids) {
+  if (!shelfMatches?.filtered) return ids;
+  const matches = matchesBook(set,shelfMatches.query) ? shelfMatches.eligible : shelfMatches.ids;
+  return ids.filter(id=>matches.has(id));
+}
 function showSearch(limit=5) {
   const query = normalizeSearch($("find").value);
   const results = $("found");
   results.replaceChildren();
-  const status = $("find-status").value;
-  const subject = $("find-subject").value;
-  const marked = $("find-marked").checked ? bookmarks() : null;
-  const filtered = !!(status || subject || marked);
+  const scope = searchScope(query);
+  const {filtered,eligible} = scope;
+  shelfMatches = scope;
   $("search-filters").querySelector("summary").textContent =
     filtered ? "検索結果を絞り込む（条件あり）" : "検索結果を絞り込む";
   $("clear-find").hidden = !query && !filtered;
@@ -87,7 +115,6 @@ function showSearch(limit=5) {
     return;
   }
   if (query && searchFile && !searchIndex) {
-    shelfMatches = null;
     results.textContent="検索索引を読み込み中…";
     if (sets.length) updateSets();
     searchRequest ??= publicJSON(searchFile).then(rows=>{
@@ -117,18 +144,14 @@ function showSearch(limit=5) {
   // is not available offline. Status is for the current problem version.
   const index = query ? searchIndex : bank.map(q=>[q, Array(1+(q.variants?.length || 0)).fill("")]);
   for (const [q,versions] of index) {
-    if (subject && !q.categories.includes(subject)) continue;
-    if (marked && !marked.has(q.id)) continue;
-    const r = record(q);
-    if (status === "new" && r || status === "wrong" && (!r || r.streak !== 0) ||
-        status === "correct" && !r?.streak) continue;
+    if (!eligible.has(q.id)) continue;
     if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
     const patterns = versions.flatMap((text,i) => matches(text) ? [i ? q.variants[i-1] : null] : []);
     if (patterns.length) hits.push([q,patterns]);
   }
   if (sets.length) {
-    shelfMatches={query, filtered, ids:new Set(hits.map(([q])=>q.id))};
-    if (filtered) books = books.filter(book => book.ids.some(id=>shelfMatches.ids.has(id)));
+    scope.ids = new Set(hits.map(([q])=>q.id));
+    if (filtered) books = books.filter(book => book.ids.some(id=>eligible.has(id)));
     updateSets();
   }
   results.append(el("p","全教材から　問題集名 "+books.length+"冊 ・ 問題 "+hits.length+"問","muted"));

@@ -120,6 +120,21 @@ async function run(engine) {
     await p.evaluate(()=>{for(const e of events)e.version++;});
     await p.click("#records");
     assert.match(await p.locator("#mistake-notebook summary").textContent(),/0件/);
+    // A title match includes all eligible members even if the title is
+    // absent from their problem text. Reload must not widen that pool.
+    await p.goto(url);
+    await p.waitForSelector("#library");
+    const title = await p.evaluate(()=>sets.find(s=>s.ids.includes(bank.find(q=>q.number===1).id)).title);
+    await p.fill("#find",title);
+    await p.click("#search-filters summary");
+    await p.selectOption("#find-status","wrong");
+    await p.getByRole("button",{name:"問題集　"+title,exact:true}).click();
+    const only = p.getByRole("button",{name:"表示中の1問を解く",exact:true});
+    await only.waitFor();
+    await p.reload();
+    await only.click();
+    await p.waitForSelector(".option");
+    assert.deepEqual(await p.evaluate(()=>round.map(q=>q.number)),[1]);
     await p.evaluate(()=>sessionStorage.setItem("toideck:temporary","1"));
     await p.goto(url);
     await p.waitForSelector("#library");
