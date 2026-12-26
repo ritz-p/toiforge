@@ -2012,8 +2012,8 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
   color: var(--ink);
 }
 .foundation h3 { margin-top: 0; }
-.study-guide button, #book>select { margin: .3rem; max-width: calc(100% - .6rem); white-space: normal; overflow-wrap: anywhere; }
-.study-guide summary, .related-links summary { cursor:pointer; padding:.55rem 0; }
+.study-guide button, .courses button, #book>select { margin: .3rem; max-width: calc(100% - .6rem); white-space: normal; overflow-wrap: anywhere; }
+.study-guide summary, .courses summary, .related-links summary { cursor:pointer; padding:.55rem 0; }
 .study-guide li { margin-bottom:.75rem; }
 .study-guide li > details { padding-inline-start:1em; }
 .related-links details > :is(a,button) {display:block;}
@@ -2021,7 +2021,7 @@ button.expand-material {font-size:.86rem;min-height:40px;padding:4px 8px}
 
 .term-hints, .why-missed {margin: .7rem 0; padding: .6rem; border: 1px solid #c5d9d5; border-radius:.5rem;}
 .term-hints summary,.why-missed summary {cursor:pointer;}
-.study-guide button {min-height: 2.75rem;}
+.study-guide button, .courses button {min-height: 2.75rem;}
 
 .trend { margin:0; min-width:0; color:var(--accent); }
 .trend svg { display:block; width:100%; max-height:18rem; }

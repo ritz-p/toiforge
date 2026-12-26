@@ -149,7 +149,7 @@ function showStudyShelf(visible) {
     for (const set of favorites) row.append(button(set.title, () => browseBook(set), "link"));
     shelf.append(row);
   }
-  const courses = el("details", undefined, "study-guide courses");
+  const courses = el("details", undefined, "courses");
   courses.open = !!expanded;
   courses.append(el("summary", "目的別コース"));
   const index = new Map(sets.map(s => [s.card.dataset.slug, s]));
@@ -177,5 +177,5 @@ function showStudyShelf(visible) {
     courses.append(section);
   }
   if (courses.children.length > 1) shelf.append(courses);
-  if (shelf.childElementCount) $("search-tools").after(shelf);
+  if (shelf.childElementCount) $("library").querySelector(".library-tools").after(shelf);
 }
