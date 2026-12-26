@@ -875,6 +875,118 @@ function analysisPanel(stats, model = study.profile()) {
   panel.append(cards);
   return panel;
 }
+function dropAnswers(data,ids) {
+  for (const id of ids) delete data.records[id];
+  data.events = data.events.filter(e=>!ids.has(e.id));
+  data.archived = data.archived.filter(r=>!ids.has(r.id));
+}
+function forgetRounds(ids) {
+  const state = resetState();
+  const revision = state.revision+1;
+  const questions = new Set(ids);
+  for (const id of ids) state.questions[id] = revision;
+  writeStudy("round-resets",{revision,questions:state.questions});
+  discardRounds(data=>data?.saved?.some?.(q=>questions.has(q?.id)));
+}
+function discardRounds(affected) {
+  const owners = roundOwners();
+  const discard = data=>{
+    if (!data || !affected(data)) return false;
+    owners.delete(data.id);
+    return true;
+  };
+  if (discard(readStudy("round"))) writeStudy("round",null);
+  if (!temporary) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(roundsKey) || "[]");
+      sessionStorage.setItem(roundsKey,JSON.stringify(saved.filter(([,s])=>!discard(s))));
+    } catch {}
+  }
+  for (const [id,s] of sessions) if (discard(s)) sessions.delete(id);
+  writeStudy("owners",[...owners]);
+  if (session && affected(session)) {
+    playing = false;
+    started = undefined;
+    session = null;
+    if (!$("quiz").hidden) {
+      $("quiz").replaceChildren();
+      $("quiz").onkeydown = null;
+      home();
+      notice("履歴がリセットされたため演習を終了しました。");
+    }
+  }
+}
+function resetButton(ids,title,refresh,book=false) {
+  const label = book ? "問題集全体の回答履歴をリセット" : "回答履歴をリセット";
+  const control = button(label,async()=>{
+    const count = ids.filter(id=>historyData[id]).length;
+    const before = backup();
+    const scope = sync?.active ? "同期中の全端末" : "この端末";
+    if (!count || !confirm(title+"\n"+scope+"で回答済みの"+count+"問の履歴（過去の版を含む）と該当する演習の再開情報を消します。他の問題集と共通の問題にも反映されます。メモとブックマークは残ります。元に戻せません。続けますか？")) return;
+    control.disabled = true;
+    try {
+      if (!writable) throw Error();
+      if (sync?.active) await sync.resetAnswers(ids,before);
+      else {
+        const data = JSON.parse(before);
+        dropAnswers(data,new Set(ids));
+        if (!temporary) {
+          const disk = localStorage.getItem(key);
+          if (!disk || JSON.stringify(parseBackup(disk))!==JSON.stringify(parseBackup(before))) throw Error();
+          localStorage.setItem(key,JSON.stringify({schema:2,...data}));
+        }
+        restore(parseBackup(JSON.stringify(data)));
+        forgetRounds(ids);
+      }
+      if (control.isConnected && !control.closest("[hidden]")) refresh();
+      notice("対象の回答履歴をリセットしました。");
+    } catch {
+      control.disabled = false;
+      notice("リセットを確認できませんでした。同期を有効にして履歴を再読み込みし、もう一度お試しください。");
+    }
+  },"link reset-answers");
+  control.setAttribute("aria-label",title+" の"+label);
+  return control;
+}
+function scoreBar(label,right,total) {
+  const row = el("div",undefined,"score-bar");
+  const bar = el("progress");
+  bar.max = total;
+  bar.value = right;
+  bar.setAttribute("aria-label",label+"の正答率");
+  row.append(el("span",label),bar,el("b",right+"/"+total+"（"+Math.round(100*right/total)+"%）"));
+  return row;
+}
+function historyCharts(panel,rows) {
+  const days = new Map(), topics = new Map();
+  for (const e of events) {
+    const q = byId.get(e.id);
+    if (!q || e.version!==q.version || !record(q)) continue;
+    const date = new Date(e.at).toLocaleDateString("ja-JP");
+    const day = days.get(date) || {right:0,total:0,at:e.at};
+    day.right += Number(e.correct);
+    day.total++;
+    days.set(date,day);
+  }
+  for (const q of rows) {
+    const name = subjectKey(q) || q.categories[0] || "その他";
+    const group = topics.get(name) || {right:0,total:0};
+    group.right += record(q).correct;
+    group.total += record(q).attempts;
+    topics.set(name,group);
+  }
+  const chart = el("details",undefined,"insights history-chart");
+  chart.append(el("summary","正答率の推移と分野別の成績"));
+  if (days.size) {
+    chart.append(el("h3","直近の学習日（現行版の回答ログ・最大7日）"));
+    for (const [name,d] of [...days].sort((a,b)=>a[1].at-b[1].at).slice(-7))
+      chart.append(scoreBar(name,d.right,d.total));
+  }
+  chart.append(el("h3","分野別（現行版の全回答）"));
+  for (const [name,g] of [...topics].sort((a,b)=>b[1].total-a[1].total))
+    if (g.total) chart.append(scoreBar(name,g.right,g.total));
+  panel.append(chart);
+}
 function showHistory() {
   if (!leave()) return;
   const rows = bank.filter(record);
@@ -893,6 +1005,7 @@ function showHistory() {
       Math.round((right / count) * 100) + "%" : "問題を解くと、ここで成績を確認できます。"),
   );
   const model = study.profile();
+  if (count) historyCharts(panel,rows);
   if (rows.length || events.length) {
     const trends = el("details", undefined, "insights history-trends");
     trends.append(el("summary", "学習の傾向と回答の内訳"));
@@ -928,6 +1041,7 @@ function showHistory() {
         "muted",
       ),
     );
+      row.append(resetButton([q.id],"#"+q.number+" "+q.title,showHistory));
       panel.append(row);
       shown++;
     }
@@ -2280,6 +2394,20 @@ function question() {
   if(typeof reason==="string") info.append(el("p","今回の出題理由　"+reason,"study-reason"));
   const tools = el("div",undefined,"quiz-tools");
   tools.append(info);
+  if (!previous && pos+1 < round.length) {
+    tools.append(button("後回し",()=>{
+      if (pos!==session.grades.length || !ownsRound(session))
+        return notice("再開したタブで操作してください。");
+      if (session.selected.some(Boolean) && !confirm("選択を取り消し、採点せず最後に回しますか？")) return;
+      for (const items of [round,session.saved]) items.push(items.splice(pos,1)[0]);
+      session.selected = [];
+      session.elapsed = 0;
+      session.revealed = false;
+      saveSessions();
+      navigate("quiz",true);
+      question();
+    },"link defer"));
+  }
   if (!temporary && !session.exam) tools.append(problemNote(q));
   panel.replaceChildren(top, track, tools);
   const target=sets.find(s=>s.card.dataset.target && s.ids.includes(q.id))?.card.dataset.target;
@@ -2467,6 +2595,7 @@ function question() {
   function feedback(correct) {
     address("quiz");
     grade.remove();
+    tools.querySelector(".defer")?.remove();
     const responseKey=session.grades[pos].selected;
     const keys=[q.answers,...(q.alternatives || [])];
     if (correct && q.alternatives?.length) {
@@ -2721,7 +2850,7 @@ function question() {
     const actions = el("div", undefined, "study-actions quiz-submit");
     actions.append(
       button("解説を隠して思い出す", () => show("prompt"), "link"),
-      ...(session.exam && pos+1 < round.length ? [button("結果に戻る", () => { pos=round.length; navigate("quiz"); finish(); })] : []),
+      ...(session.grades.length === round.length && pos+1 < round.length ? [button("結果に戻る", () => { pos=round.length; navigate("quiz"); finish(); })] : []),
       button(nextLabel, next, "primary"),
     );
     const recall = el("section", undefined, "recall");
@@ -2803,29 +2932,30 @@ function finish() {
   delete panel.dataset.decoration;
   panel.replaceChildren(
     el("h2", round.length + " 問中 " + hits + " 問正解"),
-    el("p", "正答率 " + Math.round((hits / round.length) * 100) + "%"),
+    scoreBar("正答率",hits,round.length),
   );
   if (setTitle) panel.prepend(el("h1", setTitle, "set-title"));
   if (session.exam && setTitle==="苦手の卒業テスト")
     panel.append(el("h3",missed.length?"再確認　間違えた内容を復習しましょう":"合格　苦手を克服できました"));
-  if (session.exam) testResults(panel);
+  const actions = el("div",undefined,"result-actions");
   const retry = round.filter(q=>missed.includes(q.id) && byId.get(q.id)?.variants?.length);
   if (retry.length) {
     const preferred = Object.fromEntries(retry.map(q=>{
       const variants = ["",...byId.get(q.id).variants.map(v=>v.id)];
       return [q.id,variants[(variants.indexOf(q.variant_id || "")+1)%variants.length]];
     }));
-    panel.append(button("別パターンで再挑戦（"+retry.length+"問）",()=>
+    actions.append(button("別パターンで再挑戦（"+retry.length+"問）",()=>
       start({filter:{ids:retry.map(q=>q.id)},mode:"standard",preferred,shuffle:false},"別パターンで復習")));
   }
   if (missed.length)
-    panel.append(
+    actions.prepend(
       button(
         "間違えた " + missed.length + " 問を解き直す",
         () =>
           start(
             {
-              filter: { ids: missed },
+              filter: { ids: missed }, mode:"standard",
+              preferred:Object.fromEntries(round.map(q=>[q.id,q.variant_id || ""])),
               shuffle: setTitle ? false : $("shuffle").checked,
             },
             session.exam ? "実力テストの復習" : setTitle,
@@ -2833,14 +2963,28 @@ function finish() {
         "primary",
       ),
     );
-  panel.append(
+  actions.append(
     button(
       setTitle ? "問題集に戻る" : "出題条件に戻る",
       setTitle ? home : showFilters,
-      "primary",
+      missed.length ? "link" : "primary",
     ),
   );
+  panel.append(actions);
+  testResults(panel);
   window.scrollTo(0, 0);
+}
+function topShortcut() {
+  const jump = button("↑ 先頭",()=>{
+    const target = document.querySelector("header .brand");
+    target.focus({preventScroll:true});
+    window.scrollTo(0,0);
+  },"back-top");
+  const update = () => { jump.hidden = scrollY < Math.max(400,innerHeight*.8); };
+  document.body.append(jump);
+  window.addEventListener("scroll",update,{passive:true});
+  window.addEventListener("resize",update);
+  update();
 }
 async function init() {
   if (!temporary) await sync?.open();
@@ -2869,6 +3013,7 @@ async function init() {
   subjectLabels = categoryLabels(categories);
   initSets();
   initSearch();
+  topShortcut();
   $("custom").onclick = showFilters;
   if (sets.length) $("library").querySelector(".amount").oninput = updateSets;
   options("category", categories);
@@ -2917,7 +3062,17 @@ async function init() {
   $("records").onclick = showHistory;
   $("preferences").disabled = false;
   $("preferences").onclick = showSettings;
-  if (!temporary) sync?.bind();
+  if (!temporary) {
+    sync?.bind();
+    window.addEventListener("storage",e=>{
+      if (e.key!==localStudyKey(key,"round-resets") || !e.newValue) return;
+      if (!sync?.active) {
+        try { restore(parseBackup(localStorage.getItem(key))); }
+        catch { writable = false; }
+      }
+      discardRounds(staleRound);
+    });
+  }
   $("loading").hidden = true;
   loadSessions();
   history.scrollRestoration = "manual";

@@ -561,5 +561,5 @@ const study = (() => {
     topicReport(panel, model);
     recommendations(panel, model, sets);
   }
-  return {deadline, needsReview, bookGuide, roadmap, route, graduation, partner, nextExercises, interleave, profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
+  return {format, deadline, needsReview, bookGuide, roadmap, route, graduation, partner, nextExercises, interleave, profile, rank, compare, suggestions, practice, easiest, report, mastery, recommendations, recommendationList};
 })();

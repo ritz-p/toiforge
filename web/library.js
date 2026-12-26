@@ -117,11 +117,12 @@ function assessment(groups, scope, choice) {
   $("assess-summary").textContent = (scope || "すべて") + "・" + groups.length + "冊";
   $("assess-note").textContent = begin.disabled ? "2〜"+ids.length+"問で指定してください。" :
     "複数の問題集からバランスよく出題します。採点結果と解説は最後にまとめて表示します。";
-  begin.onclick = () => start({filter:{ids},groups,n,shuffle:true,mode:"standard"}, "実力テスト", null, true);
+  begin.onclick = () => startFiltered({filter:{ids},groups,n,shuffle:true,mode:"standard"}, "実力テスト", null, true);
 }
 function testResults(panel) {
   const results = new Map();
   const review = el("details", undefined, "test-review");
+  review.open = !session.exam;
   review.append(el("summary","各問の正解と解説を見る"));
   for (const [i,q] of round.entries()) {
     const label = subjectKey(q) || q.categories[0];
@@ -134,11 +135,12 @@ function testResults(panel) {
       pos = i;
       navigate("quiz");
       question();
-    }, "link"));
+    }, "link "+(correct?"right":"wrong")));
   }
   const list = el("ul");
   for (const [label,row] of results) list.append(el("li",label+"　"+row.hits+" / "+row.total+"問正解"));
-  panel.append(el("h3","分野別の成績"),list,review);
+  if (session.exam) panel.append(el("h3","分野別の成績"),list);
+  panel.append(review);
 }
 
 
@@ -255,7 +257,7 @@ function updateSets() {
         : (count || ids.length) + "問を解く";
     card.onclick = () => {
       if (count !== null)
-        start({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
+        startFiltered({ filter: { ids: bookPool(ids, count) }, n: count, shuffle: false }, set.title);
     };
   }
   const area = $("library");
@@ -300,7 +302,7 @@ function updateSets() {
       : (count || ids.length) + "問を混ぜて解く";
   action.onclick = () => {
     if (count !== null)
-      start({ filter: { ids }, groups, n: count, shuffle: true }, title);
+      startFiltered({ filter: { ids }, groups, n: count, shuffle: true }, title);
   };
 }
 
@@ -321,7 +323,9 @@ function browseBook(set, expanded) {
     home();
     set.browse.focus();
   }, "link");
-  panel.replaceChildren(back);
+  const nav = el("div",undefined,"book-nav");
+  nav.append(back);
+  panel.replaceChildren(nav);
   if (hasSearchFilters() && searchFile && !searchIndex && !matchesBook(set,shelfMatches.query)) {
     const ticket = navigationTicket;
     const status = el("p","検索索引を読み込み中…");
@@ -339,17 +343,18 @@ function browseBook(set, expanded) {
     back.focus();
     return;
   }
-  if (!temporary) panel.append(pinButton(set));
+  if (!temporary) nav.append(pinButton(set));
   const partnerTitle=set.title.endsWith("・実践編")?set.title.slice(0,-4):set.title+"・実践編";
   const paired=sets.find(s=>s.title===partnerTitle);
-  if(paired)panel.append(button("対応する問題集　"+paired.title,()=>browseBook(paired),"link"));
+  if(paired)panel.append(button("対応する問題集　"+paired.title,()=>browseBook(paired),"link partner-book"));
   const amount = countFor(readCount($("library")), ids.length);
   if (amount !== null && (amount || ids.length)>1 &&
       new Set(ids.map(id=>byId.get(id).concept_id || id)).size > 1) {
-    panel.append(button("関連する概念を混ぜて解く（"+(amount||ids.length)+"問）", () => {
-      const order = conceptOrder(ids,amount || ids.length);
-      start({filter:{ids:order},shuffle:false},set.title,order);
-    }, "interleave"));
+    const mix = button("関連する概念を混ぜて解く（"+(amount||ids.length)+"問）", () => {
+      const order = conceptOrder(pool,Math.min(pool.length,amount || pool.length));
+      startFiltered({filter:{ids:order},shuffle:false},set.title,order,false,local);
+    }, "interleave");
+    panel.append(mix);
   }
   const list = el("div", undefined, "panel panel-rows contents-list");
   const picker = el("select");
@@ -362,18 +367,62 @@ function browseBook(set, expanded) {
   ];
   for (const [title,test] of filters)
     picker.add(new Option(title+"（"+ids.filter(id=>test(byId.get(id))).length+"問）"));
-  let pool;
-  const subset = button("",()=>start({filter:{ids:pool}, shuffle:true},set.title));
-  picker.onchange = () => {
+  const input = el("input");
+  input.type = "search";
+  input.placeholder = "この問題集を検索";
+  input.setAttribute("aria-label","この問題集を検索");
+  input.maxLength = 120;
+  const local = new Map();
+  let pool, revision = 0;
+  const mix = panel.querySelector(".interleave");
+  const subset = button("",()=>startFiltered({filter:{ids:pool}, shuffle:true},set.title,null,false,local),"subset");
+  input.oninput = picker.onchange = async () => {
+    const ticket = ++revision;
+    const query = normalizeSearch(input.value);
+    const terms = query.split(" ");
+    const type = $("find-type").value;
+    if (query && ids.some(id=>byId.get(id).chunk)) {
+      subset.disabled = true;
+      subset.textContent = "設問を読み込み中…";
+      if (mix) mix.disabled = true;
+      list.hidden = true;
+      try { await hydrate(ids); }
+      catch {
+        if (ticket===revision) subset.textContent = "読み込めません。検索語を変更して再試行してください";
+        return;
+      }
+      if (ticket!==revision || !list.isConnected) return;
+    }
+    local.clear();
+    list.hidden = false;
     pool = ids.filter((id,i)=>{
-      const hit = !!filters[picker.selectedIndex][1](byId.get(id));
-      list.children[i].hidden = !hit;
+      const q = byId.get(id);
+      if (query) {
+        const matches = matchingPatterns(q,type,v=>{
+          const text = searchText(q,presentation(q,v));
+          return terms.every(term=>/^#\d+$/.test(term) ? term==="#"+q.number : text.includes(term));
+        });
+        if (matches.length) local.set(id,matches);
+      }
+      const hit = (!query || local.has(id)) && !!filters[picker.selectedIndex][1](q);
+      const row = list.children[i];
+      if (row.open && ticket>1) {
+        row.open = false;
+        row.replaceChildren(row.firstElementChild);
+      }
+      row.hidden = !hit;
       return hit;
     });
     subset.disabled = !pool.length;
+    if (mix) {
+      mix.disabled = false;
+      mix.hidden = new Set(pool.map(id=>byId.get(id).concept_id || id)).size < 2;
+      mix.textContent = "関連する概念を混ぜて解く（"+Math.min(amount || pool.length,pool.length)+"問）";
+    }
     subset.textContent = pool.length ? "表示中の"+pool.length+"問を解く" : "該当する問題なし";
   };
-  panel.append(picker,subset,list);
+  panel.append(input,picker,subset,list);
+  if (set.ids.some(id=>historyData[id])) panel.append(resetButton(set.ids,set.title,()=>browseBook(set),true));
   let focus;
   for (const id of ids) {
     const q = byId.get(id);
@@ -389,18 +438,26 @@ function browseBook(set, expanded) {
     );
     row.append(summary);
     row.ontoggle = async () => {
-      if (!row.open || row.childElementCount > 1) return;
+      if (!row.open) {
+        row.replaceChildren(row.firstElementChild);
+        return;
+      }
+      if (row.childElementCount > 1) return;
       if(q.chunk) {
         try {await hydrate([id]);}
         catch {row.open=false; notice("問題を読み込めません。再度開いてください。");return;}
         if (!row.open || row.childElementCount>1) return;
       }
-      const prompt = markdown(q.question, "prompt");
-      codeTools(prompt, q);
-      if (q.source) prompt.append(sourceView(q));
+      const variant = local.has(id) ? local.get(id)[0] : ($("find-type").value ?
+        (shelfMatches?.patterns.get(id) || matchingPatterns(q,$("find-type").value))[0] : null);
+      // Hydration replaces catalog tasks. Match the ID against the full book.
+      const view = presentation(q,variant && q.variants.find(v=>v.id===variant.id));
+      const prompt = markdown(view.question, "prompt");
+      codeTools(prompt, view);
+      if (view.source) prompt.append(sourceView(view));
       const solve = button("この問題を解く", () => {
         navigate("book", true, q.id);
-        start({ filter: { ids: [q.id] }, shuffle: false }, set.title);
+        startFiltered({ filter: { ids: [q.id] }, shuffle: false }, set.title,null,false,local);
       }, "primary");
       row.append(prompt, solve);
       if (siteURL) row.append(shareQuestion(q));
