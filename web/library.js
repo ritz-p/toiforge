@@ -450,7 +450,8 @@ function browseBook(set, expanded) {
       }
       const variant = local.has(id) ? local.get(id)[0] : ($("find-type").value ?
         (shelfMatches?.patterns.get(id) || matchingPatterns(q,$("find-type").value))[0] : null);
-      const view = presentation(q,variant);
+      // Hydration replaces catalog tasks. Match the ID against the full book.
+      const view = presentation(q,variant && q.variants.find(v=>v.id===variant.id));
       const prompt = markdown(view.question, "prompt");
       codeTools(prompt, view);
       if (view.source) prompt.append(sourceView(view));

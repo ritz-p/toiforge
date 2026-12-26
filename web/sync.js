@@ -6,7 +6,7 @@ const accountSync = (() => {
   const options = ["shuffle", "choiceShuffle", "varyLayout", "varyDecoration", "retrieval"];
   let proof, busy = false;
   let account, registration, paused = false, unavailable = false;
-  let generation, preferences, timer, running, status, ready = false;
+  let generation, resets, preferences, timer, running, status, ready = false;
   const empty = () => ({schema:2, records:Object.create(null), archived:[], events:[]});
   const combine = (a, b) => mergeHistory(a, b, defaults.review);
   const own = () => account && localStorage.getItem(marker) === account;
@@ -100,6 +100,7 @@ const accountSync = (() => {
     localStorage.setItem(key, JSON.stringify({...data, dirty, savedAt:Date.now()}));
     preferences = data.preferences;
     generation = data.generation;
+    resets = data.resets;
     restore(data);
     if (ready) { applyPreferences(); refreshBookmarks(); }
   }
@@ -149,7 +150,7 @@ const accountSync = (() => {
       paused = localStorage.getItem(key + ":pause") === "1";
       await locked(() => {
         const disk = cached();
-        ({generation, preferences} = disk);
+        ({generation, preferences, resets} = disk);
         // Migrate only this account's browser marks, never those of a guest.
         const legacy = legacyMarks(key);
         if (!legacy.length) return;
@@ -175,11 +176,19 @@ const accountSync = (() => {
   function save(extra) {
     if (!writable) throw Error();
     const local = structuredClone({records:historyData, events, archived, preferences});
-    const revision = generation;
+    const revision = generation, markers = resets;
     return locked(() => {
       if (!own() || !writable) return;
       const disk = cached();
-      if (disk.generation !== revision && !(revision === undefined && disk.generation === "0")) return location.reload();
+      if (disk.generation !== revision && !(revision === undefined && disk.generation === "0")) {
+        // A save may be queued behind another tab's PATCH. Only a full
+        // deletion invalidates the entire pending snapshot.
+        if (!disk.resets || disk.resets.base !== (markers?.base ?? revision ?? "0")) return location.reload();
+        const changed = new Set(Object.keys(disk.resets.ids).filter(id=>
+          markers?.ids[id] !== disk.resets.ids[id]));
+        dropAnswers(local,changed);
+        if (extra) dropAnswers(extra,changed);
+      }
       generation = disk.generation;
       let next = combine(disk, local);
       if (extra) next = combine(next, extra);
@@ -595,6 +604,7 @@ const accountSync = (() => {
             latest.resets.base!==(previous.resets?.base ?? generation)) return location.reload();
         generation = latest.generation;
       }
+      resets = latest.resets;
       preferences = latest.preferences;
       if (writable) restore(latest);
       refreshBookmarks();

@@ -167,19 +167,43 @@ async function run(engine) {
       update(item,item.answers);
       return item.id;
     });
+    const writer = await a.context().newPage();
+    await writer.goto(site + "/history?settings");
+    await wait(writer);
+    let releasePatch,signalPatch;
+    const duringPatch = new Promise(resolve=>signalPatch=resolve);
+    const gatePatch = new Promise(resolve=>releasePatch=resolve);
+    await a.route("**/api/history",async route=>{
+      if (route.request().method()==="PATCH") {
+        signalPatch();
+        await gatePatch;
+      }
+      await route.continue();
+    });
     await click(a,"学習履歴");
     await a.click("#history .reset-answers");
-    await a.waitForFunction(()=>!events.length);
-    await tab.waitForFunction(()=>!playing && !readStudy("round") && events.length===0);
+    await duringPatch;
+    try {
+      await writer.evaluate(id=>{
+        const item = deal({mode:"standard",shuffle:false,filter:{ids:[id]}})[0];
+        started = performance.now();
+        update(item,item.answers);
+      },other);
+    } finally { releasePatch(); }
+    await writer.waitForFunction(id=>events.length===1 && events[0].id===id,other);
+    assert.ok(await writer.evaluate(()=>sync.flush()));
+    await writer.close();
+    await a.waitForFunction(id=>events.length===1 && events[0].id===id,other);
+    await tab.waitForFunction(()=>!playing && !readStudy("round"));
     await tab.waitForSelector("#library");
     await tab.close();
     assert.ok(await a.evaluate(()=>readStudy("notes")?.length));
     assert.deepEqual(await a.evaluate(()=>[...bookmarks()]),[mark]);
     await click(b,"同期を再開");
-    await b.waitForFunction(id=>events.length===1 && events[0].id===id,other);
+    await b.waitForFunction(id=>events.length===2 && events.every(e=>e.id===id),other);
     await b.getByText("同期済み",{exact:true}).waitFor();
     assert.ok(await a.evaluate(()=>sync.flush()));
-    assert.deepEqual(await a.evaluate(()=>events.map(e=>e.id)),[other]);
+    assert.deepEqual(await a.evaluate(()=>events.map(e=>e.id)),[other,other]);
     await click(a,"設定");
     await wait(a);
     await click(b,"同期を停止");

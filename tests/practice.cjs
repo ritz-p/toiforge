@@ -73,6 +73,15 @@ async function run(engine) {
     await p.selectOption("#find-type","test_case");
     assert.equal(await p.locator(".search-hit").count(),1);
     assert.equal(await p.locator(".pattern-picker").count(),0);
+    // Catalog matches store metadata only, even after the book has loaded.
+    await p.evaluate(()=>{
+      const q=bank.find(q=>q.number===1);
+      browseBook(sets.find(s=>s.ids.includes(q.id)));
+      shelfMatches.patterns.set(q.id,[{id:"spaces",task:{type:"test_case"}}]);
+    });
+    await p.click("#book .contents-list summary");
+    assert.match(await p.innerText("#book .prompt"),/空白は二つ/);
+    await p.click("#home");
     await p.fill("#find","#999999");
     await p.waitForSelector("#found p:nth-child(2)");
     assert.equal(await p.locator("#found .show-shelf").count(),0);
