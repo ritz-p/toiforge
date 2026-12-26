@@ -2229,3 +2229,11 @@ button.term-help {display:inline;min-height:0;padding:0;font:inherit;color:inher
 }
 #account-sync details { margin-top:1rem; }
 #account-sync .actions { flex-wrap:wrap; }
+
+.courses details { margin: .7rem 0 .5rem .5rem; }
+.courses ol { padding-inline-start: 1.6rem; }
+.courses li { margin-block: .35rem; }
+#study-shelf, #resume-round { margin-block: .75rem; overflow-wrap: anywhere; }
+#study-shelf button, #resume-round button { white-space: normal; }
+.share-question textarea { width: 100%; min-height: 9rem; }
+.share-question details { flex-basis: 100%; }

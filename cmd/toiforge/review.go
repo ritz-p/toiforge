@@ -154,6 +154,9 @@ func reviewHints(base quiz.Problem) []hint {
 			if c.ID != q.Answers[0] {
 				continue
 			}
+			if utf8.RuneCountInString(t) >= 4 && strings.Contains(surface(base.Title), t) {
+				hints = append(hints, hint{Number: base.Number, Variant: label, Rule: "title_key", Choices: []string{c.ID}, Reason: "問題タイトルに正答の表記が含まれます。出題前の手がかりにならないか確認してください"})
+			}
 			for _, other := range q.Choices {
 				if other.ID == c.ID {
 					continue

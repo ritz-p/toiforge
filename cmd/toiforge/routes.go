@@ -76,7 +76,7 @@ func routes(cfg *config, bank []quiz.Problem) ([]page, string, error) {
 	for _, q := range bank {
 		// Never include answer keys, rationale, source snippets or hints in previews.
 		summary := fmt.Sprintf("%sの%s問題。まずは自分で解いて、解説で確かめましょう。", strings.Join(q.Categories, "・"), levels[q.Difficulty])
-		if err := add("/questions/"+strconv.Itoa(q.Number), fmt.Sprintf("#%d %s", q.Number, q.Title), summary); err != nil {
+		if err := add("/questions/"+strconv.Itoa(q.Number), fmt.Sprintf("問題 #%d", q.Number), summary); err != nil {
 			return nil, "", err
 		}
 	}

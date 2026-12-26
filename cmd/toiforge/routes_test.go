@@ -72,7 +72,7 @@ func TestShareMetadata(t *testing.T) {
 		t.Fatal(e)
 	}
 	head := strings.Split(buf.String(), "</head>")[0]
-	for _, want := range []string{`property="og:title" content="#8 &lt;Title&gt; | Demo"`, `property="og:url" content="https://example.org/questions/8"`, `property="og:image" content="https://example.org/share.png"`, `property="og:image:width" content="120"`, `property="og:image:height" content="63"`, `name="twitter:card" content="summary_large_image"`, `name="twitter:image:alt" content="A &amp; B"`, "TLSの上級問題"} {
+	for _, want := range []string{`property="og:title" content="問題 #8 | Demo"`, `property="og:url" content="https://example.org/questions/8"`, `property="og:image" content="https://example.org/share.png"`, `property="og:image:width" content="120"`, `property="og:image:height" content="63"`, `name="twitter:card" content="summary_large_image"`, `name="twitter:image:alt" content="A &amp; B"`, "TLSの上級問題"} {
 		if !strings.Contains(head, want) {
 			t.Errorf("missing %s in %s", want, head)
 		}
