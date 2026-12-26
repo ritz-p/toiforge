@@ -75,6 +75,11 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
       const other = await context.newPage();
       await other.goto(url);
       await other.click("#resume-round button");
+      // Many transfers must neither reactivate the original tab nor revoke the current one.
+      await other.evaluate(()=>{
+        for (let i=0;i<10;i++) takeRound({id:"other-"+i});
+        if (!ownsRound(session)) throw Error("current tab lost ownership");
+      });
       await other.click("#quiz .primary");
       await other.waitForSelector(".feedback");
       await fresh.click("#quiz .primary");
@@ -113,6 +118,38 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
       assert.deepEqual(await b.evaluate(()=>JSON.parse(localStorage.getItem(key)).events.map(e=>e.id)),
         await b.evaluate(()=>round.map(q=>q.id)));
       await guest.close();
+      // Model adding a related item to a graded single-question round.
+      const more = await browser.newPage();
+      await more.goto(url+"questions/1");
+      await more.click(".option");
+      await more.click("#quiz .primary");
+      await more.waitForSelector(".feedback");
+      await more.evaluate(()=>{
+        const extra = deal({filter:{ids:[bank[1].id]},shuffle:false})[0];
+        session.saved.push(saveItem(extra));
+        round = resumeItems(session.saved);
+        saveSessions();
+      });
+      assert.deepEqual(await more.evaluate(()=>[readStudy("round").saved.length,
+        readStudy("round").grades.length]),[2,1]);
+      await more.close();
+      const legacy = await browser.newPage();
+      await legacy.goto(url);
+      await legacy.locator(".set").first().click();
+      await legacy.click(".option");
+      await legacy.evaluate(()=>{
+        delete session.owner;
+        writeStudy("owners", null);
+        writeStudy("round", session);
+        sessionStorage.setItem(roundsKey,JSON.stringify([...sessions]));
+        playing = false; // Leave the old snapshot intact across reload.
+      });
+      await legacy.reload();
+      await legacy.waitForSelector(".option[aria-pressed=true]");
+      assert(await legacy.evaluate(()=>!!session.owner && ownsRound(session)));
+      await legacy.click("#quiz .primary");
+      await legacy.waitForSelector(".feedback");
+      await legacy.close();
       assert.deepEqual(errors,[]);
       console.log(engine.name(), "courses, pins, resume and variant links OK");
     } finally { await browser.close(); }

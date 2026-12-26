@@ -237,6 +237,7 @@ function resume(state) {
   sessions.delete(data.id);
   sessions.set(data.id, data);
   session = data;
+  if (data.checkpointed && !data.owner && ownsRound(data)) saveSessions();
   round = items;
   setTitle = data.setTitle;
   pos = data.exam && data.grades.length < round.length ? data.grades.length : state.pos;
