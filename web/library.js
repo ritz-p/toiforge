@@ -164,7 +164,30 @@ function bookFilters(){
   }, "link");
   reset.id="clear-shelf";
   reset.setAttribute("aria-label","絞り込みを解除");
-  box.append(count,progress,reset);
+  const view = button("",()=>{
+    const compact = !$("sets").classList.contains("compact");
+    applyView(compact);
+    writeStudy("compact",compact);
+  },"link");
+  view.id = "book-view";
+  function applyView(compact) {
+    $("sets").classList.toggle("compact",compact);
+    view.textContent = compact ? "カード表示" : "リスト表示";
+  }
+  applyView(readStudy("compact") === true);
+  box.append(count,view,progress,reset);
+  const options = button("",()=>{
+    const open = $("library").classList.toggle("options-open");
+    options.setAttribute("aria-expanded",String(open));
+  },"link");
+  options.id = "shelf-options";
+  options.setAttribute("aria-expanded","false");
+  options.setAttribute("aria-controls","library-count category-picks child-picks");
+  const tools = $("library").querySelector(".library-tools");
+  tools.id = "library-count";
+  tools.before(options);
+  // Small shelves already fit without an extra step.
+  $("library").classList.toggle("many-books",sets.length > 6);
   $("sets").before(box);
 }
 
@@ -191,6 +214,11 @@ function updateSets() {
   if (sub && !sub.querySelector(":checked"))
     sub.querySelector("input").checked = true;
   const child = sub?.querySelector(":checked")?.value || "";
+  const options = $("shelf-options");
+  if (options) {
+    const amount = custom ? "指定 "+(Number.isFinite(n) ? n : "…")+"問" : n ? n+"問" : "全問";
+    options.textContent = "出題条件　"+amount+" ・ "+(child || selected || "全分野");
+  }
   const groups = [];
   const model = study.profile();
   for (const set of sets) {
@@ -217,6 +245,8 @@ function updateSets() {
     card.querySelector(".set-count").textContent = ids.length + " 問";
     card.querySelector(".set-progress").textContent =
       done ? "回答済み " + done + " / " + ids.length + " 問" : "未着手";
+    const progressLabel = card.querySelector(".set-progress");
+    progressLabel.dataset.state = !done ? "empty" : done === ids.length ? "done" : "reading";
     study.mastery(card, ids, model);
     card.disabled = count === null;
     card.querySelector(".set-action b").textContent =

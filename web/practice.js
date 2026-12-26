@@ -94,6 +94,49 @@ function refreshBookmarks() {
 }
 
 // Keep private notes separate from history, exported answers and shared links.
+function savedNotes() {
+  const data = readStudy("notes");
+  return new Map((Array.isArray(data) ? data : []).filter(row =>
+    Array.isArray(row) && row.length === 2 && typeof row[1] === "string"));
+}
+
+function noteIndex() {
+  const panel = el("details",undefined,"study-list");
+  panel.id = "note-index";
+  const entries = [...savedNotes()].filter(([id])=>byId.has(id)).reverse();
+  panel.append(el("summary","問題メモ　" + entries.length + "件"));
+  if (!entries.length) {
+    panel.append(el("p","演習中に書いたメモをこのブラウザで確認できます。","muted"));
+    return panel;
+  }
+  const input = el("input");
+  input.type = "search";
+  input.placeholder = "メモ・タイトル・問題番号を検索";
+  input.setAttribute("aria-label",input.placeholder);
+  const list = el("div");
+  function render(limit=10) {
+    const terms = normalizeSearch(input.value).split(" ");
+    const matches = entries.filter(([id,text])=>{
+      const q = byId.get(id);
+      const haystack = normalizeSearch("#"+q.number+" "+q.title+" "+text);
+      return terms.every(t=>haystack.includes(t));
+    });
+    list.replaceChildren(el("small",matches.length+"件","muted"));
+    for (const [id,text] of matches.slice(0,limit)) {
+      const q = byId.get(id);
+      const row = el("article");
+      row.append(button("#"+q.number+"　"+q.title,()=>openResult(q,null,"問題メモ"),"link"),
+        el("p",text));
+      list.append(row);
+    }
+    if (matches.length > limit) list.append(button("さらに表示",()=>render(limit+10),"link"));
+  }
+  input.oninput = () => render();
+  panel.ontoggle = () => { if (panel.open) render(); };
+  panel.append(input,list);
+  return panel;
+}
+
 function problemNote(q) {
   const box = el("details",undefined,"problem-note");
   const title = el("summary");
@@ -102,12 +145,7 @@ function problemNote(q) {
   input.maxLength = 4000;
   input.placeholder = "覚え方や間違えた理由を記録";
   input.setAttribute("aria-label","問題メモ");
-  const note = () => {
-    const data = readStudy("notes");
-    return new Map((Array.isArray(data) ? data : []).filter(row =>
-    Array.isArray(row) && row.length === 2 && typeof row[1] === "string"));
-  };
-  input.value = note().get(q.id) || "";
+  input.value = savedNotes().get(q.id) || "";
   const status = el("small",undefined,"muted");
   status.setAttribute("role","status");
   const remove = button("削除",() => {
@@ -121,7 +159,7 @@ function problemNote(q) {
     remove.hidden = !input.value;
   }
   function persist() {
-    const rows = note();
+    const rows = savedNotes();
     if (input.value) rows.set(q.id,input.value);
     else rows.delete(q.id);
     const ok = writeStudy("notes",rows.size ? [...rows] : null);
@@ -154,11 +192,10 @@ function markSpaces(root) {
 function hasWhitespace(q) {
   return q.choices.some(c => /  |\t|&#(?:9|x0*9);/i.test(c.text));
 }
-function spaceTools(q, top, options) {
-  const panel = $("quiz");
+function spaceTools(q, top, options, panel = $("quiz")) {
   panel.classList.remove("show-whitespace");
   if (!hasWhitespace(q)) return;
-  if (q.type === "line_select" || onDiagram(q)) markSpaces(options);
+  if (panel.id === "quiz" && (q.type === "line_select" || onDiagram(q))) markSpaces(options);
   const toggle = button("空白を表示", () => {
     const show = panel.classList.toggle("show-whitespace");
     toggle.setAttribute("aria-pressed", String(show));
@@ -214,7 +251,8 @@ function mistakeCard(q, attempt, variant) {
         if (label) col.append(el("small",label));
         else if (inOrder(task)) col.append(el("small", (i+1)+"番目"));
         col.append(choiceBody(task,choice));
-        if (choice.explanation && (cls === "wrong" || !known || !ids.includes(id))) {
+        if (choice.explanation && choice.explanation.trim() !== task.explanation.trim() &&
+            (cls === "wrong" || !known || !ids.includes(id))) {
           col.append(markdown(choice.explanation,"muted"));
         }
       }
@@ -225,6 +263,10 @@ function mistakeCard(q, attempt, variant) {
     card.append(comparison);
   }
   card.append(el("h3","解説"), explanation(task.explanation));
+  if (hasWhitespace(task)) {
+    for (const code of card.querySelectorAll("code")) markSpaces(code);
+    spaceTools(task,header,card,card);
+  }
   return card;
 }
 
@@ -261,10 +303,20 @@ function mistakeNotebook() {
   if (recovered.size === mistakes.size) filter.value = "done";
   panel.append(el("p","同じ出題形式で直近の回答が正解なら克服済みです。最後の誤答と解説を表示します。","muted"));
   const list = el("div");
-  panel.append(filter,list);
+  const pending = [...mistakes.values()].filter(e=>!recovered.has(e)).sort((a,b)=>b.at-a.at);
+  // Wasm grades by problem ID. Only one variant per ID can be active.
+  const batch = new Map();
+  for (const e of pending) if (!batch.has(e.id)) batch.set(e.id,e.variant_id || "");
+  if (batch.size !== pending.length) panel.append(el("small",
+    "同じ問題に複数の未克服形式がある場合は、直近の1形式を出題します。ほかの形式は次の復習に残ります。","muted"));
+  const retry = button("未克服をまとめて解く（"+batch.size+"問）",()=>{
+    openPractice([...batch],"間違いノート");
+  },"primary retry-open");
+  panel.append(filter,retry,list);
   let rows, shown;
   const more = button("さらに表示",append,"link");
   function reset() {
+    retry.hidden = !pending.length || filter.value === "done";
     list.replaceChildren();
     rows = [...mistakes.values()].filter(e => filter.value === "all" ||
       recovered.has(e) === (filter.value === "done")).sort((a,b)=>b.at-a.at);

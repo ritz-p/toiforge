@@ -149,6 +149,16 @@ function showSearch(limit=5) {
     const patterns = versions.flatMap((text,i) => matches(text) ? [i ? q.variants[i-1] : null] : []);
     if (patterns.length) hits.push([q,patterns]);
   }
+  if (query) {
+    const rank = new Map();
+    for (const [q] of hits) {
+      const title = normalizeSearch(q.title);
+      const subject = normalizeSearch(q.categories.join(" "));
+      rank.set(q, title === query ? 0 : matches(title) ? 1 : matches(subject) ? 2 :
+        matches(title+" "+subject+" "+normalizeSearch((q.tags || []).join(" "))) ? 3 : 4);
+    }
+    hits.sort(([a],[b])=>rank.get(a)-rank.get(b));
+  }
   if (sets.length) {
     scope.ids = new Set(hits.map(([q])=>q.id));
     if (filtered) books = books.filter(book => book.ids.some(id=>eligible.has(id)));
