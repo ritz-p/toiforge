@@ -1,7 +1,7 @@
 // Build example/links.toml and serve with clean URLs.
 const {chromium, firefox} = require("playwright");
 const assert = require("node:assert/strict");
-const url = process.env.URL;
+const url = new URL("/", process.env.URL).href;
 assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
 (async () => {
   for (const engine of [chromium, firefox]) {
@@ -61,6 +61,31 @@ assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
       await fresh.goto(url+"questions/1?version=2&variant=shopping");
       await fresh.waitForSelector(".option");
       assert.match(await fresh.locator("#notice").textContent(), /パターン/);
+      // Removing the last selection must replace the saved selection with [].
+      await fresh.click(".option");
+      await fresh.click(".option");
+      assert.deepEqual(await fresh.evaluate(()=>readStudy("round").selected), []);
+      await fresh.goto(url);
+      await fresh.click("#resume-round button");
+      await fresh.waitForSelector(".option");
+      assert.equal(await fresh.locator(".option[aria-pressed=true]").count(), 0);
+      await fresh.goto(url);
+      await fresh.locator(".set").first().click();
+      await fresh.click(".option");
+      const other = await context.newPage();
+      await other.goto(url);
+      await other.click("#resume-round button");
+      await other.click("#quiz .primary");
+      await other.waitForSelector(".feedback");
+      await fresh.click("#quiz .primary");
+      assert.match(await fresh.locator("#notice").textContent(), /別のタブ/);
+      await fresh.goto(url);
+      assert.equal(await other.evaluate(()=>readStudy("round").grades.length), 1);
+      assert.equal(await other.evaluate(()=>JSON.parse(localStorage.getItem(key)).events.length), 3);
+      await other.close();
+      await fresh.waitForSelector("#resume-round");
+      fresh.once("dialog",d=>d.accept());
+      await fresh.getByRole("button",{name:"取り消す"}).click();
       await fresh.evaluate(()=>sessionStorage.setItem("toideck:temporary","1"));
       await fresh.goto(url);
       await fresh.waitForSelector("#library");

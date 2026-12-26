@@ -2429,6 +2429,10 @@ function question() {
   function evaluate() {
     if (grade.disabled || !grade.isConnected || pos !== session.grades.length)
       return;
+    if (!ownsRound(session)) {
+      notice("別のタブで再開した演習です。そちらのタブで続けてください。");
+      return;
+    }
     grade.disabled = true;
     const response = fields ? fields.map(f => f.value) : [...selected];
     const correct = update(q, response);

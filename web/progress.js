@@ -22,18 +22,44 @@ function writeStudy(part, data) {
 }
 function clearStudy(owner) {
   if (temporary) return;
-  for (const part of ["round", "pins"]) {
+  for (const part of ["round", "pins", "owners"]) {
     try { localStorage.removeItem(localStudyKey(owner, part)); } catch {}
   }
 }
 
+// A home-screen resume transfers this round to the new tab. Keep a bounded
+// record even after completion so an older tab cannot regrade it on pagehide.
+function roundOwners() {
+  const rows = readStudy("owners");
+  return new Map(Array.isArray(rows) ? rows.filter(row =>
+    Array.isArray(row) && row.length === 2 && row.every(s => typeof s === "string")) : []);
+}
+function ownsRound(data) {
+  if (temporary) return true;
+  return roundOwners().get(data.id) === data.owner;
+}
+function takeRound(data) {
+  const owners = roundOwners();
+  owners.delete(data.id);
+  data.owner = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  owners.set(data.id, data.owner);
+  return writeStudy("owners", [...owners].slice(-8));
+}
+
 function saveCheckpoint() {
-  if (temporary || !session || !writable) return;
-  // Opening a single shared question should not replace a longer unfinished round.
+  if (temporary || !session || !writable || !ownsRound(session)) return;
+  const saved = readStudy("round");
+  const current = saved?.id === session.id;
+  // Older rounds remain in tab history, but closing a tab must not promote one.
+  if (session.checkpointed && !current) return;
   if (session.grades.length === session.saved.length) {
-    if (readStudy("round")?.id === session.id) writeStudy("round", null);
-  } else if (session.saved.length > 1 || session.selected.some(Boolean) || session.revealed) {
-    if (!writeStudy("round", session)) writeStudy("round", null);
+    if (current) writeStudy("round", null);
+  } else if (current || session.saved.length > 1 || session.selected.some(Boolean) || session.revealed) {
+    session.checkpointed = true;
+    if (!writeStudy("round", session)) {
+      delete session.checkpointed;
+      if (current) writeStudy("round", null);
+    }
   }
 }
 function showCheckpoint(root) {
@@ -60,6 +86,7 @@ function showCheckpoint(root) {
       return;
     }
     try {
+      if (!takeRound(data)) return;
       sessions.set(data.id, data);
       resume({id:data.id, pos:done});
       if (sessions.size > 8) sessions.delete(sessions.keys().next().value);
@@ -76,7 +103,7 @@ function showCheckpoint(root) {
     button((done + 1) + "問目から再開", open, "link"),
     button("取り消す", () => {
       if (confirm("端末の再開情報を消しますか？ 採点済みの回答は残ります。")) {
-        if (readStudy("round")?.id === data.id) writeStudy("round", null);
+        if (JSON.stringify(readStudy("round")) === JSON.stringify(data)) writeStudy("round", null);
         showCheckpoint(root);
       }
     }, "link"));
