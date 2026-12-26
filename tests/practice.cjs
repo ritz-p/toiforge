@@ -32,6 +32,33 @@ async function run(engine) {
       $("find-level").value="";
       return result;
     }),[["check"],0]);
+    // A pending multi-book round must not block a restored view, even if
+    // none of its network requests complete during Back navigation.
+    await p.click("#records");
+    await p.click("#home");
+    await p.evaluate(()=>{
+      const items=bank.slice(0,2);
+      const pending=items.map((q,i)=>{
+        q.chunk="stalled-"+i;
+        return q.chunk;
+      });
+      let release;
+      const wait=new Promise(resolve=>{release=resolve;});
+      for (const file of pending) inFlight.set(file,wait);
+      window.finishStalled=()=>{
+        items.forEach(q=>delete q.chunk);
+        pending.forEach(file=>inFlight.delete(file));
+        release();
+      };
+      pendingStudy(items.map(q=>q.id),()=>{window.unexpectedRound=true;});
+    });
+    await p.waitForSelector(".round-loading[open]");
+    await p.goBack();
+    await p.waitForSelector("#history");
+    assert.equal(await p.locator(".round-loading").count(),0);
+    await p.evaluate(()=>window.finishStalled());
+    await p.click("#home");
+    assert.equal(await p.evaluate(()=>!!window.unexpectedRound),false);
     await p.click("#book-view");
     await p.reload();
     await p.waitForSelector("#sets.compact");

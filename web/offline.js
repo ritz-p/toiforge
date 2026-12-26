@@ -1,5 +1,11 @@
 let navigationTicket=0, searchFile, searchRequest;
 const inFlight=new Map();
+let dismissLoading;
+function advanceNavigation() {
+  navigationTicket++;
+  dismissLoading?.();
+  return navigationTicket;
+}
 async function publicJSON(name) {
   const r=await fetch(assetRoot+name,{credentials:"omit"});
   if(!r.ok) throw Error("教材を取得できません");
@@ -40,7 +46,7 @@ async function hydrate(ids, progress, active=()=>true) {
   if(active() && ids.some(id=>byId.get(id)?.chunk)) throw Error("教材が不足しています");
 }
 function pendingStudy(ids,run) {
-  const ticket=++navigationTicket;
+  const ticket=advanceNavigation();
   if(!ids.some(id=>byId.get(id)?.chunk)) return false;
   const total=new Set(ids.map(id=>byId.get(id)?.chunk).filter(Boolean)).size;
   const active=()=>ticket===navigationTicket;
@@ -52,13 +58,14 @@ function pendingStudy(ids,run) {
     meter.value=n;
   };
   function dismiss() {
+    if (dismissLoading===dismiss) dismissLoading=undefined;
     if (dialog.open) dialog.close();
     dialog.remove();
   }
   function cancel() {
+    dismiss();
     if (active()) {
-      navigationTicket++;
-      dismiss();
+      advanceNavigation();
       if (!document.querySelector("main section:not([hidden])")) home();
     }
   }
@@ -69,6 +76,7 @@ function pendingStudy(ids,run) {
     dialog.append(label,meter,button("中止",cancel));
     dialog.oncancel=cancel;
     document.body.append(dialog);
+    dismissLoading=dismiss;
     dialog.showModal();
   }
   // A book already in flight may also be needed by a preview. Stop
