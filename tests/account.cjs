@@ -153,6 +153,28 @@ async function run(engine) {
     await wait(a);
     assert.equal(await count(a),7);
     await tab.close();
+
+    // Reset only one question while a second device has unsent, unrelated work.
+    await click(b,"同期を停止");
+    const other = await b.evaluate(()=>{
+      const q = bank.find(q=>q.id!==events[0].id);
+      const item = deal({mode:"standard",shuffle:false,filter:{ids:[q.id]}})[0];
+      started = performance.now();
+      update(item,item.answers);
+      return item.id;
+    });
+    await click(a,"学習履歴");
+    await a.click("#history .reset-answers");
+    await a.waitForFunction(()=>!events.length);
+    assert.ok(await a.evaluate(()=>readStudy("notes")?.length));
+    assert.deepEqual(await a.evaluate(()=>[...bookmarks()]),[mark]);
+    await click(b,"同期を再開");
+    await b.waitForFunction(id=>events.length===1 && events[0].id===id,other);
+    await b.getByText("同期済み",{exact:true}).waitFor();
+    assert.ok(await a.evaluate(()=>sync.flush()));
+    assert.deepEqual(await a.evaluate(()=>events.map(e=>e.id)),[other]);
+    await click(a,"設定");
+    await wait(a);
     await click(b,"同期を停止");
     await answer(b);
     await manage(a);

@@ -13,7 +13,12 @@ function bookmarks() {
 }
 
 async function changeBookmark(id,variant) {
-  if (sync?.active) return sync.setMark(id,variant);
+  if (sync?.active && !await sync.setMark(id,variant)) return false;
+  if (variant===null) {
+    const labels = bookmarkLabels();
+    if (labels.delete(id)) writeStudy("labels",[...labels]);
+  }
+  if (sync?.active) return true;
   const marks = bookmarks();
   if (variant === null) marks.delete(id);
   else marks.set(id,variant);
@@ -38,21 +43,38 @@ function bookmarkButton(q) {
   return control;
 }
 
+function bookmarkLabels() {
+  const rows = readStudy("labels");
+  return new Map(Array.isArray(rows) ? rows.filter(r=>Array.isArray(r) &&
+    typeof r[0]==="string" && typeof r[1]==="string" && r[1].trim()) : []);
+}
 function showBookmarks(root) {
   $("bookmarks")?.remove();
   if (temporary) return;
   const panel = el("details", undefined, "study-list");
   panel.id = "bookmarks";
+  let selected = "*";
   function refresh() {
-    const marks = [...bookmarks()].reverse();
-    if (!marks.length) {
+    const all = [...bookmarks()].reverse();
+    if (!all.length) {
       panel.remove();
       return;
     }
+    const labels = bookmarkLabels();
+    const groups = new Set(all.map(([id])=>labels.get(id) || ""));
+    const picker = el("select");
+    picker.setAttribute("aria-label","ブックマークの分類（この端末のみ）");
+    picker.add(new Option("すべての分類","*"));
+    for (const name of groups) picker.add(new Option(name || "未分類","="+name));
+    if (!groups.has(selected.slice(1))) selected = "*";
+    picker.value = selected;
+    picker.onchange = () => { selected = picker.value; refresh(); panel.querySelector("select").focus(); };
+    const marks = all.filter(([id])=>selected==="*" || selected==="="+(labels.get(id)||""));
     panel.replaceChildren(el("summary", "★ ブックマーク　" + marks.length + "問"));
     const tools = el("div",undefined,"study-tools");
     tools.append(el("small",sync?.active ? "アカウントの同期対象" : "このブラウザに保存","muted"),
       button("まとめて解く", () => openPractice(marks,"ブックマーク"),"primary"));
+    tools.prepend(picker,el("small","分類はこの端末のみ","muted"));
     panel.append(tools);
     const more = button("さらに表示", append, "link");
     let shown = 0;
@@ -70,7 +92,22 @@ function showBookmarks(root) {
         }, "link");
         remove.setAttribute("aria-label", "#" + q.number + " のブックマークを解除");
         row.append(button("#" + q.number + "　" + q.title,
-          () => openPractice([[id,variant]], "ブックマーク"), "link"), remove);
+          () => openPractice([[id,variant]], "ブックマーク"), "link"));
+        const edit = button(labels.get(id) || "分類する",()=>{
+          const value = prompt("分類名（30文字以内・空欄で未分類）",labels.get(id) || "");
+          if (value===null) return;
+          const name = value.trim();
+          if (Array.from(name).length>30) return notice("分類名は30文字以内で入力してください。");
+          const current = bookmarkLabels();
+          if (name) current.set(id,name);
+          else current.delete(id);
+          if (writeStudy("labels",[...current])) {
+            refresh();
+            panel.querySelector("select").focus();
+          }
+        },"mark-label");
+        edit.setAttribute("aria-label","#"+q.number+" の分類を変更　"+(labels.get(id)||"未分類"));
+        row.append(edit,remove);
         panel.append(row);
       }
       shown += 12;

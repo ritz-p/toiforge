@@ -22,7 +22,7 @@ function writeStudy(part, data) {
 }
 function clearStudy(owner) {
   if (temporary) return;
-  for (const part of ["round", "pins", "owners", "bookmarks", "notes", "compact"]) {
+  for (const part of ["round", "pins", "owners", "bookmarks", "labels", "notes", "compact"]) {
     try { localStorage.removeItem(localStudyKey(owner, part)); } catch {}
   }
 }
@@ -185,7 +185,7 @@ function showStudyShelf(visible) {
   const pins = pinnedBooks();
   const favorites = sets.filter(set => pins.has(bookKey(set)));
   if (favorites.length) {
-    const row = el("div", "★ お気に入り", "continue-book");
+    const row = el("div", "★ お気に入り", "continue-book favorites");
     for (const set of favorites) row.append(button(set.title, () => browseBook(set), "link"));
     shelf.append(row);
   }

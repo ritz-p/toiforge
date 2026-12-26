@@ -46,6 +46,7 @@ async function route(req, env, send) {
     return allowed("account") ? closeAccount(env,user) : fail(403);
   if (path === "/api/logout" && req.method === "POST") return logout(req, env.DB, user);
   if (path === "/api/history") {
+    if (req.method === "PATCH" && !allowed("reset")) return fail(403);
     if (req.method === "DELETE" && !allowed("history")) return fail(403);
     const operation = req.method === "GET" ? "read:" : "write:";
     if (!(await env.ACCOUNT_LIMIT.limit({key:operation + user.user_id})).success)

@@ -90,7 +90,7 @@ export async function history(req, bucket, uid) {
     if (!stored.body) return new Response(null,{status:304,headers:{ETag:stored.httpEtag}});
     return new Response(decoded(stored), {headers: {"Content-Type":"application/json", ETag:stored.httpEtag}});
   }
-  if (!["PUT", "DELETE"].includes(req.method)) return fail(405);
+  if (!["PUT", "DELETE", "PATCH"].includes(req.method)) return fail(405);
   const tag = req.headers.get("If-Match");
   const fresh = req.headers.get("If-None-Match") === "*";
   if (fresh ? tag !== null : !/^"[a-f0-9]+"$/.test(tag)) return fail(428);
@@ -110,8 +110,32 @@ export async function history(req, bucket, uid) {
       raw += decoder.decode(chunk, {stream:true});
     }
     try { data = JSON.parse(raw + decoder.decode()); } catch { return fail(400); }
-    if (!valid(data)) return fail(400);
-    if (fresh) {
+    if (req.method === "PATCH") {
+      if (fresh || !Array.isArray(data) || !data.length || data.length>20000 || !data.every(id)) return fail(400);
+      const remove = new Set(data);
+      const previous = await bucket.get(key);
+      if (previous?.httpEtag !== tag) {
+        await previous?.body.cancel();
+        return fail(412);
+      }
+      data = await new Response(decoded(previous)).json();
+      // Keep the last reset revision per question. Offline devices can keep
+      // unrelated unsent attempts within the same full-deletion generation.
+      const resets = data.resets || {base:data.generation, ids:{}};
+      const changed = new Set([...Object.keys(data.records),...data.archived.map(r=>r.id),
+        ...data.events.map(e=>e.id)].filter(k=>remove.has(k)));
+      if (!changed.size) return fail(409);
+      data.generation = crypto.randomUUID();
+      for (const k of changed) {
+        delete data.records[k];
+        resets.ids[k] = data.generation;
+      }
+      if (Object.keys(resets.ids).length>20000) return fail(413);
+      data.resets = resets;
+      data.events = data.events.filter(e=>!remove.has(e.id));
+      data.archived = data.archived.filter(r=>!remove.has(r.id));
+    } else if (!valid(data)) return fail(400);
+    else if (fresh) {
       if (data.generation !== "0") return fail(412);
     } else {
       const previous = await bucket.get(key);
@@ -120,6 +144,8 @@ export async function history(req, bucket, uid) {
         return fail(412);
       }
       const stored = await new Response(decoded(previous)).json();
+      // Reset markers are server-owned. A PUT cannot create or change them.
+      if (stored.resets) data.resets = stored.resets;
       // Older clients do not know this field. Keep the last saved state
       // across their history updates, including removal timestamps.
       if (stored.bookmarks && data.bookmarks === undefined) data.bookmarks = stored.bookmarks;
@@ -142,5 +168,5 @@ export async function history(req, bucket, uid) {
   });
   if (!saved) return fail(412);
   const headers = {ETag:saved.httpEtag};
-  return req.method === "DELETE" ? Response.json(data, {headers}) : new Response(null, {status:204, headers});
+  return req.method !== "PUT" ? Response.json(data, {headers}) : new Response(null, {status:204, headers});
 }

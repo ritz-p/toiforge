@@ -2367,3 +2367,64 @@ button.term-help {display:inline;min-height:0;padding:0;font:inherit;color:inher
 .mistake-comparison > :first-child { border-inline-start: 4px solid light-dark(#b83a30,#ff9b89); }
 .mistake-comparison > :last-child { border-inline-start: 4px solid var(--teal); }
 #mistake-notebook .retry-open { margin-top: 10px; }
+
+/* Keep routine actions close to the book list on returning visits. */
+#today { grid-template-columns: minmax(0,1fr) auto; gap: 10px; margin-bottom: 8px; }
+#today h2 { font-size: 1rem; }
+#today .primary { padding: 10px 12px; min-height: 44px; }
+#today .today-counts { font-size: .825rem; gap: 2px 8px; }
+#today .today-counts span { white-space: nowrap; }
+#library :is(#resume-round,#continue-book,#study-shelf,#bookmarks) { margin-block: 4px; }
+#resume-round > span,#continue-book > span { flex: 1 1 10rem; }
+#bookmarks { padding: 8px 12px; }
+#bookmarks select { max-width: 100%; }
+#bookmarks .mark-label { white-space: normal; overflow-wrap: anywhere; padding: 6px 10px; }
+#study-shelf .favorites {
+  display: flex; flex-wrap: nowrap; justify-content: start; gap: 12px;
+  overflow-x: auto; white-space: nowrap; margin: 0 0 6px; padding-block: 2px;
+}
+.favorites .link { flex: none; max-width: min(20rem,80%); text-align: start; }
+.book-nav,.result-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.book-nav { justify-content: space-between; margin-bottom: .5rem; }
+.book-nav button,.result-actions button,#book .partner-book,#book .interleave,#book .subset {
+  min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; margin: 0;
+}
+#book .partner-book { display: block; text-align: start; border-block: 1px solid var(--line); width: 100%; }
+#book .interleave { margin-top: .75rem; }
+#book > input[type=search] { display: block; width: 100%; min-width: 0; margin-block: 14px 6px; }
+#book > .subset { border-color: var(--teal); color: var(--teal); }
+#history .item { flex-wrap: wrap; gap: 4px 16px; }
+#history .item b { flex-basis: 13rem; }
+#history .reset-answers, #book .reset-answers { color: var(--dim); font-size: .86rem; }
+.pattern-picker { min-width: 0; max-width: 100%; }
+.pattern-picker summary { cursor: pointer; color: var(--teal); font-size: .9rem; padding: 6px 0; }
+.search-hit > .link { flex: 1 1 14rem; }
+.search-hit .pattern-picker[open] { flex-basis: 100%; }
+.search-hit .pattern-picker select { display: inline-block; width: calc(100% - 5rem); min-width: 0; }
+#found .pattern-picker .start-pattern { display: inline-block; margin-left: 8px; }
+#quiz .defer { margin-inline-start: auto; font-size: .9rem; padding: 8px; }
+.score-bar { display: grid; grid-template-columns: minmax(7rem,1fr) minmax(4rem,2fr) auto;
+  align-items: center; gap: 6px 14px; margin-block: 12px; font-size: .92rem; overflow-wrap: anywhere; }
+.score-bar progress { width: 100%; height: 1rem; accent-color: var(--teal); }
+.score-bar b { font-variant-numeric: tabular-nums; text-align: end; }
+#quiz .result-actions { margin-block: 1.25rem; }
+#quiz .result-actions .primary { width: auto; padding-inline: 1.2rem; }
+.test-review button.link { width: 100%; border-top: 1px solid var(--line); white-space: normal; padding: 10px 0; }
+button.back-top { position: fixed; bottom: max(12px,env(safe-area-inset-bottom)); right: 12px;
+  z-index: 2; font-size: .86rem; border-radius: 2rem; background: var(--paper);
+  box-shadow: 0 2px 9px #112f3b30; min-height: 44px; }
+body:has(#quiz:not([hidden]) .quiz-submit:not([hidden])) .back-top { bottom: 8rem; }
+body:has(#quiz:not([hidden]) > .choices:not([hidden])):not(:has(#quiz .feedback)) .back-top,
+body:has(textarea:focus,input:focus) .back-top { display: none; }
+@media (max-width: 600px) {
+  .score-bar { grid-template-columns: minmax(0,1fr) auto; gap: 2px 6px; }
+  .score-bar progress { grid-area: 2 / 1 / 3 / -1; }
+  #quiz .result-actions button { width: 100%; }
+  #today .primary { font-size: .88rem; }
+  #today:not(.no-review) > div { display: contents; }
+  #today:not(.no-review) .today-counts { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+  #today:not(.no-review) .primary { grid-column: 2; grid-row: 1; }
+  .search-hit .pattern-picker select { width: 100%; }
+  #found .pattern-picker .start-pattern { margin: 2px 0; width: 100%; text-align: center; }
+  #book .book-nav { gap: 4px; }
+}
