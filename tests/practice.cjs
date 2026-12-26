@@ -1,0 +1,87 @@
+// Build example/links.toml. Use the real Wasm grading and history paths.
+const {chromium,firefox} = require("playwright");
+const assert = require("node:assert/strict");
+const url = new URL("/",process.env.URL).href;
+assert.ok(["localhost","127.0.0.1"].includes(new URL(url).hostname));
+
+async function run(engine) {
+  const browser = await engine.launch();
+  try {
+    const p = await browser.newPage({viewport:{width:360,height:820},serviceWorkers:"block"});
+    const errors = [];
+    p.on("pageerror",e=>errors.push(e.message));
+    p.on("dialog",d=>d.accept());
+    p.setDefaultTimeout(9000);
+    await p.route("**/questions.json",async route=>{
+      const bank = await (await route.fetch()).json();
+      const q = bank.find(q=>q.number===1);
+      q.variants = [{id:"spaces",kind:"application",task:{
+        question:"<p>空白は二つ？</p>",type:"test_case",
+        choices:["a b","a  b","a\tb"].map((s,i)=>({
+          id:"c"+i,text:"<p><code>"+s+"</code></p>",explanation:"理由"+i
+        })),answers:["c1"],explanation:"<p>スペースを数えます。</p>"
+      }}];
+      await route.fulfill({json:bank});
+    });
+    await p.goto(url);
+    await p.fill("#find","#1");
+    const picker = p.locator("#found select");
+    await picker.waitFor();
+    assert.equal(await picker.locator("option").count(),2);
+    assert.equal(await p.locator(".search-hit").count(),1);
+    await picker.selectOption("spaces");
+    await p.click(".start-pattern");
+    await p.waitForSelector(".spaces-toggle");
+    const codes = p.locator(".option code");
+    assert.deepEqual(await codes.allInnerTexts(),["a b","a  b","a\tb"]);
+    await p.click(".spaces-toggle");
+    assert.equal(await codes.nth(1).locator(".space-char").count(),2);
+    assert.equal(await codes.nth(2).locator(".tab-char").count(),1);
+    assert.deepEqual(await codes.allTextContents(),["a b","a  b","a\tb"]);
+    await p.click(".bookmark");
+    await p.locator(".option").first().click();
+    await p.click("#quiz .primary");
+    await p.waitForSelector(".feedback h2.wrong");
+    await p.goto(url);
+    await p.click("#records");
+    await p.click("#mistake-notebook summary");
+    const card = p.locator(".mistake-card");
+    await card.waitFor();
+    assert.deepEqual(await card.locator(".mistake-comparison code").allInnerTexts(),["a b","a  b"]);
+    assert.match(await card.innerText(),/スペースを数えます/);
+    await card.getByText("解き直す").click();
+    await p.waitForSelector(".spaces-toggle");
+    assert.equal(await p.evaluate(()=>events.length),1);
+    await p.goto(url);
+    await p.fill("#find","#2");
+    await p.click(".search-hit > .link");
+    await p.click(".bookmark");
+    await p.click("#home");
+    if (await p.isVisible("#clear-find")) await p.click("#clear-find");
+    await p.click("#bookmarks > summary");
+    await p.click("#bookmarks .primary");
+    await p.waitForSelector(".option");
+    assert.deepEqual(await p.evaluate(()=>round.map(q=>q.number)),[2,1]);
+    assert.equal(await p.evaluate(()=>round[1].variant_id),"spaces");
+    await p.click("#home");
+    await p.click("#bookmarks > summary");
+    await p.locator("#bookmarks [aria-label*='解除']").first().click();
+    assert.equal(await p.locator("#bookmarks [aria-label*='解除']").count(),1);
+    await p.evaluate(()=>{delete events[0].selected_ids;});
+    await p.click("#records");
+    await p.click("#mistake-notebook summary");
+    await card.waitFor();
+    assert.match(await card.innerText(),/記録なし/);
+    await p.evaluate(()=>{events[0].version++;});
+    await p.click("#records");
+    assert.match(await p.locator("#mistake-notebook summary").textContent(),/0件/);
+    await p.evaluate(()=>sessionStorage.setItem("toideck:temporary","1"));
+    await p.goto(url);
+    await p.waitForSelector("#library");
+    assert.equal(await p.locator("#bookmarks").count(),0);
+    assert.deepEqual(errors,[]);
+    console.log(engine.name(),"whitespace, pattern search, bookmarks and mistakes OK");
+  } finally { await browser.close(); }
+}
+(async()=>{for (const engine of [chromium,firefox]) await run(engine);})()
+  .catch(e=>{console.error(e);process.exitCode=1});

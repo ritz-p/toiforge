@@ -22,12 +22,33 @@ function searchText(q,t) {
   ].join(" "));
 }
 // Only the presentation selected by search changes. Grading still uses the Wasm bank.
+function patternName(q,v) {
+  const labels = {paraphrase:"言い換え", application:"応用", reverse:"逆方向", distractors:"誤答の変更"};
+  const kind = v ? labels[v.kind] : "通常";
+  const same = v ? q.variants.filter(x=>x.kind===v.kind) : [];
+  const number = same.length > 1 ? " " + (same.findIndex(x=>x.id===v.id)+1) : "";
+  const type = v?.task?.type || q.type;
+  const formats = {single:"単一選択", multiple:"複数選択", matching:"対応付け", ordering:"並べ替え",
+    fill:"穴埋め", next_step:"次の一手", repair:"修正", log_diagnosis:"ログ診断",
+    line_select:"行の選択", spot_error:"誤り探し", hotspot:"図から選択"};
+  const format = casePrompts.get(type)?.split(" ・ ")[0] || formats[type];
+  return kind + number + (format ? " ・ " + format : "");
+}
+
 function openResult(q,v,title = "検索結果") {
-  if (pendingStudy([q.id],()=>openResult(q,q.variants?.find(x=>x.id===v?.id),title))) return;
-  const choices = presentation(q,v).choices;
-  round = resumeItems([{id:q.id, version:q.version, format:v?.kind || "standard",
-    variant_id:v?.id || "",layout:"vertical",decoration:"plain",order:choices.map(c=>c.id),
-    shuffled:false}]);
+  openPractice([[q.id,v?.id || ""]],title);
+}
+function openPractice(entries,title) {
+  if (pendingStudy(entries.map(([id])=>id),()=>openPractice(entries,title))) return;
+  const saved = entries.map(([id,variant])=>{
+    const q = byId.get(id);
+    const v = q.variants?.find(item=>item.id===variant);
+    const choices = presentation(q,v).choices;
+    return {id,version:q.version,format:v?.kind || "standard",
+      variant_id:v?.id || "",layout:"vertical",decoration:"plain",order:choices.map(c=>c.id),
+      shuffled:false};
+  });
+  round = resumeItems(saved);
   pos = 0;
   setTitle = title;
   newSession();
@@ -82,8 +103,8 @@ function showSearch(limit=5) {
   const hits = [];
   for (const [q,versions] of searchIndex) {
     if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
-    const index = versions.findIndex(matches);
-    if (index>=0) hits.push([q,index ? q.variants[index-1] : null]);
+    const patterns = versions.flatMap((text,i) => matches(text) ? [i ? q.variants[i-1] : null] : []);
+    if (patterns.length) hits.push([q,patterns]);
   }
   if (sets.length) {
     shelfMatches={query, ids:new Set(hits.map(([q])=>q.id))};
@@ -98,10 +119,24 @@ function showSearch(limit=5) {
       browseBook(set);
     },"link"));
   }
-  for (const [q,v] of hits.slice(0,limit)) {
-    const kind = casePrompts.get(v?.task?.type || q.type)?.split(" ・ ")[0];
-    results.append(button("#"+q.number+"　"+q.title+"　"+(kind || q.categories[0]),
-      ()=>openResult(q,v),"link"));
+  for (const [q,patterns] of hits.slice(0,limit)) {
+    const row = el("div",undefined,"search-hit");
+    const select = el("select");
+    const label = "#" + q.number + "　" + q.title;
+    const open = button(label,()=>openResult(q,patterns[select.selectedIndex]),"link");
+    for (const v of patterns) select.append(new Option(patternName(q,v),v?.id || ""));
+    if (patterns.length === 1) {
+      open.textContent += "　" + patternName(q,patterns[0]);
+      row.append(open);
+    } else {
+      select.setAttribute("aria-label","#" + q.number + " の出題パターン");
+      const picker = el("label","一致した形式 " + patterns.length + "件");
+      picker.append(select);
+      const begin = button("解く",()=>open.click(),"start-pattern");
+      begin.setAttribute("aria-label","#" + q.number + " を選んだ形式で解く");
+      row.append(open,picker,begin);
+    }
+    results.append(row);
   }
   showShelfAction(results);
   if (hits.length>limit || books.length>limit)
