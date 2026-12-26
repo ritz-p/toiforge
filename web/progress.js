@@ -27,8 +27,8 @@ function clearStudy(owner) {
   }
 }
 
-// A home-screen resume transfers this round to the new tab. Keep a bounded
-// record even after completion so an older tab cannot regrade it on pagehide.
+// Every persisted round has an explicit owner, including the original tab.
+// Removing a completed/abandoned entry must never authorize an old copy.
 function roundOwners() {
   const rows = readStudy("owners");
   return new Map(Array.isArray(rows) ? rows.filter(row =>
@@ -36,25 +36,45 @@ function roundOwners() {
 }
 function ownsRound(data) {
   if (temporary) return true;
+  if (!data.owner) return !data.checkpointed && !roundOwners().has(data.id);
   return roundOwners().get(data.id) === data.owner;
 }
 function takeRound(data) {
   const owners = roundOwners();
-  owners.delete(data.id);
-  data.owner = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
-  owners.set(data.id, data.owner);
-  return writeStudy("owners", [...owners].slice(-8));
+  // Drop abandoned leases by age, not by the number of other tabs or rounds.
+  const cutoff = Date.now() - 30 * 86400000;
+  for (const [id, token] of owners) {
+    if (Number(token.split(":")[0]) < cutoff) owners.delete(id);
+  }
+  const token = Date.now() + ":" + Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  owners.set(data.id, token);
+  if (!writeStudy("owners", [...owners])) return false;
+  data.owner = token;
+  return true;
 }
 
 function saveCheckpoint() {
   if (temporary || !session || !writable || !ownsRound(session)) return;
   const saved = readStudy("round");
   const current = saved?.id === session.id;
-  // Older rounds remain in tab history, but closing a tab must not promote one.
-  if (session.checkpointed && !current) return;
   if (session.grades.length === session.saved.length) {
     if (current) writeStudy("round", null);
-  } else if (current || session.saved.length > 1 || session.selected.some(Boolean) || session.revealed) {
+    if (session.owner) {
+      const owners = roundOwners();
+      if (owners.get(session.id) !== session.owner) return;
+      owners.delete(session.id);
+      if (!writeStudy("owners", [...owners])) return;
+      delete session.owner;
+    }
+    // A related question can extend the round after its last answer.
+    delete session.checkpointed;
+    session.completed = true;
+    return;
+  }
+  // Never let an older tab displace a newer exercise on pagehide.
+  if (!current && (session.checkpointed || (session.completed && saved))) return;
+  if (current || session.saved.length > 1 || session.selected.some(Boolean) || session.revealed) {
+    if (!session.owner && !takeRound(session)) return;
     session.checkpointed = true;
     if (!writeStudy("round", session)) {
       delete session.checkpointed;

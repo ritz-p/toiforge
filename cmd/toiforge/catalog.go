@@ -256,7 +256,12 @@ self.addEventListener("activate",event=>event.waitUntil((async()=>{
 })()));
 self.addEventListener("fetch",event=>{
  const r=event.request, u=new URL(r.url);
- if(r.method!=="GET" || u.origin!==self.location.origin || u.search || r.headers.has("Authorization")) return;
+ if(r.method!=="GET" || u.origin!==self.location.origin || r.headers.has("Authorization")) return;
+ // A shared pattern can use the same cached shell as a bare question.
+ // Never use a query as a cache key or intercept unrelated parameters.
+ if(u.search && !(r.mode==="navigate" && /^\/questions\/[0-9]+\/?$/.test(u.pathname) &&
+   u.searchParams.size===2 && u.searchParams.has("version") && u.searchParams.has("variant") &&
+   /^[0-9]+$/.test(u.searchParams.get("version")) && /^[A-Za-z0-9_-]*$/.test(u.searchParams.get("variant")))) return;
  const nav=r.mode==="navigate" && /^\/(?:$|history\/?$|setup\/?$|(?:questions|sets|categories)\/)/.test(u.pathname);
  if(!nav && (!paths.includes(u.pathname) || u.pathname==="/")) return;
  event.respondWith((async()=>{
