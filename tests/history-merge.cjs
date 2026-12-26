@@ -61,3 +61,12 @@ assert.equal(mixed.events[0].elapsed_ms,null);
 assert.equal(mixed.events[1].elapsed_ms,10);
 assert.equal(interleaved.events[0].elapsed_ms,19);
 assert.equal(interleaved.events[1].elapsed_ms,10);
+
+
+const savedMarks = {...blank, bookmarks:[["a","base",5],["b","",12]]};
+const removals = {...blank, bookmarks:[["a",null,5],["b",null,8],["c","x",10]]};
+const marks = combine(savedMarks,removals);
+assert.deepEqual(marks.bookmarks,[["a",null,5],["c","x",10],["b","",12]]);
+assert.deepEqual(marks,combine(removals,savedMarks));
+assert.deepEqual(marks,combine(marks,savedMarks));
+assert.deepEqual(marks,combine(marks,blank));

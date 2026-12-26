@@ -50,12 +50,47 @@ const accountSync = (() => {
   }
   function read(raw) {
     if (!raw) return empty();
-    const {generation, preferences, dirty, etag} = JSON.parse(raw);
-    return {...parseBackup(raw), schema:2, generation, preferences, dirty, etag};
+    const {generation, preferences, dirty, etag, bookmarks} = JSON.parse(raw);
+    return {...parseBackup(raw), schema:2, generation, preferences, dirty, etag, bookmarks};
   }
   function cached() {
     if (!own()) throw Error();
     return read(localStorage.getItem(key));
+  }
+  function marks() {
+    try {
+      if (!own()) return [];
+      const rows = JSON.parse(localStorage.getItem(key))?.bookmarks || [];
+      return rows.filter(r => Array.isArray(r) && r[1] !== null);
+    } catch { return []; }
+  }
+  function legacyMarks(owner) {
+    let rows;
+    try { rows = JSON.parse(localStorage.getItem(localStudyKey(owner,"bookmarks"))); }
+    catch { return []; }
+    const valid = id => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,511}$/.test(id);
+    return Array.isArray(rows) ? rows.filter(r => Array.isArray(r) && valid(r[0]) &&
+      (r[1] === "" || valid(r[1]))).map(([id,v],i) => [id,v,i+1]) : [];
+  }
+  async function setMark(id, variant) {
+    try {
+      return await locked(() => {
+        if (!writable || !own()) throw Error();
+        const disk = cached();
+        if (generation !== disk.generation) return location.reload();
+        const last = disk.bookmarks?.find(r=>r[0]===id);
+        const stamp = Math.max(Date.now(), (last?.[2] || 0) + 1);
+        disk.bookmarks = mergeBookmarks(disk.bookmarks, [[id,variant,stamp]]);
+        // Do not overwrite in-memory answers waiting for the same lock.
+        localStorage.setItem(key,JSON.stringify({...disk,dirty:true,savedAt:Date.now()}));
+        message(paused ? "同期を停止中です。変更はこの端末に保存します。" : "ブックマークを保存しました。同期を待っています。");
+        schedule();
+        return true;
+      });
+    } catch {
+      notice("ブックマークを保存できませんでした。");
+      return false;
+    }
   }
   function applyPreferences() {
     if (preferences) options.forEach((id, i) => $(id).checked = preferences.values[i]);
@@ -66,7 +101,7 @@ const accountSync = (() => {
     preferences = data.preferences;
     generation = data.generation;
     restore(data);
-    if (ready) applyPreferences();
+    if (ready) { applyPreferences(); refreshBookmarks(); }
   }
   async function open() {
     try {
@@ -112,7 +147,16 @@ const accountSync = (() => {
       key += ":" + account;
       roundsKey += ":" + account;
       paused = localStorage.getItem(key + ":pause") === "1";
-      ({generation, preferences} = cached());
+      await locked(() => {
+        const disk = cached();
+        ({generation, preferences} = disk);
+        // Migrate only this account's browser marks, never those of a guest.
+        const legacy = legacyMarks(key);
+        if (!legacy.length) return;
+        disk.bookmarks = mergeBookmarks(disk.bookmarks, legacy);
+        localStorage.setItem(key,JSON.stringify({...disk,dirty:true,savedAt:Date.now()}));
+        localStorage.removeItem(localStudyKey(key,"bookmarks"));
+      });
       if (paused) message("同期を停止中です。変更はこの端末に保存します。");
     } catch {
       unavailable = true;
@@ -333,7 +377,7 @@ const accountSync = (() => {
     } catch { message("ログアウトできませんでした。接続を確認してください。"); }
   }
   async function erase() {
-    if (!confirm("全端末のアカウント履歴と学習設定を削除します。ゲスト履歴とパスキーは残ります。続けますか？")) return;
+    if (!confirm("全端末のアカウント履歴・学習設定・ブックマークと、この端末のアカウント用メモを削除します。ゲスト履歴とパスキーは残ります。続けますか？")) return;
     try {
       if (running) await running;
       const current = await api("history");
@@ -346,6 +390,28 @@ const accountSync = (() => {
       if (error.status === 403) return requireVerification();
       message("削除できませんでした。最新の履歴を確認して再試行してください。");
     }
+  }
+  async function importMarks() {
+    if (!confirm("このブラウザのゲストのブックマークをアカウントに追加しますか？ ゲストの保存内容と、アカウントですでに保存した形式は維持します。")) return;
+    message("ブックマークを取り込んでいます…");
+    try {
+      await locked(() => {
+        const disk = cached();
+        if (!writable || generation !== disk.generation) throw Error();
+        const prior = new Map((disk.bookmarks || []).map(row=>[row[0],row]));
+        let now = Date.now();
+        for (const [id,v] of legacyMarks(guest)) {
+          const row = prior.get(id);
+          if (row && row[1] !== null) continue;
+          now = Math.max(now+1,(row?.[2] || 0)+1);
+          prior.set(id,[id,v,now]);
+        }
+        disk.bookmarks = mergeBookmarks([...prior.values()]);
+        localStorage.setItem(key,JSON.stringify({...disk,dirty:true,savedAt:Date.now()}));
+        if (paused) message("この端末に取り込みました。同期の再開後に送信します。");
+      });
+      await refresh();
+    } catch { message("ブックマークを取り込めませんでした。"); }
   }
   async function importGuest() {
     if (!confirm("ゲストの回答履歴をこのアカウントに追加しますか？ 元の履歴はこの端末に残ります。")) return;
@@ -426,7 +492,7 @@ const accountSync = (() => {
     const supported = window.isSecureContext && window.PublicKeyCredential?.parseCreationOptionsFromJSON
       && PublicKeyCredential.parseRequestOptionsFromJSON && PublicKeyCredential.prototype.toJSON;
     if (!account && !unavailable) {
-      box.append(el("p","新しい回答と学習設定を同期します。ゲスト履歴は、取り込みを選ぶまで送信されません。"));
+      box.append(el("p","回答・学習設定・ブックマークを同期します。ゲスト履歴は、取り込みを選ぶまで送信されません。"));
       if (!supported) box.append(el("p","このブラウザではパスキーを利用できません。ゲストで学習できます。"));
       else {
         if (registration) actions.append(button("パスキーを作成",()=>login("register"),"primary"));
@@ -448,6 +514,7 @@ const accountSync = (() => {
     if (account) {
       if (!paused) actions.append(button("今すぐ同期", refresh, "primary"));
       actions.append(button(paused ? "同期を再開" : "同期を停止", toggle));
+      if (legacyMarks(guest).length) actions.append(button("ゲストのブックマークを取り込む",importMarks));
       if (localStorage.getItem(guest)) actions.append(button("ゲスト履歴を取り込む", importGuest));
     }
     if (account) {
@@ -468,7 +535,7 @@ const accountSync = (() => {
     }
     const policy = el("details");
     policy.append(el("summary","データの保存と削除について"),
-      el("p","認証と不正利用防止のために、ランダムなID、パスキーの公開鍵と識別子、復旧キーのハッシュ、ブラウザ種別、操作日時を保存します。学習履歴と設定は端末とクラウドに保存し、端末間の同期と復習に使います。ゲスト履歴は取り込むまで端末内だけに残ります。"),
+      el("p","認証と不正利用防止のために、ランダムなID、パスキーの公開鍵と識別子、復旧キーのハッシュ、ブラウザ種別、操作日時を保存します。学習履歴・設定・ブックマークは端末とクラウドに保存し、端末間の同期と復習に使います。問題メモはこのブラウザにのみ保存し、ログアウト時にそのアカウント用のメモを消去します。ゲストのメモは送信しません。ゲストのブックマークは取り込みを選んだ場合だけ同期します。"),
       el("p","パスキーの秘密鍵や生体情報は当サイトに送信されません。復旧キーは照合用のハッシュだけを保管します。パスキーと復旧キーの両方を失うと復旧できません。"),
       el("p","認証情報と履歴の保存には Cloudflare を使用します。大量のログイン操作の際に追加確認が有効な場合、Turnstile が IP アドレスやブラウザ情報を処理します。"),
       el("p","セッションは最長30日、操作履歴は直近20件・最長90日です。アカウントの端末内履歴は保存から7日経過後の起動時に未送信分も削除します。同期停止前に JSON を保存してください。"),
@@ -490,6 +557,7 @@ const accountSync = (() => {
       if (generation !== latest.generation) return location.reload();
       preferences = latest.preferences;
       if (writable) restore(latest);
+      refreshBookmarks();
       applyPreferences();
     });
     if (!account) return;
@@ -502,5 +570,5 @@ const accountSync = (() => {
     $("filters").addEventListener("reset", () => setTimeout(changed, 0));
     window.addEventListener("online", () => flush());
   }
-  return {ownsCache:own, get active() { return !!account; }, open, save, flush, render, bind, restoreOptions:applyPreferences};
+  return {marks, setMark, ownsCache:own, get active() { return !!account; }, open, save, flush, render, bind, restoreOptions:applyPreferences};
 })();

@@ -32,10 +32,17 @@ function attempt(e) {
     && (e.pair_marks === undefined || (Array.isArray(e.pair_marks) && e.pair_marks.length <= 256
       && e.pair_marks.every(v => typeof v === "boolean")));
 }
+function validBookmarks(rows) {
+  return Array.isArray(rows) && rows.length <= 20000 &&
+    rows.every(r => Array.isArray(r) && r.length === 3 && id(r[0]) &&
+      (r[1] === null || r[1] === "" || id(r[1])) && natural(r[2]) && r[2] <= 8640000000000000) &&
+    new Set(rows.map(r=>r[0])).size === rows.length;
+}
 export function valid(data) {
   return data?.schema === 2 && string(data.generation)
     && /^(0|[a-f0-9-]{36})$/.test(data.generation)
-    && Object.keys(data).every(k => ["schema","records","events","archived","generation","preferences"].includes(k))
+    && Object.keys(data).every(k => ["schema","records","events","archived","generation","preferences","bookmarks"].includes(k))
+    && (data.bookmarks === undefined || validBookmarks(data.bookmarks))
     && data.records && typeof data.records === "object" && !Array.isArray(data.records)
     && Object.keys(data.records).length <= 20000 && Object.entries(data.records).every(([k, r]) => id(k) && record(r))
     && Array.isArray(data.events) && data.events.length <= 20000 && data.events.every(attempt)
@@ -113,12 +120,21 @@ export async function history(req, bucket, uid) {
         return fail(412);
       }
       const stored = await new Response(decoded(previous)).json();
+      // Older clients do not know this field. Keep the last saved state
+      // across their history updates, including removal timestamps.
+      if (stored.bookmarks && data.bookmarks === undefined) data.bookmarks = stored.bookmarks;
+      if (stored.bookmarks) {
+        const updated = new Map(data.bookmarks.map(([id,,at]) => [id,at]));
+        if (stored.bookmarks.some(([id,,at]) => !(updated.get(id) >= at))) return fail(409);
+      }
       if (JSON.stringify(stored) === JSON.stringify(data))
         return new Response(null,{status:204,headers:{ETag:tag}});
       if (!retains(stored, data)) return fail(409);
     }
   }
-  const stream = new Response(JSON.stringify(data)).body.pipeThrough(new CompressionStream("gzip"));
+  const encoded = JSON.stringify(data);
+  if (new TextEncoder().encode(encoded).length > MAX) return fail(413);
+  const stream = new Response(encoded).body.pipeThrough(new CompressionStream("gzip"));
   const compressed = await new Response(stream).arrayBuffer();
   const saved = await bucket.put(key, compressed, {
     onlyIf, customMetadata: {generation:data.generation, format:"gzip"},

@@ -2287,3 +2287,17 @@ button.term-help {display:inline;min-height:0;padding:0;font:inherit;color:inher
 .mistake-comparison > div { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--inset-radius); }
 .mistake-comparison small { display: block; white-space: pre-wrap; }
 .mistake-comparison p { margin: .4rem 0; }
+
+
+#search-filters { margin: .55rem 0; }
+#search-filters summary, .problem-note summary { cursor: pointer; font-size: .92rem; }
+#search-filters label, #search-filters select { min-width: 0; max-width: 100%; }
+#search-filters .study-tools { padding: .5rem 0; align-items: center; }
+.problem-note { margin: .5rem 0 .8rem; }
+.problem-note textarea {
+  display: block; width: 100%; min-height: 6rem; resize: vertical;
+  margin: .45rem 0; padding: .65rem; font: inherit; line-height: 1.5;
+  border-radius: .5rem; color: inherit; background: transparent; border: 1px solid currentColor;
+}
+.problem-note button { margin-inline-start: .75rem; }
+#mistake-notebook select { margin-bottom: .6rem; }

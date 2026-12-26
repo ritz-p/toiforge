@@ -32,6 +32,16 @@ async function run(engine) {
     await picker.selectOption("spaces");
     await p.click(".start-pattern");
     await p.waitForSelector(".spaces-toggle");
+    await p.click(".problem-note summary");
+    const memo = p.locator(".problem-note textarea");
+    await memo.fill("比較 <tag>\nメモ 1");
+    await p.reload();
+    await p.waitForSelector(".spaces-toggle");
+    await p.click(".problem-note summary");
+    assert.equal(await memo.inputValue(), "比較 <tag>\nメモ 1");
+    assert.equal(await p.evaluate(()=>backup().includes("メモ 1")),false);
+    await p.click(".problem-note button");
+    assert.equal(await memo.inputValue(),"");
     const codes = p.locator(".option code");
     assert.deepEqual(await codes.allInnerTexts(),["a b","a  b","a\tb"]);
     await p.click(".spaces-toggle");
@@ -43,6 +53,19 @@ async function run(engine) {
     await p.click("#quiz .primary");
     await p.waitForSelector(".feedback h2.wrong");
     await p.goto(url);
+    await p.click("#search-filters summary");
+    await p.check("#find-marked");
+    assert.equal(await p.locator(".search-hit").count(),1);
+    await p.selectOption("#find-status","new");
+    assert.equal(await p.locator(".search-hit").count(),0);
+    await p.selectOption("#find-status","wrong");
+    await p.selectOption("#find-subject",await p.evaluate(()=>bank.find(q=>q.number===1).categories[0]));
+    assert.equal(await p.locator(".search-hit").count(),1);
+    await p.fill("#find","#1");
+    await p.locator("#found select").waitFor();
+    await p.click("#reset-search-filters");
+    assert.equal(await p.inputValue("#find"),"#1");
+    assert.equal(await p.isChecked("#find-marked"),false);
     await p.click("#records");
     await p.click("#mistake-notebook summary");
     const card = p.locator(".mistake-card");
@@ -72,9 +95,46 @@ async function run(engine) {
     await p.click("#mistake-notebook summary");
     await card.waitFor();
     assert.match(await card.innerText(),/記録なし/);
-    await p.evaluate(()=>{events[0].version++;});
+    // A success in a different pattern does not clear this mistake.
+    await p.evaluate(()=>{
+      events.push({...events[0],variant_id:"",correct:true,at:events[0].at+1});
+      showHistory();
+    });
+    const state = p.locator("#mistake-notebook select");
+    assert.equal(await state.inputValue(),"open");
+    await p.evaluate(()=>{
+      events.push({...events[0],correct:true,at:events[0].at+2});
+      showHistory();
+    });
+    assert.equal(await state.inputValue(),"done");
+    await p.click("#mistake-notebook summary");
+    await state.selectOption("open");
+    assert.equal(await card.count(),0);
+    await state.selectOption("done");
+    await card.waitFor();
+    await p.evaluate(()=>{
+      events.push({...events[0],at:events[0].at+3});
+      showHistory();
+    });
+    assert.equal(await state.inputValue(),"open");
+    await p.evaluate(()=>{for(const e of events)e.version++;});
     await p.click("#records");
     assert.match(await p.locator("#mistake-notebook summary").textContent(),/0件/);
+    // A title match includes all eligible members even if the title is
+    // absent from their problem text. Reload must not widen that pool.
+    await p.goto(url);
+    await p.waitForSelector("#library");
+    const title = await p.evaluate(()=>sets.find(s=>s.ids.includes(bank.find(q=>q.number===1).id)).title);
+    await p.fill("#find",title);
+    await p.click("#search-filters summary");
+    await p.selectOption("#find-status","wrong");
+    await p.getByRole("button",{name:"問題集　"+title,exact:true}).click();
+    const only = p.getByRole("button",{name:"表示中の1問を解く",exact:true});
+    await only.waitFor();
+    await p.reload();
+    await only.click();
+    await p.waitForSelector(".option");
+    assert.deepEqual(await p.evaluate(()=>round.map(q=>q.number)),[1]);
     await p.evaluate(()=>sessionStorage.setItem("toideck:temporary","1"));
     await p.goto(url);
     await p.waitForSelector("#library");
