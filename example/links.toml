@@ -7,6 +7,10 @@ site_url = "https://quiz.example.org"
 "数学" = "math"
 "算数" = "arithmetic"
 
+[[courses]]
+title = "計算から整数へ"
+sets = ["sums", "numbers"]
+
 [[sets]]
 title = "計算の練習"
 slug = "sums"

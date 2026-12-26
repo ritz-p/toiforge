@@ -82,6 +82,7 @@ const accountSync = (() => {
           } else if (stamp < Date.now()-7*86400000) {
             localStorage.removeItem(name);
             localStorage.removeItem(name+":pause");
+            clearStudy(name);
             sessionStorage.removeItem(roundsKey+name.slice(guest.length));
           }
         } catch {}
@@ -103,6 +104,7 @@ const accountSync = (() => {
           if (!JSON.parse(localStorage.getItem(prior))?.dirty) {
             localStorage.removeItem(prior);
           }
+          clearStudy(prior);
           sessionStorage.removeItem(roundsKey + ":" + previous);
         } catch {}
       }
@@ -500,5 +502,5 @@ const accountSync = (() => {
     $("filters").addEventListener("reset", () => setTimeout(changed, 0));
     window.addEventListener("online", () => flush());
   }
-  return {get active() { return !!account; }, open, save, flush, render, bind, restoreOptions:applyPreferences};
+  return {ownsCache:own, get active() { return !!account; }, open, save, flush, render, bind, restoreOptions:applyPreferences};
 })();

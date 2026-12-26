@@ -1,0 +1,142 @@
+function plainText(s) {
+  return (s || "").replace(/<[^>]*>/g," ").replace(/&(?:lt|gt|amp|quot|#39|#34);/g,
+    t => ({"&lt;":"<","&gt;":">","&amp;":"&","&quot;":'"',"&#39;":"'","&#34;":'"'})[t]);
+}
+const normalizeSearch = text => text.normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
+function presentation(q,v) {
+  if (!v) return q;
+  if (v.task) return v.task;
+  if (v.kind==="distractors") {
+    let i=0;
+    return {...q,choices:q.choices.map(c=>q.answers.includes(c.id) ? c : v.choices[i++])};
+  }
+  return {...q,...v,environment:"",full_code:""};
+}
+function searchText(q,t) {
+  return normalizeSearch([
+    "#"+q.number,q.title,...q.categories,...(q.tags || []),plainText(t.question),
+    plainText(t.situation),t.source,t.full_code,t.environment,...(t.items || []),
+    ...(t.stages || []),...(t.diagram?.rows || []),...(t.panels || []).flatMap(p=>[p.title,p.body]),
+    ...(t.choices || []).flatMap(c=>[plainText(c.text),c.formal]),
+    casePrompts.get(t.type)?.split(" ・ ")[0],
+  ].join(" "));
+}
+// Only the presentation selected by search changes. Grading still uses the Wasm bank.
+function openResult(q,v,title = "検索結果") {
+  if (pendingStudy([q.id],()=>openResult(q,q.variants?.find(x=>x.id===v?.id),title))) return;
+  const choices = presentation(q,v).choices;
+  round = resumeItems([{id:q.id, version:q.version, format:v?.kind || "standard",
+    variant_id:v?.id || "",layout:"vertical",decoration:"plain",order:choices.map(c=>c.id),
+    shuffled:false}]);
+  pos = 0;
+  setTitle = title;
+  newSession();
+  navigate("quiz");
+  display("quiz");
+  question();
+}
+let searchIndex, shelfMatches;
+function showShelfAction(results) {
+  if (!sets.length) return;
+  results.append(button("絞り込んだ問題集を見る", () => {
+    results.hidden = true;
+    rememberControls();
+    $("shelf-progress").focus();
+  }, "show-shelf"));
+}
+function showSearch(limit=5) {
+  const query = normalizeSearch($("find").value);
+  const results = $("found");
+  results.replaceChildren();
+  $("clear-find").hidden = !query;
+  if (!query) {
+    shelfMatches = null;
+    if (sets.length) updateSets();
+    return;
+  }
+  if (searchFile && !searchIndex) {
+    results.textContent="検索索引を読み込み中…";
+    if (sets.length) updateSets();
+    searchRequest ??= publicJSON(searchFile).then(rows=>{
+      if(rows.length!==bank.length) throw Error("index");
+      searchIndex=bank.map((q,i)=>[q,rows[i].map((s,n)=>{
+        const type=n?q.variants[n-1].task?.type||q.type:q.type;
+        return normalizeSearch(["#"+q.number,q.title,...q.categories,...(q.tags||[]),s,casePrompts.get(type)?.split(" ・ ")[0]].join(" "));
+      })]);
+      showSearch();
+    }).catch(()=>{
+      searchRequest=null;
+      if (normalizeSearch($("find").value)) {
+        results.textContent="検索索引を読み込めません。問題集名で絞り込んでいます。";
+        if (sets.length) updateSets();
+        showShelfAction(results);
+      }
+    });
+    return;
+  }
+  const terms = query.split(" ");
+  const matches = text => terms.every(term=>text.includes(term));
+  const books = sets.filter(s=>matches(normalizeSearch(s.title)));
+  searchIndex ??= bank.map(q => [q,[searchText(q,q),...(q.variants||[]).map(v=>
+    searchText(q,presentation(q,v)))]]);
+  const hits = [];
+  for (const [q,versions] of searchIndex) {
+    if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
+    const index = versions.findIndex(matches);
+    if (index>=0) hits.push([q,index ? q.variants[index-1] : null]);
+  }
+  if (sets.length) {
+    shelfMatches={query, ids:new Set(hits.map(([q])=>q.id))};
+    updateSets();
+  }
+  results.append(el("p","全教材から　問題集名 "+books.length+"冊 ・ 問題 "+hits.length+"問","muted"));
+  for (const set of books.slice(0,limit)) {
+    results.append(button("問題集　"+set.title, () => {
+      const all = $("category-picks").querySelector("input");
+      if (all) all.checked=true;
+      updateSets();
+      browseBook(set);
+    },"link"));
+  }
+  for (const [q,v] of hits.slice(0,limit)) {
+    const kind = casePrompts.get(v?.task?.type || q.type)?.split(" ・ ")[0];
+    results.append(button("#"+q.number+"　"+q.title+"　"+(kind || q.categories[0]),
+      ()=>openResult(q,v),"link"));
+  }
+  showShelfAction(results);
+  if (hits.length>limit || books.length>limit)
+    results.append(button("さらに表示",()=>showSearch(limit+24)));
+}
+function initSearch() {
+  const input = $("find");
+  if (!sets.length) $("setup").prepend($("search-tools"));
+  else {
+    const tools = $("search-tools"), results = $("found");
+    const expand = () => {
+      if (!results.hidden) return;
+      results.hidden = false;
+      rememberControls();
+    };
+    input.onclick = expand;
+    tools.onkeydown = e => {
+      if (e.key === "Enter" && e.target === input) expand();
+      if (e.key !== "Escape" || results.hidden || !results.childNodes.length) return;
+      e.preventDefault();
+      input.focus();
+      results.hidden = true;
+      rememberControls();
+    };
+  }
+  let timer;
+  input.oninput = () => {
+    $("found").hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(()=>showSearch(),120);
+  };
+  $("clear-find").onclick = () => {
+    input.value = "";
+    showSearch();
+    rememberControls();
+    input.focus();
+  };
+}
