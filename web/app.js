@@ -1053,8 +1053,12 @@ function showHistory() {
           if (!read.open || read.childElementCount>1) return;
           const task=presentation(q,q.variants?.find(v=>v.id===r.last_variant));
           const prompt=markdown(task.question,"prompt");
+          codeTools(prompt,task);
+          if (task.situation) prompt.append(markdown(task.situation));
+          if (task.diagram?.rows) prompt.append(el("pre",task.diagram.rows.join("\n")));
           if (task.source) prompt.append(sourceView(task));
-          read.append(prompt,explanation(task.explanation,"answer-detail"));
+          read.append(el("small",patternName(q,variant),"muted"),prompt,
+            explanation(variant?.explanation || task.explanation,"answer-detail"));
         } catch { read.open=false;notice("解説を読み込めません。"); }
       };
       if (r.last_variant && !variant) actions.append(el("small","旧形式のため通常問題を表示","muted"));
@@ -1659,7 +1663,7 @@ const casePrompts = new Map([
   ["dependency","依存関係の構築 ・ 各処理の直接の依存先を選んで接続"],
   ["placement","リソース配置 ・ 構成図の各位置に置くものを選択"],
   ["timeline","ログの時系列復元 ・ 出来事を発生順に選択"],
-  ["test_case","テストケース選択 ・ 不具合が分かる入力を1つ選択"],
+  ["test_case","テストケース選択 ・ 設問の条件を満たす入力を1つ選択"],
   ["shared_fill","共有候補の穴埋め ・ 空欄ごとに共通の候補から選択。同じ値も使えます。"],
   ["triage","症状・原因・対処 ・ 症状ごとに原因と対処を対応させます。"],
   ["multi_error","複数の誤り ・ 資料にある誤りをすべて選択"],
@@ -2034,6 +2038,20 @@ function materialTools(prompt,options){
     d.prepend(el("summary","資料を開閉"));
     d.append(pre);
   }
+  const sections=[...prompt.querySelectorAll("p > strong:only-child")].filter(s=>/^設問[ⅠⅡ]$/.test(s.textContent));
+  if (sections.length===2 && options.isConnected) {
+    const links=el("div",undefined,"pair-nav");
+    for (const section of sections) {
+      const heading=section.parentElement;
+      heading.classList.add("pair-heading");
+      const next=heading.nextElementSibling;
+      if (next?.matches("blockquote")) next.classList.add("pair-source");
+      links.append(button(section.textContent+"へ",()=>focusMaterial(heading),"link"));
+      heading.append(button("回答へ",jump,"link"));
+    }
+    options.before(links);
+    return;
+  }
   if (prompt.offsetHeight < innerHeight * .65 && !prompt.querySelector(".material-fold")) return;
   const nav=el("div",undefined,"material-nav");
   nav.append(button("回答へ",jump,"link"));
@@ -2121,13 +2139,13 @@ function codeTools(prompt, q) {
       });
       continue;
     }
-    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean)$/i.test(language)) {
+    if (!/^(go|rust|sql|bash|sh|hcl|terraform|lean|python|typescript)$/i.test(language)) {
       if (/^(|text|log|logs|yaml|yml|json|http|ini|toml|dockerfile|console|diff)$/i.test(language)) highlightRecord(code);
       continue;
     }
     const tokens = language.toLowerCase() === "lean"
       ? /#(?:eval|check|print)\b|\b(?:example|theorem|def|fun|match|with|let|if|then|else|by|intro|apply|exact|rw|rfl|true|false|Prop|Nat|Bool|Option|some|none|\d+)\b/g
-      : /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
+      : /"(?:\\.|[^"\\])*"|'[^'\n]*'|\b(?:const|def|try|except|class|typeof|number|string|let|mut|fn|func|package|import|var|const|for|range|if|else|return|match|struct|type|defer|true|false|nil|select|from|where|join|order|by|group|as|insert|into|update|set|null|resource|moved|to|export|unset|do|done|then|fi|\d+)\b/gi;
     let i = 0;
     code.replaceChildren();
     for (const match of raw.matchAll(tokens)) {
@@ -2388,6 +2406,7 @@ function question() {
   if (!temporary) top.lastElementChild.before(bookmarkButton(q));
   const instruction = el(
     "p",
+    q.variant_id==="find_input" ? "入力値の逆算 ・ 指定の結果になる入力を1つ選択" :
     casePrompts.has(q.type) ? casePrompts.get(q.type) :
     q.type === "grouping" ? "各項目のグループを選択。同じグループを何度でも使えます。" :
     q.flipped ? "説明に合う用語を選択。変更時は「選んでください」で解除できます。" :
@@ -2422,7 +2441,27 @@ function question() {
     if (!waiting.length) return;
     const list=el("details",undefined,"deferred-list");
     list.append(el("summary","保留中 "+waiting.length+"問"));
-    for (const item of waiting) list.append(el("div","#"+item.number+(session.exam?"":"　"+byId.get(item.id).title)));
+    for (const item of waiting) {
+      const label="#"+item.number+(session.exam?"":"　"+byId.get(item.id).title);
+      if (previous || item===q) {
+        list.append(el("div",label+(item===q?"（現在）":"")));
+        continue;
+      }
+      list.append(button(label,()=>{
+        if (pos!==session.grades.length || !ownsRound(session)) return notice("再開したタブで操作してください。");
+        const index=round.indexOf(item);
+        if (index<=pos) return;
+        if (session.selected.some(Boolean) && !confirm("選択を取り消し、現在の問題を保留にしますか？")) return;
+        session.deferred=[...new Set([...(session.deferred || []),q.id])];
+        for (const items of [round,session.saved]) items.splice(pos,0,items.splice(index,1)[0]);
+        session.selected=[];
+        session.elapsed=0;
+        session.revealed=false;
+        saveSessions();
+        navigate("quiz",true);
+        question();
+      },"link jump-deferred"));
+    }
     tools.append(list);
   }
   deferredList();
@@ -2756,8 +2795,10 @@ function question() {
       const body = choiceBody(q, c);
       body.classList.add(good ? "answer-text" : "choice-text");
       detail.append(body);
-      const repeated = good && c.explanation?.trim() === q.explanation?.trim();
       const why = explanation(c.explanation);
+      const repeated = good && (c.explanation?.trim() === q.explanation?.trim() ||
+        (!why.querySelector("figure,pre,img,table,a,svg") && why.textContent.trim() &&
+          [...box.querySelectorAll(".takeaway p,.answer-summary p")].some(p=>p.textContent.trim()===why.textContent.trim())));
       if (!simple) {
         if (!repeated) detail.append(why);
         box.append(detail);
@@ -3133,7 +3174,10 @@ async function init() {
   loadSessions();
   history.scrollRestoration = "manual";
   document.addEventListener("input", rememberControls);
-  document.addEventListener("toggle", rememberControls, true);
+  // A loading dialog also fires toggle. It must not invalidate its own navigation.
+  document.addEventListener("toggle", event=>{
+    if (event.target.matches("details[id]")) rememberControls();
+  },true);
   window.addEventListener("pagehide", pauseTimer);
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) {

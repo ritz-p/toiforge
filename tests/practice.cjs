@@ -24,10 +24,28 @@ async function run(engine) {
       await route.fulfill({json:bank});
     });
     await p.goto(url);
+    await p.waitForSelector("#library");
+    assert.deepEqual(await p.evaluate(()=>{
+      const q={difficulty:"beginner",type:"single",variants:[{id:"check",task:{type:"diff",difficulty:"advanced"}}]};
+      $("find-level").value="advanced";
+      const result=[matchingPatterns(q,"").map(v=>v?.id),matchingPatterns(q,"single").length];
+      $("find-level").value="";
+      return result;
+    }),[["check"],0]);
     await p.click("#book-view");
     await p.reload();
     await p.waitForSelector("#sets.compact");
     await p.fill("#find","#1");
+    await p.waitForSelector(".match-preview mark");
+    await p.click("#search-filters > summary");
+    await p.click("#saved-searches > summary");
+    await p.fill("#saved-searches input","最初の条件");
+    await p.click("#saved-searches button");
+    await p.click(".edit-search summary");
+    await p.fill(".edit-search input","新しい名前");
+    await p.click(".edit-search button");
+    assert.equal(await p.evaluate(()=>readStudy("searches")[0][0]),"新しい名前");
+    await p.click("#see-results");
     const picker = p.locator("#found select");
     await p.click(".pattern-picker summary");
     await picker.waitFor();
@@ -204,6 +222,9 @@ async function run(engine) {
     await p.waitForSelector("#quiz .prompt");
     assert.match(await p.innerText(".deferred-list summary"),/1問/);
     assert.deepEqual(await p.evaluate(()=>[session.grades.length,...round.map(q=>q.id)]),[0,ids[1],ids[0]]);
+    await p.click(".deferred-list summary");
+    await p.click(".jump-deferred");
+    assert.deepEqual(await p.evaluate(()=>[pos,...session.saved.map(q=>q.id)]),[0,...ids]);
     await p.goto(url);
     await p.waitForSelector("#library");
     await p.evaluate(()=>browseBook(sets.find(s=>s.ids.includes(bank.find(q=>q.number===1).id))));
