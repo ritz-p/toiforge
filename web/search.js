@@ -28,10 +28,7 @@ function patternName(q,v) {
   const same = v ? q.variants.filter(x=>x.kind===v.kind) : [];
   const number = same.length > 1 ? " " + (same.findIndex(x=>x.id===v.id)+1) : "";
   const type = v?.task?.type || q.type;
-  const formats = {single:"単一選択", multiple:"複数選択", matching:"対応付け", ordering:"並べ替え",
-    fill:"穴埋め", next_step:"次の一手", repair:"修正", log_diagnosis:"ログ診断",
-    line_select:"行の選択", spot_error:"誤り探し", hotspot:"図から選択"};
-  const format = casePrompts.get(type)?.split(" ・ ")[0] || formats[type];
+  const format = study.format(type);
   return kind + number + (format ? " ・ " + format : "");
 }
 
@@ -67,21 +64,45 @@ function showShelfAction(results) {
 }
 function resetSearchFilters() {
   $("find-status").value = "";
+  $("find-level").value = "";
+  $("find-type").value = "";
   $("find-subject").value = "";
   $("find-marked").checked = false;
 }
 // Book titles and question text are two independent ways to match a
 // search. A title match still respects the filters on individual problems.
 function hasSearchFilters() {
-  return !!($("find-status").value || $("find-subject").value || $("find-marked").checked);
+  return !!($("find-level").value || $("find-type").value || $("find-status").value || $("find-subject").value || $("find-marked").checked);
+}
+function matchingPatterns(q, type, match = () => true) {
+  return [null,...(q.variants || [])].filter((v,i)=>
+    (!type || type === (v?.task?.type || q.type)) && match(v,i));
+}
+// Keep the matched task when starting a book, mix or assessment.
+function startFiltered(params,title,order,exam,local) {
+  const type = $("find-type").value;
+  if (type || local?.size) {
+    const preferred = Object.create(null);
+    for (const id of params.filter.ids) {
+      const q = byId.get(id);
+      const match = local?.get(id) ?? shelfMatches?.patterns.get(id) ?? matchingPatterns(q,type);
+      if (!match.length) return notice("検索条件を確認してください。");
+      preferred[id] = match[0]?.id || "";
+    }
+    params = {...params,mode:"standard",preferred};
+  }
+  start(params,title,order,exam);
 }
 function searchScope(query) {
+  const level = $("find-level").value, type = $("find-type").value;
   const status = $("find-status").value;
   const subject = $("find-subject").value;
   const marked = $("find-marked").checked ? bookmarks() : null;
   const filtered = hasSearchFilters();
   const eligible = new Set();
   for (const q of bank) {
+    if (level && level !== q.difficulty) continue;
+    if (type && !matchingPatterns(q,type).length) continue;
     if (subject && !q.categories.includes(subject)) continue;
     if (marked && !marked.has(q.id)) continue;
     const r = record(q);
@@ -89,7 +110,7 @@ function searchScope(query) {
         status === "correct" && !r?.streak) continue;
     eligible.add(q.id);
   }
-  return {query, filtered, eligible, ids:new Set()};
+  return {query, type, filtered, eligible, ids:new Set(), patterns:new Map()};
 }
 function matchesBook(set,query) {
   return !query || query.split(" ").every(term => normalizeSearch(set.title).includes(term));
@@ -146,7 +167,8 @@ function showSearch(limit=5) {
   for (const [q,versions] of index) {
     if (!eligible.has(q.id)) continue;
     if (terms.some(t=>/^#\d+$/.test(t) && t !== "#"+q.number)) continue;
-    const patterns = versions.flatMap((text,i) => matches(text) ? [i ? q.variants[i-1] : null] : []);
+    const patterns = matchingPatterns(q,scope.type,(_,i)=>matches(versions[i]));
+    if (patterns.length) scope.patterns.set(q.id,patterns);
     if (patterns.length) hits.push([q,patterns]);
   }
   if (query) {
@@ -184,15 +206,25 @@ function showSearch(limit=5) {
       row.append(open);
     } else {
       select.setAttribute("aria-label","#" + q.number + " の出題パターン");
-      const picker = el("label","一致した形式 " + patterns.length + "件");
-      picker.append(select);
+      const picker = el("details",undefined,"pattern-picker");
+      picker.append(el("summary","形式を選ぶ（"+patterns.length+"件）"),select);
       const begin = button("解く",()=>open.click(),"start-pattern");
       begin.setAttribute("aria-label","#" + q.number + " を選んだ形式で解く");
-      row.append(open,picker,begin);
+      picker.append(begin);
+      row.append(open,picker);
     }
     results.append(row);
   }
-  showShelfAction(results);
+  if (!hits.length && !books.length) {
+    results.append(el("p","該当する教材がありません。短い単語や #問題番号 でも検索できます。"));
+    if (filtered) results.append(button("絞り込みを解除",()=>$("reset-search-filters").click(),"link"));
+    if (query) results.append(button("検索語を消す",()=>{
+      $("find").value = "";
+      showSearch();
+      rememberControls();
+      $("find").focus();
+    },"link"));
+  } else showShelfAction(results);
   if (hits.length>limit || books.length>limit)
     results.append(button("さらに表示",()=>showSearch(limit+24)));
 }
@@ -217,6 +249,10 @@ function initSearch() {
     };
   }
   let timer;
+  for (const [value,label] of Object.entries(levels)) $("find-level").add(new Option(label,value));
+  const types = new Set(bank.flatMap(q=>[q.type,...(q.variants || []).map(v=>v.task?.type || q.type)]));
+  for (const type of [...types].sort((a,b)=>study.format(a).localeCompare(study.format(b),"ja")))
+    $("find-type").add(new Option(study.format(type),type));
   for (const category of categories) $("find-subject").add(new Option(category,category));
   function filter() {
     clearTimeout(timer);

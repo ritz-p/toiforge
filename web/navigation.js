@@ -189,6 +189,7 @@ function newSession(exam = false, reasons) {
   session = {
     id,
     setTitle,
+    revision:resetState().revision,
     reasons,
     exam,
     saved,
@@ -205,7 +206,7 @@ function resume(state) {
   const data = sessions.get(state.id);
   if (
     !data ||
-    data.id !== state.id ||
+    staleRound(data) || data.id !== state.id ||
     typeof data.setTitle !== "string" ||
     !Array.isArray(data.saved) ||
     !Array.isArray(data.grades) ||

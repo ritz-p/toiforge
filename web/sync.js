@@ -6,7 +6,7 @@ const accountSync = (() => {
   const options = ["shuffle", "choiceShuffle", "varyLayout", "varyDecoration", "retrieval"];
   let proof, busy = false;
   let account, registration, paused = false, unavailable = false;
-  let generation, preferences, timer, running, status, ready = false;
+  let generation, resets, preferences, timer, running, status, ready = false;
   const empty = () => ({schema:2, records:Object.create(null), archived:[], events:[]});
   const combine = (a, b) => mergeHistory(a, b, defaults.review);
   const own = () => account && localStorage.getItem(marker) === account;
@@ -50,8 +50,8 @@ const accountSync = (() => {
   }
   function read(raw) {
     if (!raw) return empty();
-    const {generation, preferences, dirty, etag, bookmarks} = JSON.parse(raw);
-    return {...parseBackup(raw), schema:2, generation, preferences, dirty, etag, bookmarks};
+    const {generation, preferences, dirty, etag, bookmarks, resets} = JSON.parse(raw);
+    return {...parseBackup(raw), schema:2, generation, preferences, dirty, etag, bookmarks, resets};
   }
   function cached() {
     if (!own()) throw Error();
@@ -100,6 +100,7 @@ const accountSync = (() => {
     localStorage.setItem(key, JSON.stringify({...data, dirty, savedAt:Date.now()}));
     preferences = data.preferences;
     generation = data.generation;
+    resets = data.resets;
     restore(data);
     if (ready) { applyPreferences(); refreshBookmarks(); }
   }
@@ -149,7 +150,7 @@ const accountSync = (() => {
       paused = localStorage.getItem(key + ":pause") === "1";
       await locked(() => {
         const disk = cached();
-        ({generation, preferences} = disk);
+        ({generation, preferences, resets} = disk);
         // Migrate only this account's browser marks, never those of a guest.
         const legacy = legacyMarks(key);
         if (!legacy.length) return;
@@ -175,15 +176,23 @@ const accountSync = (() => {
   function save(extra) {
     if (!writable) throw Error();
     const local = structuredClone({records:historyData, events, archived, preferences});
-    const revision = generation;
+    const revision = generation, markers = resets;
     return locked(() => {
       if (!own() || !writable) return;
       const disk = cached();
-      if (disk.generation !== revision && !(revision === undefined && disk.generation === "0")) return location.reload();
+      if (disk.generation !== revision && !(revision === undefined && disk.generation === "0")) {
+        // A save may be queued behind another tab's PATCH. Only a full
+        // deletion invalidates the entire pending snapshot.
+        if (!disk.resets || disk.resets.base !== (markers?.base ?? revision ?? "0")) return location.reload();
+        const changed = new Set(Object.keys(disk.resets.ids).filter(id=>
+          markers?.ids[id] !== disk.resets.ids[id]));
+        dropAnswers(local,changed);
+        if (extra) dropAnswers(extra,changed);
+      }
       generation = disk.generation;
       let next = combine(disk, local);
       if (extra) next = combine(next, extra);
-      install({...next, generation}, true);
+      install({...next, generation, resets:disk.resets}, true);
       message(paused ? "同期を停止中です。端末に未送信の変更があります。" : "端末に保存しました。同期を待っています。");
       schedule();
     }).catch(() => {
@@ -210,7 +219,13 @@ const accountSync = (() => {
         if (paused || !writable) return false;
         if (before !== local.generation) return null;
         // A delete is authoritative, including when a paused device comes back.
-        if (local.generation !== undefined && local.generation !== remote.generation) {
+        if (remote.resets && remote.resets.base === (local.resets?.base ?? local.generation) &&
+            remote.generation !== local.generation) {
+          const ids = Object.keys(remote.resets.ids).filter(id=>
+            local.resets?.ids[id] !== remote.resets.ids[id]);
+          dropAnswers(local,new Set(ids));
+          forgetRounds(ids);
+        } else if (local.generation !== undefined && local.generation !== remote.generation) {
           clearSessions();
           install(remote, false);
           message("別の端末で削除された履歴を反映しました。");
@@ -223,7 +238,7 @@ const accountSync = (() => {
           return true;
         }
         const next = {...combine(local, remote), generation:remote.generation};
-        install(next, true);
+        install({...next,resets:remote.resets}, true);
         return {next, snapshot:localStorage.getItem(key)};
       });
       if (prepared === null) continue;
@@ -239,7 +254,7 @@ const accountSync = (() => {
       if (!own() || !writable) return false;
       if (!await locked(() => {
         if (snapshot !== localStorage.getItem(key)) return false;
-        install(next, false);
+        install({...next,resets:remote.resets}, false);
         return true;
       })) continue;
       message("同期済み");
@@ -340,6 +355,10 @@ const accountSync = (() => {
         result = await send("auth/finish",{flow,credential:credential.toJSON()});
       }
       if (result.recovery) await recoveryDialog(result.recovery);
+      if (intent==="verify" && purpose==="reset") {
+        proof = purpose;
+        return true;
+      }
       location.replace("/history?settings");
     } catch (err) {
       if (err.status === 403 && account) return requireVerification();
@@ -375,6 +394,29 @@ const accountSync = (() => {
       if (own()) localStorage.removeItem(marker);
       location.replace("/history?settings");
     } catch { message("ログアウトできませんでした。接続を確認してください。"); }
+  }
+  async function resetAnswers(ids,before) {
+    if (paused || !own() || !writable) throw Error();
+    if (proof!=="reset" && !await login("verify","reset")) throw Error();
+    if (!await flush()) throw Error();
+    return locked(()=>locked(async()=>{
+      const disk = cached();
+      if (paused || disk.dirty || !disk.etag || generation!==disk.generation ||
+          JSON.stringify(parseBackup(backup()))!==JSON.stringify(parseBackup(before))) throw Error();
+      try {
+        const result = await api("history","PATCH",{
+          "Content-Type":"application/json","If-Match":disk.etag,
+        }, JSON.stringify(ids));
+        const data = read(await result.text());
+        // Invalidate open rounds before publishing the generation change.
+        // Otherwise another tab can reload a stale quiz URL first.
+        forgetRounds(ids);
+        install({...data,etag:result.headers.get("ETag")},false);
+      } catch (error) {
+        if (error.status===403) proof=null;
+        throw error;
+      }
+    }),key+":network");
   }
   async function erase() {
     if (!confirm("全端末のアカウント履歴・学習設定・ブックマークと、この端末のアカウント用メモを削除します。ゲスト履歴とパスキーは残ります。続けますか？")) return;
@@ -554,7 +596,15 @@ const accountSync = (() => {
       if (e.key === key + ":pause") paused = e.newValue === "1";
       if (e.key !== key || !own()) return;
       const latest = cached();
-      if (generation !== latest.generation) return location.reload();
+      if (generation !== latest.generation) {
+        // The reset marker has already invalidated affected rounds across
+        // tabs. Keep unrelated sessions open on the new partial revision.
+        const previous = read(e.oldValue);
+        if (!latest.resets || generation!==previous.generation ||
+            latest.resets.base!==(previous.resets?.base ?? generation)) return location.reload();
+        generation = latest.generation;
+      }
+      resets = latest.resets;
       preferences = latest.preferences;
       if (writable) restore(latest);
       refreshBookmarks();
@@ -570,5 +620,5 @@ const accountSync = (() => {
     $("filters").addEventListener("reset", () => setTimeout(changed, 0));
     window.addEventListener("online", () => flush());
   }
-  return {marks, setMark, ownsCache:own, get active() { return !!account; }, open, save, flush, render, bind, restoreOptions:applyPreferences};
+  return {marks, setMark, resetAnswers, ownsCache:own, get active() { return !!account; }, open, save, flush, render, bind, restoreOptions:applyPreferences};
 })();

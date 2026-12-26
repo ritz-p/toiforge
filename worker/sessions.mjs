@@ -2,7 +2,7 @@ const day = 86400000;
 const fail = status => new Response(null, {status});
 export const idle = 7 * day;
 export const purposeOK = value => typeof value === "string" && (
-  ["add","history","rotate","account","sessions"].includes(value) || /^remove-[a-f0-9-]{36}$/.test(value));
+  ["add","history","reset","rotate","account","sessions"].includes(value) || /^remove-[a-f0-9-]{36}$/.test(value));
 
 export function track(req, db, uid, digest, purpose, kind, now) {
   const agent = req.headers.get("User-Agent") || "";
