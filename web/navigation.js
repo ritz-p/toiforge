@@ -142,7 +142,7 @@ function navigate(view, replace = false, expanded = null) {
   navigationTicket++;
   if (restoring) return;
   const state = { view, fields: controls() };
-  if (view === "book") Object.assign(state, { title: $("book").dataset.title, expanded });
+  if (view === "book") Object.assign(state, { title: $("book").dataset.title, expanded, bookFilter:$("book").bookFilter });
   if (view === "quiz") Object.assign(state, { id: session.id, pos });
   try {
     const path = address(view);
@@ -265,7 +265,7 @@ function visit(state) {
       case "setup":
         return showFilters();
       case "book":
-        return browseBook(sets.find(set => set.title === state.title), state.expanded);
+        return browseBook(sets.find(set => set.title === state.title), state.expanded,state.bookFilter);
       case "library":
         if (sets.length) return home();
         break;

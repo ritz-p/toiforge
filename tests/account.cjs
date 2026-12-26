@@ -94,6 +94,7 @@ async function run(engine) {
       const q = bank.find(q=>q !== bank[0] && q.variants?.length) || bank[1];
       const row = [q.id,q.variants?.[0]?.id || ""];
       writeStudy("bookmarks",[row]);
+      writeStudy("labels",[[q.id,"復習"]]);
       writeStudy("notes",[[q.id,"private text"]]);
       return row;
     });
@@ -106,6 +107,28 @@ async function run(engine) {
     assert.equal(await count(b),1);
     assert.deepEqual(await b.evaluate(()=>[...bookmarks()]),[mark]);
     assert.equal(await b.evaluate(()=>readStudy("notes")),null);
+    assert.equal(await b.evaluate(([id])=>bookmarkLabels().get(id),mark),"復習");
+    assert.equal(await b.evaluate(()=>savedNotes().size),0);
+    await a.click(".note-sync");
+    await a.waitForFunction(()=>sync.notesEnabled());
+    assert.ok(await a.evaluate(()=>sync.flush()));
+    assert.ok(await b.evaluate(()=>sync.flush()));
+    assert.equal(await b.evaluate(()=>JSON.parse(localStorage.getItem(key)).notes),undefined);
+    await b.click(".note-sync");
+    await b.waitForFunction(()=>savedNotes().size===1);
+    assert.equal(await b.evaluate(([id])=>savedNotes().get(id),mark),"private text");
+    await b.context().setOffline(true);
+    assert.ok(await b.evaluate(([id])=>sync.setMark(id,null,"notes"),mark));
+    assert.equal(await b.evaluate(()=>sync.flush()),false);
+    await b.context().setOffline(false);
+    assert.ok(await b.evaluate(()=>sync.flush()));
+    assert.ok(await a.evaluate(()=>sync.flush()));
+    assert.equal(await a.evaluate(()=>savedNotes().size),0);
+    await b.click(".note-sync");
+    await b.waitForFunction(()=>!sync.notesEnabled());
+    await a.click(".note-sync");
+    await a.waitForFunction(()=>!sync.notesEnabled());
+    assert.ok(await a.evaluate(([id])=>writeStudy("notes",[[id,"private again"]]),mark));
     assert.equal(await b.evaluate(() => $("choiceShuffle").checked),choiceSetting);
     assert.equal(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     await click(a,"同期を停止");
@@ -181,6 +204,7 @@ async function run(engine) {
       await route.continue();
     });
     await click(a,"学習履歴");
+    await a.click("#history .history-menu summary");
     await a.click("#history .reset-answers");
     await duringPatch;
     try {

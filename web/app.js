@@ -443,6 +443,7 @@ function display(id, title, subtitle) {
   $("today").hidden = true;
   if (id === "library" || (id === "setup" && !sets.length)) {
     showToday();
+    $("today").hidden=!!normalizeSearch($("find").value) || hasSearchFilters();
     showBookmarks($(id));
     showCheckpoint($(id));
   }
@@ -1041,7 +1042,28 @@ function showHistory() {
         "muted",
       ),
     );
-      row.append(resetButton([q.id],"#"+q.number+" "+q.title,showHistory));
+      const variant=q.variants?.find(v=>v.id===r.last_variant);
+      const actions=el("div",undefined,"study-tools history-actions");
+      const read=el("details",undefined,"past-answer");
+      read.append(el("summary","解説を見る"));
+      read.ontoggle=async()=>{
+        if (!read.open || read.childElementCount>1) return;
+        try {
+          if (q.chunk) await hydrate([q.id]);
+          if (!read.open || read.childElementCount>1) return;
+          const task=presentation(q,q.variants?.find(v=>v.id===r.last_variant));
+          const prompt=markdown(task.question,"prompt");
+          if (task.source) prompt.append(sourceView(task));
+          read.append(prompt,explanation(task.explanation,"answer-detail"));
+        } catch { read.open=false;notice("解説を読み込めません。"); }
+      };
+      if (r.last_variant && !variant) actions.append(el("small","旧形式のため通常問題を表示","muted"));
+      actions.append(button("解き直す",()=>openResult(q,variant,"回答履歴"),"link retry-record"));
+      if (!temporary) actions.append(bookmarkButton({id:q.id,variant_id:variant?.id}));
+      const menu=el("details",undefined,"history-menu");
+      menu.append(el("summary","その他"),resetButton([q.id],"#"+q.number+" "+q.title,showHistory));
+      actions.append(menu);
+      row.append(actions,read);
       panel.append(row);
       shown++;
     }
@@ -2394,11 +2416,22 @@ function question() {
   if(typeof reason==="string") info.append(el("p","今回の出題理由　"+reason,"study-reason"));
   const tools = el("div",undefined,"quiz-tools");
   tools.append(info);
+  function deferredList() {
+    tools.querySelector(".deferred-list")?.remove();
+    const waiting=round.slice(session.grades.length).filter(item=>session.deferred?.includes(item.id));
+    if (!waiting.length) return;
+    const list=el("details",undefined,"deferred-list");
+    list.append(el("summary","保留中 "+waiting.length+"問"));
+    for (const item of waiting) list.append(el("div","#"+item.number+(session.exam?"":"　"+byId.get(item.id).title)));
+    tools.append(list);
+  }
+  deferredList();
   if (!previous && pos+1 < round.length) {
     tools.append(button("後回し",()=>{
       if (pos!==session.grades.length || !ownsRound(session))
         return notice("再開したタブで操作してください。");
       if (session.selected.some(Boolean) && !confirm("選択を取り消し、採点せず最後に回しますか？")) return;
+      session.deferred=[...new Set([...(session.deferred || []),q.id])];
       for (const items of [round,session.saved]) items.push(items.splice(pos,1)[0]);
       session.selected = [];
       session.elapsed = 0;
@@ -2579,6 +2612,8 @@ function question() {
     const response = fields ? fields.map(f => f.value) : [...selected];
     const correct = update(q, response);
     session.grades.push({ correct, selected: response });
+    if (session.deferred) session.deferred=session.deferred.filter(id=>id!==q.id);
+    deferredList();
     session.selected = [];
     session.revealed = false;
     session.elapsed = 0;
@@ -2746,6 +2781,7 @@ function question() {
     });
     if (simple) {
       result.after(mainAnswers);
+      if (!correct) mainAnswers.after(answerDifference(choiceFor(q,responseKey[0]),choiceFor(q,q.answers[0])));
       if (other.childElementCount > 1) box.append(other);
     }
     result.before(review);
@@ -2854,6 +2890,7 @@ function question() {
       button(nextLabel, next, "primary"),
     );
     const recall = el("section", undefined, "recall");
+    box.append(button("↑ 問題の先頭へ",()=>window.scrollTo(0,0),"link inline-top"));
     panel.append(box, actions, recall);
 
     // Only the view is saved with the round. Self-checks never call grade.
@@ -2973,6 +3010,25 @@ function finish() {
   panel.append(actions);
   testResults(panel);
   window.scrollTo(0, 0);
+}
+function answerDifference(mine,answer) {
+  const chars=c=>Array.from(markdown(c.text).textContent.replace(/\n$/,""));
+  const a=chars(mine), b=chars(answer);
+  let i=0, j=0;
+  const n=Math.min(a.length,b.length);
+  while (i<n && a[i]===b[i]) i++;
+  while (j<n-i && a[a.length-j-1]===b[b.length-j-1]) j++;
+  const diff=el("div",undefined,"answer-diff");
+  if (i===n && a.length===b.length) return diff;
+  for (const [text,label,tag] of [[a,"自分","del"],[b,"正答","ins"]]) {
+    const code=el("code");
+    const middle=el(tag,text.slice(i,text.length-j).join(""));
+    code.append(text.slice(0,i).join(""),middle,text.slice(text.length-j).join(""));
+    const line=el("div");
+    line.append(el("small",label),code);
+    diff.append(line);
+  }
+  return diff;
 }
 function topShortcut() {
   const jump = button("↑ 先頭",()=>{

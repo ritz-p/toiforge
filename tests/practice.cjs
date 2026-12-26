@@ -34,7 +34,9 @@ async function run(engine) {
     assert.equal(await picker.locator("option").count(),2);
     assert.equal(await p.locator(".search-hit").count(),1);
     await picker.selectOption("spaces");
-    await p.click(".start-pattern");
+    assert.ok(await p.isHidden("#today"));
+    await p.waitForSelector(".match-preview mark");
+    await p.click(".batch-search");
     await p.waitForSelector("#quiz .spaces-toggle");
     await p.click(".problem-note summary");
     const memo = p.locator(".problem-note textarea");
@@ -57,6 +59,7 @@ async function run(engine) {
     await p.locator(".option").first().click();
     await p.click("#quiz .primary");
     await p.waitForSelector(".feedback h2.wrong");
+    assert.equal(await p.textContent(".answer-diff ins")," ");
     await p.click("#quiz .study-actions .primary");
     await p.waitForSelector(".result-actions");
     assert.equal(await p.locator(".score-bar progress").evaluate(e=>e.value),0);
@@ -125,8 +128,9 @@ async function run(engine) {
     await p.click("#home");
     if (await p.isVisible("#clear-find")) await p.click("#clear-find");
     await p.click("#bookmarks > summary");
-    await p.evaluate(()=>{ window.prompt=()=>"復習用"; });
     await p.locator("#bookmarks .mark-label").last().click();
+    await p.fill(".label-editor input","復習用");
+    await p.click(".label-editor .primary");
     await p.selectOption("#bookmarks select","=復習用");
     assert.equal(await p.locator("#bookmarks .mark-label").count(),1);
     await p.selectOption("#bookmarks select","*");
@@ -198,6 +202,7 @@ async function run(engine) {
     await p.click(".defer");
     await p.reload();
     await p.waitForSelector("#quiz .prompt");
+    assert.match(await p.innerText(".deferred-list summary"),/1問/);
     assert.deepEqual(await p.evaluate(()=>[session.grades.length,...round.map(q=>q.id)]),[0,ids[1],ids[0]]);
     await p.goto(url);
     await p.waitForSelector("#library");
@@ -206,6 +211,10 @@ async function run(engine) {
     await p.getByRole("button",{name:"表示中の1問を解く",exact:true}).click();
     await p.waitForSelector("#quiz .option");
     assert.equal(await p.evaluate(()=>round[0].variant_id),"spaces");
+    await p.goBack();
+    await p.waitForSelector("#book .subset:enabled");
+    assert.equal(await p.inputValue("#book input[type=search]"),"空白は二つ");
+    assert.equal(await p.locator(".contents-list details:visible").count(),1);
     await p.click("#records");
     await p.click("#history .history-chart summary");
     await p.waitForSelector("#history .score-bar");
@@ -221,6 +230,9 @@ async function run(engine) {
       return [playing,ownsRound(data),roundOwners().has(data.id),readStudy("round")];
     },stale),[false,false,false,null]);
     await p.click("#records");
+    await p.click("#history .past-answer summary");
+    await p.waitForSelector(".past-answer .answer-detail");
+    await p.click("#history .history-menu summary");
     await p.click("#history .reset-answers");
     assert.deepEqual(await p.evaluate(()=>[events.length,bookmarks().size,savedNotes().size]),[0,1,1]);
     await p.evaluate(()=>sessionStorage.setItem("toideck:temporary","1"));
