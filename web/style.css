@@ -2156,9 +2156,12 @@ pre code[data-gutter]::before {content:attr(data-gutter);white-space:pre;positio
 #explore { margin: 4px 0; }
 #explore > summary { color: var(--teal); font-weight: 600; }
 #explore .action-panel > button { margin: 0; max-width: 100%; }
+@media (max-width: 999px) {
+  #library:not([hidden]) { display: flow-root; }
+}
 #library #search-tools { margin-block: 0 14px; min-width: 0; }
 /* Keep the footer below short result lists while the search index loads. */
-#library:has(#found:not(:empty):not([hidden])) { min-height: 70svh; align-content: start; }
+#library:has(#found:not(:empty):not([hidden])) { min-height: 100svh; align-content: start; }
 #library #search-tools:has(#found:not(:empty):not([hidden])) ~ * { display: none; }
 #library #found button { max-width: 100%; }
 #library #found .show-shelf { padding-inline: 12px; margin-block: 10px; }

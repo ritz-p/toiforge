@@ -62,8 +62,11 @@ async function run(engine) {
     await p.click("#book-view");
     await p.reload();
     await p.waitForSelector("#sets.compact");
+    const searchTop = () => p.locator("#find").evaluate(input => input.getBoundingClientRect().top);
+    const beforeSearch = await searchTop();
     await p.fill("#find","#1");
     await p.waitForSelector(".match-preview mark");
+    assert.ok(Math.abs(await searchTop() - beforeSearch) < 2, "search field moved when the review panel closed");
     await p.click("#search-filters > summary");
     await p.click("#saved-searches > summary");
     await p.fill("#saved-searches input","最初の条件");
