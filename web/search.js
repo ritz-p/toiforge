@@ -440,6 +440,8 @@ function initSearch() {
   const input = $("find");
   if (!sets.length) $("setup").prepend($("search-tools"));
   else {
+    // Keep the search field stationary when results replace today's practice.
+    $("library").querySelector(".library-tools").after($("today"));
     const tools = $("search-tools"), results = $("found");
     const expand = () => {
       if (!results.hidden) return;
